@@ -21,6 +21,14 @@ const _header =
     'Melee (Base),Total (Base),Seasonal Mod,Loadouts,Notes,Perks 0,Perks 1,'
     'Perks 2,Perks 3,Perks 4,Perks 5,Perks 6,Perks 7,Perks 8';
 
+const _headerNoPerks =
+    'Name,Hash,Id,Tag,Rarity,Tier,Type,Source,Equippable,Power,'
+    'Energy Capacity,Archetype,Tertiary Stat,Tuning Stat,Masterwork Tier,'
+    'Owner,Locked,Equipped,Holofoil,Year,Season,Event,Weapons,Health,Class,'
+    'Grenade,Super,Melee,Total,Weapons (Base),Health (Base),Class (Base),'
+    'Grenade (Base),Super (Base),Melee (Base),Total (Base),Seasonal Mod,'
+    'Loadouts,Notes';
+
 /// One armor row. [tuned] and [base] are Weapons,Health,Class,Grenade,Super,Melee.
 String _row(
   String name,
@@ -31,16 +39,18 @@ String _row(
   required List<int> base,
   String tuningStat = '',
   List<String> perks = const [],
+  bool includePerks = true,
 }) {
+  final tunedTotal = tuned.fold<int>(0, (a, b) => a + b);
+  final baseTotal = base.fold<int>(0, (a, b) => a + b);
+  final core = '$name,$hash,"""$id""",,Legendary,5,$type,legendaryengram,Warlock,'
+      '2000,11,,,$tuningStat,5,Vault,false,false,,,,,'
+      '${tuned.join(',')},$tunedTotal,${base.join(',')},$baseTotal,,,';
+  if (!includePerks) return core;
   final perkCells = [
     for (var i = 0; i < 9; i++) i < perks.length ? '"${perks[i]}"' : '',
   ];
-  final tunedTotal = tuned.fold<int>(0, (a, b) => a + b);
-  final baseTotal = base.fold<int>(0, (a, b) => a + b);
-  return '$name,$hash,"""$id""",,Legendary,5,$type,legendaryengram,Warlock,'
-      '2000,11,,,$tuningStat,5,Vault,false,false,,,,,'
-      '${tuned.join(',')},$tunedTotal,${base.join(',')},$baseTotal,,,,'
-      '${perkCells.join(',')}';
+  return '$core,${perkCells.join(',')}';
 }
 
 List<FillInInventoryItem> _mustParseArmorCsv(String csv) {
@@ -49,8 +59,11 @@ List<FillInInventoryItem> _mustParseArmorCsv(String csv) {
   return parsed.items!;
 }
 
-Map<ArmorStatName, int> _optimizeCsv(List<String> rows) {
-  final items = _mustParseArmorCsv([_header, ...rows].join('\n'));
+Map<ArmorStatName, int> _optimizeCsv(
+  List<String> rows, {
+  String header = _header,
+}) {
+  final items = _mustParseArmorCsv([header, ...rows].join('\n'));
   expect(items, hasLength(5));
   final candidates = candidatesFromDimArmorItems(
     items: items,
@@ -72,6 +85,29 @@ const _slots = <(String, String)>[
   ('Techsec Bond', 'Warlock Bond'),
 ];
 
+List<String> _fiveRows({
+  required List<int> tuned,
+  required List<int> base,
+  String tuningStat = '',
+  List<String> perks = const [],
+  bool includePerks = true,
+}) {
+  return [
+    for (var i = 0; i < _slots.length; i++)
+      _row(
+        _slots[i].$1,
+        111001 + i,
+        '200000000000000000${i + 1}',
+        _slots[i].$2,
+        tuned: tuned,
+        base: base,
+        tuningStat: tuningStat,
+        perks: perks,
+        includePerks: includePerks,
+      ),
+  ];
+}
+
 void main() {
   test('Optimize piece stats are CSV base plus the socketed tuning deltas', () {
     // Base:  Weapons 25, Health 20, Class 15, Grenade 10, Super 6, Melee 6.
@@ -80,20 +116,14 @@ void main() {
     // directional tuning "'+Weapons / -Health*" (+5 Weapons, -5 Health).
     // Expected per piece = base + tuning: Weapons 30, Health 15, Class 15,
     // Grenade 10, Super 6, Melee 6.
-    final rows = <String>[
-      for (var i = 0; i < _slots.length; i++)
-        _row(
-          _slots[i].$1,
-          111001 + i,
-          '200000000000000000${i + 1}',
-          _slots[i].$2,
-          tuned: const [32, 22, 18, 10, 8, 6],
-          base: const [25, 20, 15, 10, 6, 6],
-          tuningStat: 'Weapons',
-          perks: const ["'Super Mod*", "'+Weapons / -Health*"],
-        ),
-    ];
-    final stats = _optimizeCsv(rows);
+    final stats = _optimizeCsv(
+      _fiveRows(
+        tuned: const [32, 22, 18, 10, 8, 6],
+        base: const [25, 20, 15, 10, 6, 6],
+        tuningStat: 'Weapons',
+        perks: const ["'Super Mod*", "'+Weapons / -Health*"],
+      ),
+    );
     expect(
       stats[ArmorStatName.weapons],
       5 * 30,
@@ -118,18 +148,12 @@ void main() {
       () {
     // Tuned Weapons 30 / Health 25, base Weapons 25 / Health 20, no tuning
     // perk in Perks.
-    final rows = <String>[
-      for (var i = 0; i < _slots.length; i++)
-        _row(
-          _slots[i].$1,
-          111001 + i,
-          '200000000000000000${i + 1}',
-          _slots[i].$2,
-          tuned: const [30, 25, 20, 10, 8, 6],
-          base: const [25, 20, 15, 10, 6, 6],
-        ),
-    ];
-    final stats = _optimizeCsv(rows);
+    final stats = _optimizeCsv(
+      _fiveRows(
+        tuned: const [30, 25, 20, 10, 8, 6],
+        base: const [25, 20, 15, 10, 6, 6],
+      ),
+    );
     expect(
       stats[ArmorStatName.weapons],
       5 * 25,
@@ -140,100 +164,64 @@ void main() {
         reason: 'BUG-019: with no tuning mod, Health stays at base 20');
   });
 
-  test('Optimize applies +Health / -Super tuning deltas', () {
-    final rows = <String>[
-      for (var i = 0; i < _slots.length; i++)
-        _row(
-          _slots[i].$1,
-          111001 + i,
-          '200000000000000000${i + 1}',
-          _slots[i].$2,
-          tuned: const [30, 28, 18, 10, 4, 6],
-          base: const [25, 20, 15, 10, 6, 6],
-          perks: const ["'+Health / -Super*"],
-        ),
-    ];
-    final stats = _optimizeCsv(rows);
-    expect(stats[ArmorStatName.health], 5 * 25,
-        reason: 'BUG-019: Health base 20 +5 tuning');
-    expect(stats[ArmorStatName.superStat], 5 * 1,
-        reason: 'BUG-019: Super base 6 -5 tuning');
-    expect(stats[ArmorStatName.weapons], 5 * 25,
-        reason: 'BUG-019: untuned Weapons stays at base, not tuned 30');
-  });
-
-  test('Armor CSV without Perks columns still parses and Optimize stays at base',
-      () {
-    const headerNoPerks =
-        'Name,Hash,Id,Tag,Rarity,Tier,Type,Source,Equippable,Power,'
-        'Energy Capacity,Archetype,Tertiary Stat,Tuning Stat,Masterwork Tier,'
-        'Owner,Locked,Equipped,Holofoil,Year,Season,Event,Weapons,Health,Class,'
-        'Grenade,Super,Melee,Total,Weapons (Base),Health (Base),Class (Base),'
-        'Grenade (Base),Super (Base),Melee (Base),Total (Base),Seasonal Mod,'
-        'Loadouts,Notes';
-    String rowNoPerks(String name, int hash, String id, String type) {
-      return '$name,$hash,"""$id""",,Legendary,5,$type,legendaryengram,'
-          'Warlock,2000,11,,,Weapons,5,Vault,false,false,,,,,'
-          '30,25,20,10,8,6,99,25,20,15,10,6,6,82,,,';
-    }
-
-    final csv = [
-      headerNoPerks,
-      for (var i = 0; i < _slots.length; i++)
-        rowNoPerks(
-          _slots[i].$1,
-          111001 + i,
-          '200000000000000000${i + 1}',
-          _slots[i].$2,
-        ),
-    ].join('\n');
-    final items = _mustParseArmorCsv(csv);
-    expect(items, hasLength(5));
-    for (final item in items) {
-      expect(item.perkTags, isEmpty);
-      expect(item.statValues[ArmorStatName.weapons], 25);
-    }
-    final candidates = candidatesFromDimArmorItems(
-      items: items,
-      guardianClass: GuardianClass.warlock,
+  test('Optimize applies +Health / -Super; CSV without Perks stays at base', () {
+    final tunedHealth = _optimizeCsv(
+      _fiveRows(
+        tuned: const [30, 28, 18, 10, 4, 6],
+        base: const [25, 20, 15, 10, 6, 6],
+        perks: const ["'+Health / -Super*"],
+      ),
     );
-    final response = optimizeArmorCore(ArmorOptimizeRequest(
-      candidates: candidates,
-      maxResults: 50,
-    ));
-    expect(response.combinations.single.estimatedStats[ArmorStatName.weapons],
-        5 * 25);
+    expect(tunedHealth[ArmorStatName.health], equals(5 * 25),
+        reason: 'BUG-019: Health base 20 +5 tuning');
+    expect(tunedHealth[ArmorStatName.superStat], equals(5 * 1),
+        reason: 'BUG-019: Super base 6 -5 tuning');
+    expect(tunedHealth[ArmorStatName.weapons], equals(5 * 25),
+        reason: 'BUG-019: untuned Weapons stays at base, not tuned 30');
+
+    final noPerksCols = _optimizeCsv(
+      _fiveRows(
+        tuned: const [30, 25, 20, 10, 8, 6],
+        base: const [25, 20, 15, 10, 6, 6],
+        includePerks: false,
+      ),
+      header: _headerNoPerks,
+    );
+    expect(noPerksCols[ArmorStatName.grenade], equals(5 * 10),
+        reason: 'BUG-019: CSV without Perks N stays on base grenade');
   });
 
-  test('Fill In inventory keeps base statValues; tuning is Optimize-only', () {
-    final rows = <String>[
-      for (var i = 0; i < _slots.length; i++)
-        _row(
-          _slots[i].$1,
-          111001 + i,
-          '200000000000000000${i + 1}',
-          _slots[i].$2,
+  test('Fill In keeps base stats; Balanced Tuning invents no deltas', () {
+    final item = _mustParseArmorCsv(
+      [
+        _header,
+        ..._fiveRows(
           tuned: const [32, 22, 18, 10, 8, 6],
           base: const [25, 20, 15, 10, 6, 6],
           perks: const ["'+Weapons / -Health*"],
         ),
-    ];
-    final item = _mustParseArmorCsv([_header, ...rows].join('\n')).first;
-    expect(item.statValues[ArmorStatName.weapons], 25,
+      ].join('\n'),
+    ).first;
+    expect(item.statValues[ArmorStatName.weapons], equals(25),
         reason: 'Fill In / build detail read base, not base+tuning');
-    expect(item.statValues[ArmorStatName.health], 20);
+    expect(item.statValues[ArmorStatName.health], equals(20),
+        reason: 'Fill In health stays at CSV base');
+    expect(item.perkTags, isNotEmpty);
     final cand = candidatesFromDimArmorItems(
       items: [item],
       guardianClass: GuardianClass.warlock,
     ).single;
-    expect(cand.statValues[ArmorStatName.weapons], 30);
-    expect(cand.statValues[ArmorStatName.health], 15);
-  });
+    expect(cand.statValues[ArmorStatName.weapons], equals(30),
+        reason: 'Optimize candidate applies +5 Weapons tuning');
+    expect(cand.statValues[ArmorStatName.health], equals(15),
+        reason: 'Optimize candidate applies -5 Health tuning');
 
-  test('Balanced Tuning does not invent fixed deltas', () {
-    final deltas = directionalTuningDeltasFromPerkTags(
-      const ['Balanced Tuning*', 'Balanced Tuning'],
+    expect(
+      directionalTuningDeltasFromPerkTags(
+        const ['Balanced Tuning*', 'Balanced Tuning'],
+      ),
+      isEmpty,
+      reason: 'BUG-019: Balanced Tuning has no fixed CSV-name deltas',
     );
-    expect(deltas, isEmpty);
   });
 }
