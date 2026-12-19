@@ -21,7 +21,6 @@ extension _BuildsMockDetail on _BuildsMockPageState {
       cardLayout: _controller.cardLayout,
       onCardLayoutChanged: _controller.setCardLayout,
       gridScrollController: _buildsGridScroll,
-      bulkOptimizeAction: _bulkOptimizeAction(context, newUiStyle: true),
       bulkFillInAction: widget.bulkFillInEnabled
           ? _bulkFillInAction(context, newUiStyle: true)
           : null,
