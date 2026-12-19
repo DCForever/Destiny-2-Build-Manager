@@ -46,6 +46,20 @@ class BuildsOptimizeResultsPanel extends StatelessWidget {
               key: const Key('builds_optimize_advisory'),
               style: neonMono(color: palette.muted, fontSize: 11),
             ),
+            if (controller.solipsismFlagged) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                key: const Key('builds_optimize_solipsism_flag'),
+                child: Text(
+                  'Solipsism only works with Prismatic',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.error,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+            ],
             SwitchListTile(
               key: const Key('builds_optimize_rank_by_synergy'),
               contentPadding: EdgeInsets.zero,
