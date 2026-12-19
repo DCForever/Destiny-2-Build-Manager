@@ -1,6 +1,8 @@
 import '../models/equipment.dart';
 import '../models/optimizer.dart';
+import '../models/soft_stats.dart';
 import 'armor_pool_set_coverage.dart';
+import 'fill_in_dim_armor_csv.dart' show directionalTuningDeltasFromPerkTags;
 import 'fill_in_inventory.dart';
 
 /// Map DIM armor CSV rows into optimizer [CandidatePiece]s for one class.
@@ -8,6 +10,10 @@ import 'fill_in_inventory.dart';
 /// Skips weapons and other-class armor. [setBonusKeyByItemHash] stamps legendary
 /// set-bonus keys when [FillInInventoryItem.armorSetHash] alone is not enough
 /// for display goals. No network; inventory is injected.
+///
+/// Optimize stats are CSV `(Base)` plus socketed directional tuning deltas
+/// (BUG-019). [FillInInventoryItem.statValues] stay base-only for Fill In and
+/// the build detail line; tuning is applied only here.
 List<CandidatePiece> candidatesFromDimArmorItems({
   required List<FillInInventoryItem> items,
   required GuardianClass guardianClass,
@@ -35,9 +41,20 @@ List<CandidatePiece> candidatesFromDimArmorItems({
         itemName: item.name,
         isExotic: item.isExotic,
         setBonusKey: item.isExotic ? null : setKey,
-        statValues: item.statValues,
+        statValues: _basePlusTuning(item),
       ),
     );
+  }
+  return out;
+}
+
+/// Base CSV stats plus the first directional tuning plug on the piece.
+Map<ArmorStatName, int> _basePlusTuning(FillInInventoryItem item) {
+  final deltas = directionalTuningDeltasFromPerkTags(item.perkTags);
+  if (deltas.isEmpty) return item.statValues;
+  final out = Map<ArmorStatName, int>.from(item.statValues);
+  for (final e in deltas.entries) {
+    out[e.key] = (out[e.key] ?? 0) + e.value;
   }
   return out;
 }
