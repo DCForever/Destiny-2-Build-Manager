@@ -178,4 +178,115 @@ void main() {
       reason: 'BUG-018: the top kit still meets the DIM Weapons minimum',
     );
   });
+
+  test('build with its own stats ignores matched DIM constraints', () async {
+    final capture = OptimizerRequestCapture();
+    final optimize = BuildsOptimizeController(
+      loadArmorItems: () async => [
+        ...oneLegendaryPerSlot(),
+        for (final slot in EquipmentSlot.armorSlots)
+          armorItem(
+            slot: slot,
+            itemHash: 6100 + slot.index,
+            name: 'Alt ${slot.wireName}',
+            stats: const {ArmorStatName.melee: 6, ArmorStatName.weapons: 25},
+          ),
+      ],
+      optimizeRunner: capture.runner,
+    );
+    addTearDown(optimize.dispose);
+    await optimize.refreshArmorCsv();
+
+    final build = MockBuild(
+      id: 'bug018-own',
+      name: 'Has Own Stats',
+      subclass: 'Strand',
+      exoticArmor: '',
+      exoticWeapon: '',
+      slots: const [],
+      loop: '',
+      artifact: const MockArtifact(name: '—', season: '—'),
+      setBonuses: const [],
+      stats: const [
+        MockStatTotal(id: MockStatId.health, value: 40),
+      ],
+      dimLink: 'https://dim.gg/syn-share-bug018-001',
+    );
+    await optimize.runOptimize(
+      build: build,
+      mode: BuildsOptimizeMode.panel,
+      dimStatConstraints: const [
+        CachedDimStatConstraint(
+          statHash: DimStatHashes.melee,
+          name: 'Melee',
+          minStat: 20,
+        ),
+        CachedDimStatConstraint(
+          statHash: DimStatHashes.weapons,
+          name: 'Weapons',
+          minStat: 100,
+        ),
+      ],
+    );
+    final thresholds =
+        capture.lastRequest?.statThresholds ?? const <ArmorStatName, int>{};
+    expect(
+      thresholds[ArmorStatName.health],
+      40,
+      reason: 'BUG-018: build preferred stats win over DIM',
+    );
+    expect(
+      thresholds.containsKey(ArmorStatName.melee),
+      isFalse,
+      reason: 'BUG-018: DIM mins must not override build preferred stats',
+    );
+  });
+
+  test('no stats and no DIM constraints keep total-stats ordering', () async {
+    final capture = OptimizerRequestCapture();
+    final optimize = BuildsOptimizeController(
+      loadArmorItems: () async => [
+        for (final slot in EquipmentSlot.armorSlots)
+          armorItem(
+            slot: slot,
+            itemHash: 6100 + slot.index,
+            name: 'Alt ${slot.wireName}',
+            stats: const {ArmorStatName.melee: 6, ArmorStatName.weapons: 25},
+          ),
+        for (final slot in EquipmentSlot.armorSlots)
+          armorItem(
+            slot: slot,
+            itemHash: 6200 + slot.index,
+            name: 'Bulky ${slot.wireName}',
+            stats: const {
+              ArmorStatName.melee: 6,
+              ArmorStatName.weapons: 25,
+              ArmorStatName.health: 8,
+              ArmorStatName.grenade: 10,
+              ArmorStatName.superStat: 10,
+              ArmorStatName.classStat: 10,
+            },
+          ),
+      ],
+      optimizeRunner: capture.runner,
+    );
+    addTearDown(optimize.dispose);
+    await optimize.refreshArmorCsv();
+
+    await optimize.runOptimize(
+      build: matrixBuild(),
+      mode: BuildsOptimizeMode.panel,
+      dimStatConstraints: null,
+    );
+    expect(capture.lastRequest?.statThresholds, isNull);
+    expect(optimize.combinations, isNotEmpty);
+    final top = optimize.combinations.first.estimatedStats;
+    final topTotal = ArmorStatName.all
+        .fold<int>(0, (sum, s) => sum + (top[s] ?? 0));
+    expect(
+      topTotal,
+      greaterThanOrEqualTo(5 * (6 + 25 + 8 + 10 + 10 + 10)),
+      reason: 'BUG-018: without targets, high-total Bulky kit stays on top',
+    );
+  });
 }
