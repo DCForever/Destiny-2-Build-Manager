@@ -24,6 +24,7 @@ import '../optimize/builds_optimize_controller.dart';
 import '../optimize/builds_optimize_results_panel.dart';
 import '../optimize/builds_weapon_optimize_results_panel.dart';
 import '../optimize/weapon_optimize_apply.dart';
+import '../sets/armor_base_roll_provider.dart';
 import '../sets/set_bonus_families.dart';
 import 'apply_sign_in_dialog.dart';
 import 'bulk_fill_in_dialog.dart';
@@ -278,6 +279,10 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
             for (final s in _controller.fixture.sets) s.id,
           },
         );
+    // BUG-022: prefer local synced inventory over DIM Armor CSV when present.
+    // Also wire StorageRoot onto injected controllers so refreshArmorCsv can
+    // see the sync (tests inject optimizeController without a loader).
+    _optimize.storageRoot ??= widget.storageRoot;
     _optimize.addListener(_onOptimize);
     _search = TextEditingController(text: _controller.query);
     _buildsGridScroll = ScrollController();
@@ -320,6 +325,25 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
     _refreshApplyTarget();
     _ensureCatalogIcons();
     _ensureModSlotCategories();
+    _ensureArmorPoolPlugResolver();
+  }
+
+  /// Local DestinyInventoryItemDefinition → plug resolver for base+tuning pool
+  /// stats (BUG-022). No Bungie network — reads the already-downloaded manifest.
+  Future<void> _ensureArmorPoolPlugResolver() async {
+    final services = widget.services;
+    if (services == null) return;
+    final refresh = services.manifestRefresh;
+    if (refresh is! WindowsManifestRefresh) return;
+    final enrichment = await createWindowsArmorBaseRollEnrichment(
+      manifestService: refresh.service,
+    );
+    if (!mounted) return;
+    final resolve = enrichment.resolvePlug;
+    if (resolve == null) return;
+    if (_optimize.armorPoolPlugResolver != null) return;
+    _optimize.armorPoolPlugResolver = resolve;
+    await _optimize.refreshArmorCsv();
   }
 
   Map<int, int> get _manifestBucketByHash =>
@@ -374,6 +398,10 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
       // Slot maps feed weapon enrichment — drop stale empty-weapon hits.
       _enrichmentCache.invalidate();
     });
+    // Class filter for synced armor pool (Warlock + class-agnostic).
+    _optimize.armorPoolCatalogByHash = {
+      for (final item in loaded) item.hash: item,
+    };
   }
 
   Future<List<FillInInventoryItem>?> _defaultArmorCsvLoader() async {
