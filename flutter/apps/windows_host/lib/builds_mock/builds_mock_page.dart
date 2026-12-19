@@ -27,6 +27,7 @@ import '../optimize/weapon_optimize_apply.dart';
 import '../sets/set_bonus_families.dart';
 import 'apply_sign_in_dialog.dart';
 import 'bulk_fill_in_dialog.dart';
+import 'bulk_optimize_dialog.dart';
 import 'builds_gap_report_section.dart';
 import 'builds_mock_apply.dart';
 import 'builds_mock_build_id_links.dart';
@@ -1447,6 +1448,42 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
     );
   }
 
+  /// Bulk Optimize — always shown (not gated by Bulk Fill In). All library builds.
+  Widget _bulkOptimizeAction(BuildContext context, {bool newUiStyle = false}) {
+    final total = _controller.fixture.builds.length;
+    final onPressed = total == 0 ? null : () => _openBulkOptimize(context);
+    if (newUiStyle) {
+      final tokens = NewUiTokens.of(context);
+      return TextButton(
+        key: const Key('builds_mock_bulk_optimize'),
+        onPressed: onPressed,
+        style: TextButton.styleFrom(
+          foregroundColor: tokens.signal,
+          disabledForegroundColor: tokens.muted,
+        ),
+        child: const Text('Optimize all builds'),
+      );
+    }
+    return TextButton(
+      key: const Key('builds_mock_bulk_optimize'),
+      onPressed: onPressed,
+      child: const Text('Optimize all builds'),
+    );
+  }
+
+  Future<void> _openBulkOptimize(BuildContext context) async {
+    if (!context.mounted) return;
+    await showBulkOptimizeDialog(
+      context: context,
+      controller: _controller,
+      optimizeController: _optimize,
+      existingPlans: _savedFillInPlans,
+      onPlansChanged: widget.storageRoot == null
+          ? null
+          : () => _loadFillInPlans(widget.storageRoot!),
+    );
+  }
+
   Future<void> _openBulkFillIn(
     BuildContext context, {
     required List<String> frozenIds,
@@ -1499,6 +1536,8 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
         title: const Text('Builds'),
         toolbarHeight: newUi ? 40 : kToolbarHeight,
         actions: [
+          // Bulk Optimize is always shown (Daniel BUG-023; not behind Bulk Fill In).
+          if (!newUi) _bulkOptimizeAction(context),
           // Bulk Fill In lives on the new-UI browse toolbar when gated on.
           if (widget.bulkFillInEnabled && !newUi) _bulkFillInAction(context),
           _CapControl(controller: _controller),
