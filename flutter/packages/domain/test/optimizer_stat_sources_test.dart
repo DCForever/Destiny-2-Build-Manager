@@ -43,10 +43,14 @@ String _row(
       '${perkCells.join(',')}';
 }
 
-Map<ArmorStatName, int> _optimizeCsv(List<String> rows) {
-  final parsed = parseDimArmorCsv([_header, ...rows].join('\n'));
+List<FillInInventoryItem> _mustParseArmorCsv(String csv) {
+  final parsed = parseDimArmorCsv(csv);
   expect(parsed.isOk, isTrue, reason: parsed.error);
-  final items = parsed.items!;
+  return parsed.items!;
+}
+
+Map<ArmorStatName, int> _optimizeCsv(List<String> rows) {
+  final items = _mustParseArmorCsv([_header, ...rows].join('\n'));
   expect(items, hasLength(5));
   final candidates = candidatesFromDimArmorItems(
     items: items,
@@ -183,15 +187,14 @@ void main() {
           _slots[i].$2,
         ),
     ].join('\n');
-    final parsed = parseDimArmorCsv(csv);
-    expect(parsed.isOk, isTrue, reason: parsed.error);
-    expect(parsed.items, hasLength(5));
-    for (final item in parsed.items!) {
+    final items = _mustParseArmorCsv(csv);
+    expect(items, hasLength(5));
+    for (final item in items) {
       expect(item.perkTags, isEmpty);
       expect(item.statValues[ArmorStatName.weapons], 25);
     }
     final candidates = candidatesFromDimArmorItems(
-      items: parsed.items!,
+      items: items,
       guardianClass: GuardianClass.warlock,
     );
     final response = optimizeArmorCore(ArmorOptimizeRequest(
@@ -215,9 +218,7 @@ void main() {
           perks: const ["'+Weapons / -Health*"],
         ),
     ];
-    final parsed = parseDimArmorCsv([_header, ...rows].join('\n'));
-    expect(parsed.isOk, isTrue, reason: parsed.error);
-    final item = parsed.items!.first;
+    final item = _mustParseArmorCsv([_header, ...rows].join('\n')).first;
     expect(item.statValues[ArmorStatName.weapons], 25,
         reason: 'Fill In / build detail read base, not base+tuning');
     expect(item.statValues[ArmorStatName.health], 20);
