@@ -135,4 +135,104 @@ void main() {
     expect(stats[ArmorStatName.health], 5 * 20,
         reason: 'BUG-019: with no tuning mod, Health stays at base 20');
   });
+
+  test('Optimize applies +Health / -Super tuning deltas', () {
+    final rows = <String>[
+      for (var i = 0; i < _slots.length; i++)
+        _row(
+          _slots[i].$1,
+          111001 + i,
+          '200000000000000000${i + 1}',
+          _slots[i].$2,
+          tuned: const [30, 28, 18, 10, 4, 6],
+          base: const [25, 20, 15, 10, 6, 6],
+          perks: const ["'+Health / -Super*"],
+        ),
+    ];
+    final stats = _optimizeCsv(rows);
+    expect(stats[ArmorStatName.health], 5 * 25,
+        reason: 'BUG-019: Health base 20 +5 tuning');
+    expect(stats[ArmorStatName.superStat], 5 * 1,
+        reason: 'BUG-019: Super base 6 -5 tuning');
+    expect(stats[ArmorStatName.weapons], 5 * 25,
+        reason: 'BUG-019: untuned Weapons stays at base, not tuned 30');
+  });
+
+  test('Armor CSV without Perks columns still parses and Optimize stays at base',
+      () {
+    const headerNoPerks =
+        'Name,Hash,Id,Tag,Rarity,Tier,Type,Source,Equippable,Power,'
+        'Energy Capacity,Archetype,Tertiary Stat,Tuning Stat,Masterwork Tier,'
+        'Owner,Locked,Equipped,Holofoil,Year,Season,Event,Weapons,Health,Class,'
+        'Grenade,Super,Melee,Total,Weapons (Base),Health (Base),Class (Base),'
+        'Grenade (Base),Super (Base),Melee (Base),Total (Base),Seasonal Mod,'
+        'Loadouts,Notes';
+    String rowNoPerks(String name, int hash, String id, String type) {
+      return '$name,$hash,"""$id""",,Legendary,5,$type,legendaryengram,'
+          'Warlock,2000,11,,,Weapons,5,Vault,false,false,,,,,'
+          '30,25,20,10,8,6,99,25,20,15,10,6,6,82,,,';
+    }
+
+    final csv = [
+      headerNoPerks,
+      for (var i = 0; i < _slots.length; i++)
+        rowNoPerks(
+          _slots[i].$1,
+          111001 + i,
+          '200000000000000000${i + 1}',
+          _slots[i].$2,
+        ),
+    ].join('\n');
+    final parsed = parseDimArmorCsv(csv);
+    expect(parsed.isOk, isTrue, reason: parsed.error);
+    expect(parsed.items, hasLength(5));
+    for (final item in parsed.items!) {
+      expect(item.perkTags, isEmpty);
+      expect(item.statValues[ArmorStatName.weapons], 25);
+    }
+    final candidates = candidatesFromDimArmorItems(
+      items: parsed.items!,
+      guardianClass: GuardianClass.warlock,
+    );
+    final response = optimizeArmorCore(ArmorOptimizeRequest(
+      candidates: candidates,
+      maxResults: 50,
+    ));
+    expect(response.combinations.single.estimatedStats[ArmorStatName.weapons],
+        5 * 25);
+  });
+
+  test('Fill In inventory keeps base statValues; tuning is Optimize-only', () {
+    final rows = <String>[
+      for (var i = 0; i < _slots.length; i++)
+        _row(
+          _slots[i].$1,
+          111001 + i,
+          '200000000000000000${i + 1}',
+          _slots[i].$2,
+          tuned: const [32, 22, 18, 10, 8, 6],
+          base: const [25, 20, 15, 10, 6, 6],
+          perks: const ["'+Weapons / -Health*"],
+        ),
+    ];
+    final parsed = parseDimArmorCsv([_header, ...rows].join('\n'));
+    expect(parsed.isOk, isTrue, reason: parsed.error);
+    final item = parsed.items!.first;
+    expect(item.statValues[ArmorStatName.weapons], 25,
+        reason: 'Fill In / build detail read base, not base+tuning');
+    expect(item.statValues[ArmorStatName.health], 20);
+    final cand = candidatesFromDimArmorItems(
+      items: [item],
+      guardianClass: GuardianClass.warlock,
+    ).single;
+    expect(cand.statValues[ArmorStatName.weapons], 30);
+    expect(cand.statValues[ArmorStatName.health], 15);
+  });
+
+  test('Balanced Tuning does not invent fixed deltas', () {
+    final deltas = directionalTuningDeltasFromPerkTags(
+      const ['Balanced Tuning*', 'Balanced Tuning'],
+    );
+    expect(deltas, isEmpty);
+  });
 }
