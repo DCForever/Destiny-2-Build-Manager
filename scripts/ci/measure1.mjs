@@ -84,11 +84,20 @@ const RUNTIME_EXT =
   /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|dart|ps1|psm1|psd1|py|go|rs|java|kt|cs|sh|bash|zsh|sql)$/i;
 
 const WRITE_CALLEE =
-  /\b(?:writeSecure|appendSecure|Write-AtomicText|Move-CorruptFile|writeFile(?:Sync)?|appendFile(?:Sync)?|copyFile(?:Sync)?|createWriteStream|rename(?:Sync)?|Copy-Item|Move-Item|Set-Content|Add-Content|Out-File|fsp\.writeFile|fs\.writeFile|fs\.appendFile|fs\.copyFile|fs\.rename|writeAsString(?:Sync)?|writeAsBytes(?:Sync)?|openWrite)\b/;
+  /\b(?:writeSecure|appendSecure|Write-AtomicText|Move-CorruptFile|writeFile(?:Sync)?|appendFile(?:Sync)?|copyFile(?:Sync)?|createWriteStream|rename(?:Sync)?|Copy-Item|Move-Item|Set-Content|Add-Content|Out-File|fsp\.writeFile|fs\.writeFile|fs\.appendFile|fs\.copyFile|fs\.rename|writeAsString(?:Sync)?|writeAsBytes(?:Sync)?|openWrite|copySync|robocopy|xcopy|rsync|cp|shutil\.copy(?:2|file|tree)?)\b|\.copy\s*\(/;
 
 /** Bungie inventory write APIs (Destiny dest-write). */
 const BUNGIE_WRITE_API =
   /\b(?:EquipItems?|TransferItem|InsertSocketPlugFree)\b/;
+
+/**
+ * Protected destination path roots (main's dest-write rule restored):
+ * any hit in runtime added/removed code flags dest-write — no write-callee
+ * required. Drives D/E/Z, UNC, /Volumes/, vault/ProjectTracker, NAS volumes.
+ * Bare word "Bungie" is NOT included here (BUNGIE_WRITE_API covers APIs).
+ */
+export const DEST_PROTECTED_PATH =
+  /(?<![A-Za-z])[DdEeZz]:[\\/]|\\\\[DEZ]\b|\/Volumes\/|ProjectTracker|SyncThing\/Obsidian|Obsidian\/ProjectTracker|\/volume[13](?:\/|$)|\/volume[13]\/homes\//i;
 
 /** Node / fs delete APIs (flag as deletes). */
 const DELETE_NODE =
@@ -98,22 +107,25 @@ const DELETE_NODE =
 const DELETE_DART =
   /\.(?:delete|deleteSync|rename|renameSync)\s*\(|\b(?:dismantle|DeleteItem)\b/;
 
-/** npm rimraf / rimrafSync call. */
-const DELETE_RIMRAF = /\brimraf(?:Sync)?\s*\(/;
+/** npm rimraf / rimrafSync / rimraf.sync call. */
+const DELETE_RIMRAF = /\brimraf(?:Sync|\.sync)?\s*\(/;
 
 /** PowerShell Remove-Item (incl. -Recurse on drive paths). */
 const DELETE_PS = /\bRemove-Item\b/i;
 
 /**
- * Shell rm with -r / -f / --recursive / --force on any target
- * (e.g. rm -rf "$target", rm -r "$dir", rm --recursive "$dir").
+ * Shell rm with -r / -f / --recursive / --force on any target.
+ * Flags may appear in any order (e.g. `rm -v -rf`, `rm -rf`, `rm --force -r`).
  * Matched on string-stripped text so prose in quotes cannot false-flag.
  */
 const DELETE_SHELL_RM =
-  /\brm\s+(?:(?:-[a-zA-Z]*[rRfF][a-zA-Z]*|--recursive|--force)\s*)+/;
+  /\brm\s+(?:(?:-\w+|--[\w-]+)\s+)*(?:-[a-zA-Z]*[rRfF][a-zA-Z]*|--recursive|--force)\b/;
 
 /** find … -delete (any target). */
 const DELETE_FIND = /\bfind\b[\s\S]{0,200}?\s-delete\b/;
+
+/** find … -exec rm (any target). */
+const DELETE_FIND_EXEC_RM = /\bfind\b[\s\S]{0,200}?\s-exec\s+rm\b/;
 
 /** path.join / path.resolve / os.path.join as a constructed path root. */
 const PATH_JOIN_EXPR =
@@ -141,11 +153,14 @@ const AUTH_PATH =
   /(^|\/)auth\.[^/]+$|(^|\/)auth\/|(^|\/)oauth[^/]*$|(^|\/)oauth\/|(^|\/)middleware\.[^/]+$|(^|\/)middleware\//i;
 
 /**
- * Auth/secret symbols (Destiny + portable desk). String literals are stripped
- * before symbol scan so prose cannot false-flag.
+ * Auth/secret key names (Destiny + portable desk). Scanned on:
+ * - symbol text (strings stripped) for identifiers, and
+ * - raw path-scan text (strings kept) so quoted keys like json['refresh_token']
+ *   and String.fromEnvironment('CLIENT_SECRET') still flag.
+ * Markdown/prose paths are never runtime → stay exempt.
  */
 const AUTH_SYMBOL =
-  /\b(?:CLIENT_SECRET|BUNGIE_CLIENT_SECRET|SESSION_SECRET|refresh[_-]?token|access[_-]?token|(?<![A-Za-z])token[_-]?store\b|api[_-]?key|DESK_READ_TOKEN|DESK_TOKEN|authorizeRead|authorizeWrite|requireRead|requireWrite|deskReadToken|deskToken|timingSafeEqual|safeEqualString|READ_COOKIE_NAME)\b/i;
+  /\b(?:CLIENT_SECRET|BUNGIE_CLIENT_SECRET|SESSION_SECRET|client[_-]?secret|refresh[_-]?token|access[_-]?token|(?<![A-Za-z])token[_-]?store\b|api[_-]?key|DESK_READ_TOKEN|DESK_TOKEN|authorizeRead|authorizeWrite|requireRead|requireWrite|deskReadToken|deskToken|timingSafeEqual|safeEqualString|READ_COOKIE_NAME)\b/i;
 
 /**
  * listen(...) / .bind(...) call expressions only — not the word "host"
@@ -228,10 +243,13 @@ export function isRuntimeCodePath(file) {
   const norm = normalizeRepoPath(file);
   if (isExcludedNonRuntime(norm)) return false;
   if (isCiRunnerPath(norm)) return false;
-  // JSON: package manifests only (description/readme fields stripped before scan).
+  // JSON: package manifests + config/auth JSON (not lockfiles / elyx.json).
+  // description/readme prose fields are stripped before path/symbol scans.
   if (/\.json$/i.test(norm)) {
     const base = norm.split("/").pop() || "";
-    return base === "package.json";
+    if (LOCKFILE_NAMES.has(base)) return false;
+    if (base === "elyx.json") return false;
+    return true;
   }
   if (RUNTIME_EXT.test(norm)) return true;
   // Fail closed for unknown extensions at top-level product paths.
@@ -430,8 +448,9 @@ function detectPythonOpenWrite(text) {
 }
 
 /**
- * True when a write/copy call's arguments mention a protected root, a
- * path.join/variable root, a caller-supplied path, or Python open(..., "w").
+ * True when runtime code hits a protected destination root (main rule —
+ * no write-callee required), a Bungie write API, a write/copy call with a
+ * protected/caller/path.join arg, or Python open(..., "w").
  * @param {string} addedCode comments stripped, strings kept
  * @returns {boolean}
  */
@@ -439,6 +458,10 @@ export function detectDestWrite(addedCode) {
   const text = String(addedCode || "");
   // Destiny: Bungie inventory mutation APIs are dest-write regardless of path.
   if (BUNGIE_WRITE_API.test(text)) return true;
+  // Main rule restored: any protected-root path in runtime code flags
+  // dest-write (covers File(r'D:\x').openWrite(), Directory("D:/…"), raw
+  // strings, robocopy/cp/rsync targets, etc.).
+  if (DEST_PROTECTED_PATH.test(text)) return true;
   if (detectPythonOpenWrite(text)) return true;
   if (!WRITE_CALLEE.test(text)) return false;
   const re = new RegExp(WRITE_CALLEE.source, "g");
@@ -478,6 +501,7 @@ export function detectDeletes(code) {
   const noStrings = stripStringLiterals(text);
   if (DELETE_SHELL_RM.test(noStrings)) return true;
   if (DELETE_FIND.test(noStrings)) return true;
+  if (DELETE_FIND_EXEC_RM.test(noStrings)) return true;
   return false;
 }
 
@@ -503,12 +527,15 @@ export function detectNetworkBind(addedCode) {
 /**
  * @param {string} file
  * @param {string} symbolText comments+strings stripped
+ * @param {string} [rawText] comments stripped, strings kept (quoted secret keys)
  * @returns {boolean}
  */
-export function detectAuth(file, symbolText) {
+export function detectAuth(file, symbolText, rawText = "") {
   const norm = normalizeRepoPath(file);
   if (AUTH_PATH.test(norm)) return true;
-  return AUTH_SYMBOL.test(String(symbolText || ""));
+  if (AUTH_SYMBOL.test(String(symbolText || ""))) return true;
+  // Quoted / bracketed secret key names (json['refresh_token'], env['CLIENT_SECRET']).
+  return AUTH_SYMBOL.test(String(rawText || ""));
 }
 
 /**
@@ -682,7 +709,9 @@ export function analyzeMeasure1(input) {
         flags.add("deletes");
       }
       if (detectNetworkBind(pathText)) flags.add("network-bind");
-      if (detectAuth(runtimePath, symbolText)) flags.add("auth");
+      // pathText keeps string literals so quoted secret keys still flag;
+      // symbolText catches bare identifiers. Markdown is never runtimePath.
+      if (detectAuth(runtimePath, symbolText, pathText)) flags.add("auth");
       if (!isFullDelete && detectGuardRemoved(removedForGuards)) {
         flags.add("guard-removed");
       }

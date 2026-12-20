@@ -27,9 +27,9 @@ Portable size-risk core (desk-dashboard origin; Destiny adaptations below).
 | Runtime roots | `flutter/` + `.dart`; also `scripts/` (non-ci) |
 | CI-runner paths | `.github/`, `scripts/ci/`, `test/ci/` (detector self-tests) |
 | Lockfiles / generated | `pubspec.lock`, `.dart_tool/` |
-| dest-write | Bungie write APIs (`EquipItems`, `TransferItem`, `InsertSocketPlugFree`) + write callee + protected roots (`D:`/`E:`/`Z:`, `/Volumes/`, vault, Bungie) + Dart `writeAsString` / `writeAsBytes` / `openWrite` |
-| deletes | Dart `.delete` / `.deleteSync` / `.rename` / `.renameSync`, `dismantle` / `DeleteItem`, plus portable fs/shell deletes |
-| auth-secrets | `CLIENT_SECRET`, `refresh_token`, `token_store`, `api_key`, oauth paths (string literals stripped) |
+| dest-write | **Any** protected-root path in runtime code (`D:`/`E:`/`Z:`, `/Volumes/`, vault) — main rule restored (no write-callee required). Also Bungie write APIs + write/copy callees (`openWrite`, `copy`/`copySync`, `robocopy`/`cp`/`rsync`/`xcopy`, `shutil.copy`) for caller-supplied paths |
+| auth-secrets | Path + symbols; **also** quoted secret keys on raw added lines (`json['refresh_token']`, `String.fromEnvironment('CLIENT_SECRET')`, …). Non-lockfile `.json` (e.g. `flutter/config/auth.json`) is runtime. Markdown stays exempt |
+| deletes | Dart `.delete` / `.deleteSync` / `.rename` / `.renameSync`, `dismantle` / `DeleteItem`, `rm` flags in any order (`rm -v -rf`), `find -delete` / `find -exec rm`, `rimraf` / `rimraf.sync` |
 | migrations | `schemaVersion`, DDL, drift / `destiny2_db.dart` paths |
 | network-bind | `listen` / `.bind` call expressions, `0.0.0.0`, `InternetAddress.any*` — **not** `HOST\s*=` (fixes #146 `btnGhost = frame`) |
 | Labels | Destiny slash form: `size/small`, `risk/ci-runner` |
@@ -53,8 +53,8 @@ Portable size-risk core (desk-dashboard origin; Destiny adaptations below).
 | --- | --- | --- |
 | `deletes` | `risk/deletes` | git name-status `D`/`R` of a runtime file **or shipped static** (`.elyx` / `.svg` / `.css`), removed exported symbols, **or** delete APIs in added/removed runtime code |
 | `migrations` | `risk/migrations` | schema / store-format path, or DDL / `schemaVersion` in runtime code |
-| `dest-write` | `risk/dest-write` | Bungie write APIs, or write/copy call to a protected root / caller-supplied path |
-| `auth` | `risk/auth-secrets` | auth / oauth module path, or auth symbols |
+| `dest-write` | `risk/dest-write` | Any protected-root path in runtime code, Bungie write APIs, or write/copy to caller-supplied path |
+| `auth` | `risk/auth-secrets` | auth / oauth path, secret-key symbols, or quoted secret keys in runtime (incl. config `.json`) |
 | `ci-runner` | `risk/ci-runner` | paths under `.github`, `scripts/ci`, `test/ci` |
 | `network-bind` | `risk/network-bind` | `listen(...)` or `.bind(...)` **call expressions** only — not the word `host` |
 | `guard-removed` | `risk/guard-removed` | removed-line deletion of an auth/validation/throw-or-return-early guard |

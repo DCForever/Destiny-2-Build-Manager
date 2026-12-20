@@ -76,12 +76,54 @@ ok("auth-secrets patterns", () => {
   const r = measureSizeRisk({
     numstat: "1\t0\tsrc/auth.ts",
     nameStatus: "M\tsrc/auth.ts",
-    // Measure 1 strips string literals; use identifiers (not prose in quotes).
     prodPatch: "const refresh_token = store.read();\nconst CLIENT_SECRET = env;\n",
     testPatch: "",
     allPaths: ["src/auth.ts"],
   });
   if (!r.flags.includes("auth-secrets")) throw new Error(JSON.stringify(r));
+});
+
+ok("auth-secrets flags quoted secret keys in runtime (Skeptic REWORK)", () => {
+  // Fake key names only — never real secrets.
+  const samples = [
+    ["flutter/packages/bungie/lib/oauth.dart", "final t = json['refresh_token'];"],
+    ["flutter/packages/bungie/lib/oauth.dart", 'final t = json["access_token"];'],
+    ["flutter/packages/storage/lib/prefs.dart", "prefs.remove('refresh_token');"],
+    [
+      "flutter/packages/bungie/lib/env.dart",
+      "final s = Platform.environment['CLIENT_SECRET'];",
+    ],
+    [
+      "flutter/packages/bungie/lib/env.dart",
+      "const s = String.fromEnvironment('CLIENT_SECRET');",
+    ],
+    ["scripts/tool.mjs", "const s = process.env['SESSION_SECRET'];"],
+    ["flutter/packages/storage/lib/box.dart", "box.get('token_store');"],
+  ];
+  for (const [path, line] of samples) {
+    const r = measureSizeRisk({
+      numstat: `1\t0\t${path}`,
+      nameStatus: `M\t${path}`,
+      prodPatch: `${line}\n`,
+      testPatch: "",
+      allPaths: [path],
+    });
+    if (!r.flags.includes("auth-secrets")) {
+      throw new Error(`auth-secrets missed for ${line}: ${JSON.stringify(r)}`);
+    }
+  }
+  const jsonAuth = measureSizeRisk({
+    numstat: "1\t0\tflutter/config/auth.json",
+    nameStatus: "A\tflutter/config/auth.json",
+    prodPatch: '{\n  "client_secret": "fake-not-a-real-secret"\n}\n',
+    testPatch: "",
+    allPaths: ["flutter/config/auth.json"],
+  });
+  if (!jsonAuth.flags.includes("auth-secrets")) {
+    throw new Error(
+      `auth.json client_secret must flag auth-secrets: ${JSON.stringify(jsonAuth)}`,
+    );
+  }
 });
 
 ok("network-bind includes HttpServer.bind", () => {
@@ -106,24 +148,52 @@ ok("dest-write covers Bungie write APIs", () => {
   if (!r.flags.includes("dest-write")) throw new Error(JSON.stringify(r));
 });
 
-ok("dest-write matches write callee + quoted/raw/forward-slash D E Z drives", () => {
+ok("dest-write flags any protected-root path in runtime (main rule restored)", () => {
+  // Skeptic REWORK: no write-callee required — bare protected roots flag.
   const samples = [
     '"D:\\\\Rips"',
     '"E:\\\\Rips"',
     '"Z:\\\\Media"',
+    'r"E:\\Rips"',
     '"E:/Rips"',
-    '"D:/RippedDiscs"',
+    'Directory("D:/RippedDiscs")',
     "'Z:/Media'",
   ];
   for (const s of samples) {
-    if (!DEST_DRIVE_RE.test(s)) throw new Error(`DEST_DRIVE_RE missed: ${s}`);
-    // Measure 1 requires a write/copy callee + protected root (not bare path prose).
+    if (!DEST_DRIVE_RE.test(s) && !/Directory\(/.test(s) && !/^r"/.test(s)) {
+      throw new Error(`DEST_DRIVE_RE missed: ${s}`);
+    }
     const r = measureSizeRisk({
       numstat: "1\t0\tsrc/path.dart",
       nameStatus: "M\tsrc/path.dart",
-      prodPatch: `await writeAsString(${s}, "x");\n`,
+      prodPatch: `final p = ${s};\n`,
       testPatch: "",
       allPaths: ["src/path.dart"],
+    });
+    if (!r.flags.includes("dest-write")) {
+      throw new Error(`dest-write missed for ${s}: ${JSON.stringify(r)}`);
+    }
+  }
+});
+
+ok("dest-write covers receiver openWrite + copy callees (Skeptic misses)", () => {
+  const samples = [
+    "File(r'D:\\\\backup\\\\x').openWrite()",
+    "await File('E:/out').copy(dest)",
+    "file.copySync(other)",
+    "robocopy D:\\\\src D:\\\\dst /MIR",
+    "cp -r /Volumes/Media/a /Volumes/Media/b",
+    "rsync -a /Volumes/a/ /Volumes/b/",
+    "xcopy E:\\\\in E:\\\\out /E",
+    "shutil.copy(src, 'Z:/out/x')",
+  ];
+  for (const s of samples) {
+    const r = measureSizeRisk({
+      numstat: "1\t0\tsrc/io.dart",
+      nameStatus: "M\tsrc/io.dart",
+      prodPatch: `${s}\n`,
+      testPatch: "",
+      allPaths: ["src/io.dart"],
     });
     if (!r.flags.includes("dest-write")) {
       throw new Error(`dest-write missed for ${s}: ${JSON.stringify(r)}`);
@@ -146,6 +216,27 @@ ok("deletes flag matches .delete / .deleteSync / .rename / .renameSync", () => {
       prodPatch: `${s}\n`,
       testPatch: "",
       allPaths: ["src/io.dart"],
+    });
+    if (!r.flags.includes("deletes")) {
+      throw new Error(`deletes missed for ${s}: ${JSON.stringify(r)}`);
+    }
+  }
+});
+
+ok("deletes flags rm -v -rf / find -exec rm / rimraf.sync (Skeptic gaps)", () => {
+  const samples = [
+    'rm -v -rf "$target"',
+    "rm -rf /tmp/x",
+    'find "$dir" -type f -exec rm {} +',
+    "rimraf.sync(outDir)",
+  ];
+  for (const s of samples) {
+    const r = measureSizeRisk({
+      numstat: "1\t0\tscripts/clean.sh",
+      nameStatus: "M\tscripts/clean.sh",
+      prodPatch: `${s}\n`,
+      testPatch: "",
+      allPaths: ["scripts/clean.sh"],
     });
     if (!r.flags.includes("deletes")) {
       throw new Error(`deletes missed for ${s}: ${JSON.stringify(r)}`);
