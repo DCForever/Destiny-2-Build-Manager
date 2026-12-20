@@ -2,7 +2,8 @@ import '../models/equipment.dart';
 import '../models/optimizer.dart';
 import '../models/soft_stats.dart';
 import 'armor_pool_set_coverage.dart';
-import 'fill_in_dim_armor_csv.dart' show directionalTuningDeltasFromPerkTags;
+import 'fill_in_dim_armor_csv.dart'
+    show armorStatsBasePlusTuningDeltas, directionalTuningDeltasFromPerkTags;
 import 'fill_in_inventory.dart';
 
 /// Map DIM armor CSV rows into optimizer [CandidatePiece]s for one class.
