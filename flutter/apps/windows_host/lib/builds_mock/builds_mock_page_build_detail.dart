@@ -326,6 +326,22 @@ extension _BuildsMockBuildDetail on _BuildsMockPageState {
                         ),
                       ),
                     ],
+                    if (_optimize.solipsismFlagged &&
+                        !(_optimize.panelOpen &&
+                            _optimize.combinations.isNotEmpty)) ...[
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        key: const Key('builds_optimize_solipsism_flag'),
+                        child: Text(
+                          'Solipsism only works with Prismatic',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                    ],
                     if ((build.setBonusUnresolvedNote ?? '')
                         .trim()
                         .isNotEmpty) ...[
