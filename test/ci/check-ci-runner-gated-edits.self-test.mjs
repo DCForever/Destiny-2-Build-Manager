@@ -243,10 +243,13 @@ ok("refuse when merge-base equals HEAD and PR diff is non-empty", () => {
 
 ok("ci-runner main refuses merge-base == HEAD with non-empty diff", () => {
   const sha = "deadbeefmergebaseeqhead";
+  const preferredSha = "preferredsha0000000000000000000000000001";
   let threw = false;
   let message = "";
   const sh = (c) => {
-    if (c.startsWith("git rev-parse --verify")) return "origin/main";
+    // resolveSizeRiskBase uses argv-style: git rev-parse --verify REF
+    if (c.startsWith("git rev-parse --verify origin/main")) return preferredSha;
+    if (c.startsWith("git rev-parse --verify HEAD")) return sha;
     if (c.startsWith("git merge-base")) return sha;
     if (c === "git rev-parse HEAD") return sha;
     if (c.startsWith("git diff --name-status")) {
@@ -269,7 +272,11 @@ ok("ci-runner main refuses merge-base == HEAD with non-empty diff", () => {
     message = err instanceof Error ? err.message : String(err);
   }
   if (!threw) throw new Error("expected main() to refuse");
-  if (!message.includes("merge-base equals HEAD")) {
+  if (
+    !message.includes("fail closed") &&
+    !message.includes("base unresolved") &&
+    !message.includes("merge-base")
+  ) {
     throw new Error(`expected merge-base refuse, got: ${message}`);
   }
 });

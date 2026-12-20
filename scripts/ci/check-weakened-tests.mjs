@@ -1,5 +1,8 @@
 #!/usr/bin/env node
-/** CI entry: weakened-test heuristic + tautological Dart assert scan. */
+/**
+ * CI entry: weakened-test heuristic + tautological Dart assert scan.
+ * Base: always merge-base(preferred, HEAD) via sizeRiskResolve (fail closed).
+ */
 import { execSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -8,15 +11,43 @@ import {
   analyzeWeakenedDiff,
   deletedProductionPaths,
   failingWeakenedFindings,
-  resolveBase,
   scanDartTestsForTautologies,
 } from "./check-weakened-tests-lib.mjs";
+import {
+  BASE_UNRESOLVED_REASON,
+  resolveSizeRiskBase,
+} from "./sizeRiskResolve.mjs";
 
 const preferred = process.argv[2] || process.env.BASE_REF || "origin/main";
-const base = resolveBase(preferred);
-// Full-branch diffs that include bundled synergy assets exceed 1 MiB.
+const git = (args) =>
+  execSync(`git ${args.map((a) => JSON.stringify(a)).join(" ")}`, {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  }).trim();
 const sh = (c) =>
   execSync(c, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim();
+
+const resolved = resolveSizeRiskBase(git, preferred, "HEAD");
+if (!resolved.ok) {
+  const msg = `weakened-test: FAIL (reason=${BASE_UNRESOLVED_REASON}; fail closed)`;
+  console.error(msg);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    writeFileSync(
+      process.env.GITHUB_STEP_SUMMARY,
+      [
+        "## Weakened-test heuristic",
+        "",
+        `- **Reason:** ${BASE_UNRESOLVED_REASON} (fail closed)`,
+        `- **Preferred:** \`${preferred}\``,
+        "",
+      ].join("\n"),
+      { flag: "a" },
+    );
+  }
+  process.exit(1);
+}
+
+const base = resolved.base;
 const diff = sh(`git diff --unified=0 ${base}...HEAD`);
 const nameStatus = sh(`git diff --name-status ${base}...HEAD`).split("\n");
 const findings = analyzeWeakenedDiff(diff, nameStatus, {
@@ -47,7 +78,7 @@ const blocking = failingWeakenedFindings(findings);
 const lines = [
   "## Weakened-test heuristic",
   "",
-  `Base: \`${base}\``,
+  `Base: \`${base}\` (merge-base of HEAD and \`${preferred}\`)`,
   "",
   findings.length
     ? findings.map((f) => `- **${f.kind}** \`${f.path}\`: ${f.detail}`).join("\n")
