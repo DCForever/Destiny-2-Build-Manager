@@ -326,6 +326,22 @@ extension _BuildsMockBuildDetail on _BuildsMockPageState {
                         ),
                       ),
                     ],
+                    if (_optimize.solipsismFlagged &&
+                        !(_optimize.panelOpen &&
+                            _optimize.combinations.isNotEmpty)) ...[
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        key: const Key('builds_optimize_solipsism_flag'),
+                        child: Text(
+                          'Solipsism only works with Prismatic',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                    ],
                     if ((build.setBonusUnresolvedNote ?? '')
                         .trim()
                         .isNotEmpty) ...[
@@ -602,6 +618,7 @@ extension _BuildsMockBuildDetail on _BuildsMockPageState {
       build: build,
       mode: BuildsOptimizeMode.panel,
       fillInPlan: _savedFillInPlans[build.id],
+      dimStatConstraints: _controller.dimLoadoutFor(build)?.statConstraints,
     );
   }
 
@@ -642,6 +659,7 @@ extension _BuildsMockBuildDetail on _BuildsMockPageState {
       build: build,
       mode: BuildsOptimizeMode.autoApplyFirst,
       fillInPlan: priorPlan,
+      dimStatConstraints: _controller.dimLoadoutFor(build)?.statConstraints,
     );
     if (!mounted || updated == null) return;
 

@@ -5,8 +5,9 @@
 ///
 /// When a [resolvePlug] can identify plug categories and investment stats from
 /// local DestinyInventoryItemDefinition data, this removes known non-base
-/// contributions and re-adds tuning (BUG-019 intent: base + tuning deltas).
-/// When a contribution cannot be resolved, it is left untouched — never guessed.
+/// contributions and re-adds tuning via [armorStatsBasePlusTuningDeltas]
+/// (same merge as BUG-019 CSV). When a contribution cannot be resolved, it is
+/// left untouched — never guessed.
 library;
 
 import 'package:destiny2_bungie/destiny2_bungie.dart';
@@ -33,12 +34,13 @@ Map<ArmorStatName, int> syncedArmorPoolStatValues({
   // Preferred path: armor_stats plugs give true base; add tuning investments.
   final plugBase = computeArmorBaseStatsFromPlugs(plugHashes, resolve);
   if (plugBase != null) {
+    final base = _toArmorStatMap(plugBase);
     final tuning = _tuningDeltasFromPlugs(plugHashes, resolve);
-    return _mergeStringStats(plugBase, tuning);
+    return armorStatsBasePlusTuningDeltas(base, tuning);
   }
 
   // No armor_stats plugs resolved — subtract only known non-base contributions
-  // from the live current map, then re-add tuning.
+  // from the live current map, then re-add tuning with the shared merge helper.
   final stats = Map<ArmorStatName, int>.from(current);
   final tuning = <ArmorStatName, int>{};
 
@@ -67,17 +69,14 @@ Map<ArmorStatName, int> syncedArmorPoolStatValues({
     }
   }
 
-  for (final e in tuning.entries) {
-    stats[e.key] = (stats[e.key] ?? 0) + e.value;
-  }
-  return Map<ArmorStatName, int>.unmodifiable(stats);
+  return armorStatsBasePlusTuningDeltas(stats, tuning);
 }
 
-Map<String, int> _tuningDeltasFromPlugs(
+Map<ArmorStatName, int> _tuningDeltasFromPlugs(
   Iterable<int> plugHashes,
   PlugStatSource? Function(int hash) resolvePlug,
 ) {
-  final out = <String, int>{};
+  final out = <ArmorStatName, int>{};
   for (final hash in plugHashes) {
     if (hash == 0) continue;
     final plug = resolvePlug(hash);
@@ -87,48 +86,39 @@ Map<String, int> _tuningDeltasFromPlugs(
     for (final inv in plug.investmentStats) {
       if (inv.value == 0) continue;
       if (inv.isConditionallyActive) continue;
-      final wire = _hashToStatName(inv.statTypeHash);
-      if (wire == null) continue;
-      out[wire] = (out[wire] ?? 0) + inv.value;
+      final name = _armorStatName(inv.statTypeHash);
+      if (name == null) continue;
+      out[name] = (out[name] ?? 0) + inv.value;
     }
   }
   return out;
 }
 
-Map<ArmorStatName, int> _mergeStringStats(
-  Map<String, int> base,
-  Map<String, int> tuning,
-) {
+Map<ArmorStatName, int> _toArmorStatMap(Map<String, int> raw) {
   final out = <ArmorStatName, int>{};
   for (final name in kArmorBaseStatNames) {
     final n = ArmorStatName.tryParse(name);
     if (n == null) continue;
-    if (!base.containsKey(name) && !tuning.containsKey(name)) continue;
-    out[n] = (base[name] ?? 0) + (tuning[name] ?? 0);
+    if (!raw.containsKey(name)) continue;
+    out[n] = raw[name]!;
   }
-  return Map<ArmorStatName, int>.unmodifiable(out);
+  return out;
 }
 
 ArmorStatName? _armorStatName(int statTypeHash) {
-  final wire = _hashToStatName(statTypeHash);
-  if (wire == null) return null;
-  return ArmorStatName.tryParse(wire);
-}
-
-String? _hashToStatName(int statTypeHash) {
   switch (statTypeHash) {
     case 392767087:
-      return 'Health';
+      return ArmorStatName.health;
     case 4244567218:
-      return 'Melee';
+      return ArmorStatName.melee;
     case 1735777505:
-      return 'Grenade';
+      return ArmorStatName.grenade;
     case 144602215:
-      return 'Super';
+      return ArmorStatName.superStat;
     case 1943323491:
-      return 'Class';
+      return ArmorStatName.classStat;
     case 2996146975:
-      return 'Weapons';
+      return ArmorStatName.weapons;
     default:
       return null;
   }
