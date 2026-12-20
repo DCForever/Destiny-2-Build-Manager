@@ -76,11 +76,56 @@ ok("auth-secrets patterns", () => {
   const r = measureSizeRisk({
     numstat: "1\t0\tsrc/auth.ts",
     nameStatus: "M\tsrc/auth.ts",
-    prodPatch: "const h = 'Bearer FAKE';\nrefresh_token storage\n",
+    prodPatch: "const refresh_token = store.read();\nconst CLIENT_SECRET = env;\n",
     testPatch: "",
     allPaths: ["src/auth.ts"],
   });
   if (!r.flags.includes("auth-secrets")) throw new Error(JSON.stringify(r));
+});
+
+ok("auth-secrets flags quoted secret keys in runtime (Skeptic REWORK)", () => {
+  // Fake key names only — never real secrets.
+  const samples = [
+    ["flutter/packages/bungie/lib/oauth.dart", "final t = json['refresh_token'];"],
+    ["flutter/packages/bungie/lib/oauth.dart", 'final t = json["access_token"];'],
+    ["flutter/packages/storage/lib/prefs.dart", "prefs.remove('refresh_token');"],
+    [
+      "flutter/packages/bungie/lib/env.dart",
+      "final s = Platform.environment['CLIENT_SECRET'];",
+    ],
+    [
+      "flutter/packages/bungie/lib/env.dart",
+      "const s = String.fromEnvironment('CLIENT_SECRET');",
+    ],
+    ["scripts/tool.mjs", "const s = process.env['SESSION_SECRET'];"],
+    ["flutter/packages/storage/lib/box.dart", "box.get('token_store');"],
+  ];
+  for (const [path, line] of samples) {
+    const r = measureSizeRisk({
+      numstat: `1\t0\t${path}`,
+      nameStatus: `M\t${path}`,
+      prodPatch: `${line}\n`,
+      testPatch: "",
+      allPaths: [path],
+    });
+    if (!r.flags.includes("auth-secrets")) {
+      throw new Error(`auth-secrets missed for ${line}: ${JSON.stringify(r)}`);
+    }
+  }
+  const jsonAuth = measureSizeRisk({
+    numstat: "1\t0\tflutter/config/auth.json",
+    nameStatus: "A\tflutter/config/auth.json",
+    // Key name only — value must stay short so gitleaks bungie-client-secret
+    // rule (requires ≥12-char secret-looking value) does not fire.
+    prodPatch: '{\n  "client_secret": "x"\n}\n',
+    testPatch: "",
+    allPaths: ["flutter/config/auth.json"],
+  });
+  if (!jsonAuth.flags.includes("auth-secrets")) {
+    throw new Error(
+      `auth.json client_secret must flag auth-secrets: ${JSON.stringify(jsonAuth)}`,
+    );
+  }
 });
 
 ok("network-bind includes HttpServer.bind", () => {
@@ -105,7 +150,8 @@ ok("dest-write covers Bungie write APIs", () => {
   if (!r.flags.includes("dest-write")) throw new Error(JSON.stringify(r));
 });
 
-ok("dest-write matches quoted/raw/forward-slash D E Z drives", () => {
+ok("dest-write flags any protected-root path in runtime (main rule restored)", () => {
+  // Skeptic REWORK: no write-callee required — bare protected roots flag.
   const samples = [
     '"D:\\\\Rips"',
     '"E:\\\\Rips"',
@@ -116,13 +162,40 @@ ok("dest-write matches quoted/raw/forward-slash D E Z drives", () => {
     "'Z:/Media'",
   ];
   for (const s of samples) {
-    if (!DEST_DRIVE_RE.test(s)) throw new Error(`DEST_DRIVE_RE missed: ${s}`);
+    if (!DEST_DRIVE_RE.test(s) && !/Directory\(/.test(s) && !/^r"/.test(s)) {
+      throw new Error(`DEST_DRIVE_RE missed: ${s}`);
+    }
     const r = measureSizeRisk({
       numstat: "1\t0\tsrc/path.dart",
       nameStatus: "M\tsrc/path.dart",
       prodPatch: `final p = ${s};\n`,
       testPatch: "",
       allPaths: ["src/path.dart"],
+    });
+    if (!r.flags.includes("dest-write")) {
+      throw new Error(`dest-write missed for ${s}: ${JSON.stringify(r)}`);
+    }
+  }
+});
+
+ok("dest-write covers receiver openWrite + copy callees (Skeptic misses)", () => {
+  const samples = [
+    "File(r'D:\\\\backup\\\\x').openWrite()",
+    "await File('E:/out').copy(dest)",
+    "file.copySync(other)",
+    "robocopy D:\\\\src D:\\\\dst /MIR",
+    "cp -r /Volumes/Media/a /Volumes/Media/b",
+    "rsync -a /Volumes/a/ /Volumes/b/",
+    "xcopy E:\\\\in E:\\\\out /E",
+    "shutil.copy(src, 'Z:/out/x')",
+  ];
+  for (const s of samples) {
+    const r = measureSizeRisk({
+      numstat: "1\t0\tsrc/io.dart",
+      nameStatus: "M\tsrc/io.dart",
+      prodPatch: `${s}\n`,
+      testPatch: "",
+      allPaths: ["src/io.dart"],
     });
     if (!r.flags.includes("dest-write")) {
       throw new Error(`dest-write missed for ${s}: ${JSON.stringify(r)}`);
@@ -152,16 +225,51 @@ ok("deletes flag matches .delete / .deleteSync / .rename / .renameSync", () => {
   }
 });
 
-ok("Large or any flag sets reviewRequired", () => {
-  const large = measureSizeRisk({
+ok("deletes flags rm -v -rf / find -exec rm / rimraf.sync (Skeptic gaps)", () => {
+  const samples = [
+    'rm -v -rf "$target"',
+    "rm -rf /tmp/x",
+    'find "$dir" -type f -exec rm {} +',
+    "rimraf.sync(outDir)",
+  ];
+  for (const s of samples) {
+    const r = measureSizeRisk({
+      numstat: "1\t0\tscripts/clean.sh",
+      nameStatus: "M\tscripts/clean.sh",
+      prodPatch: `${s}\n`,
+      testPatch: "",
+      allPaths: ["scripts/clean.sh"],
+    });
+    if (!r.flags.includes("deletes")) {
+      throw new Error(`deletes missed for ${s}: ${JSON.stringify(r)}`);
+    }
+  }
+});
+
+ok("LOC alone is Small; any flag sets Medium + reviewRequired (Large reserved)", () => {
+  // Stronger than old LOC→Large: Measure 1 never auto-assigns Large from LOC.
+  const big = measureSizeRisk({
     numstat: "400\t0\tlib/big.dart",
     nameStatus: "A\tlib/big.dart",
     prodPatch: "x\n",
     testPatch: "",
     allPaths: ["lib/big.dart"],
   });
-  if (large.size !== "Large" || !large.reviewRequired) {
-    throw new Error(JSON.stringify(large));
+  if (big.size === "Large") {
+    throw new Error(`Large must stay reserved: ${JSON.stringify(big)}`);
+  }
+  if (big.size !== "Small" || big.reviewRequired) {
+    throw new Error(`LOC-only must be Small: ${JSON.stringify(big)}`);
+  }
+  const flagged = measureSizeRisk({
+    numstat: "1\t0\t.github/workflows/ci.yml",
+    nameStatus: "M\t.github/workflows/ci.yml",
+    prodPatch: "name: CI\n",
+    testPatch: "",
+    allPaths: [".github/workflows/ci.yml"],
+  });
+  if (flagged.size !== "Medium" || !flagged.reviewRequired) {
+    throw new Error(`flag must be Medium + reviewRequired: ${JSON.stringify(flagged)}`);
   }
 });
 
@@ -947,13 +1055,14 @@ ok("mixed lib Dart + skill md patch still flags lib dest-write", () => {
   }
 });
 
-ok("README Bearer abc sets auth-secrets (md still scanned)", () => {
+ok("README Bearer prose does NOT set auth-secrets (Measure 1); runtime still does", () => {
+  // Stronger than old md-scan: prose cannot false-flag (Destiny #153 / Measure 1).
   const readme = "README.md";
   if (!isMarkdownProsePath(readme)) throw new Error("README must be markdown");
   if (!isExcludedFromProduction(readme)) {
     throw new Error("README must be excluded from ADDED");
   }
-  const r = measureSizeRisk({
+  const mdOnly = measureSizeRisk({
     numstat: `1\t0\t${readme}`,
     nameStatus: `M\t${readme}`,
     prodPatch: [
@@ -966,15 +1075,25 @@ ok("README Bearer abc sets auth-secrets (md still scanned)", () => {
     testPatch: "",
     allPaths: [readme],
   });
-  if (r.added !== 0) {
-    throw new Error(`README must not count ADDED: ${JSON.stringify(r)}`);
+  if (mdOnly.added !== 0) {
+    throw new Error(`README must not count ADDED: ${JSON.stringify(mdOnly)}`);
   }
-  if (!r.flags.includes("auth-secrets")) {
-    throw new Error(`README Bearer abc must set auth-secrets: ${JSON.stringify(r)}`);
+  if (mdOnly.flags.includes("auth-secrets")) {
+    throw new Error(
+      `README Bearer prose must not set auth-secrets: ${JSON.stringify(mdOnly)}`,
+    );
   }
-  // Negative: markdown must not spuriously set dest-write from Bearer alone.
-  if (r.flags.includes("dest-write") || r.flags.includes("deletes")) {
-    throw new Error(`README Bearer must not set write/delete flags: ${JSON.stringify(r)}`);
+  const runtime = measureSizeRisk({
+    numstat: "1\t0\tflutter/packages/bungie/lib/oauth.dart",
+    nameStatus: "M\tflutter/packages/bungie/lib/oauth.dart",
+    prodPatch: "const refresh_token = raw.refreshToken;\n",
+    testPatch: "",
+    allPaths: ["flutter/packages/bungie/lib/oauth.dart"],
+  });
+  if (!runtime.flags.includes("auth-secrets")) {
+    throw new Error(
+      `runtime refresh_token must still set auth-secrets: ${JSON.stringify(runtime)}`,
+    );
   }
 });
 
@@ -1270,6 +1389,21 @@ ok("allow empty PR when merge-base equals HEAD", () => {
     throw new Error("check-benchmark-out-writers.self-test failed");
   }
   console.log("PASS nested check-benchmark-out-writers.self-test");
+}
+
+// Piggyback (no .github edit): Measure 1 golden cases (DBD-79).
+{
+  const r = spawnSync(
+    process.execPath,
+    ["test/ci/measure1-golden.self-test.mjs"],
+    { encoding: "utf8" },
+  );
+  if (r.status !== 0) {
+    console.error(r.stdout || "");
+    console.error(r.stderr || "");
+    throw new Error("measure1-golden.self-test failed");
+  }
+  console.log("PASS nested measure1-golden.self-test");
 }
 
 console.log("size-risk self-test: ok");

@@ -1,0 +1,25 @@
+diff --git a/design/components/buttons.elyx b/design/components/buttons.elyx
+new file mode 100644
+index 00000000..113ef95e
+--- /dev/null
++++ b/design/components/buttons.elyx
+@@ -0,0 +1,20 @@
++@variants(btnPrimary, btnSecondary, btnGhost, btnDisabled)
++export btnBase = frame {
++  children: btnLabel,
++  btnLabel = text {
++    contents: "Button"
++  }
++}
++
++btnGhost = frame : btnBase {
++  left: 440px,
++  top: 0px,
++  border[0].visible: .false,
++  fill[0].color: .transparent,
++
++  btnLabel {
++    fill[0].color: colors.colors.muted,
++    contents: "Ghost"
++  }
++}

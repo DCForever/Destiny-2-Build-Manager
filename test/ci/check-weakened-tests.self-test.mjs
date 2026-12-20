@@ -3,6 +3,7 @@
  * Regression fixtures for scripts/ci/check-weakened-tests-lib.mjs.
  * Under top-level test/ (not production size).
  */
+import { spawnSync } from "node:child_process";
 import {
   analyzeWeakenedDiff,
   failingWeakenedFindings,
@@ -1181,6 +1182,23 @@ ok("assert-in-skipped: unconditional return null; before assert is flagged", () 
     )
   ) {
     throw new Error(`expected return null; finding: ${JSON.stringify(f)}`);
+  }
+});
+
+ok("weakened-tests CLI fails closed on unresolvable base (e2e)", () => {
+  const r = spawnSync(
+    process.execPath,
+    ["scripts/ci/check-weakened-tests.mjs", "origin/does-not-exist-weakened-e2e"],
+    { encoding: "utf8" },
+  );
+  if (r.status === 0) {
+    throw new Error(
+      `expected non-zero exit for unresolvable base; stdout=\n${r.stdout}\nstderr=\n${r.stderr}`,
+    );
+  }
+  const out = `${r.stdout || ""}\n${r.stderr || ""}`;
+  if (!/base unresolved|fail closed/i.test(out)) {
+    throw new Error(`expected fail-closed message, got:\n${out}`);
   }
 });
 

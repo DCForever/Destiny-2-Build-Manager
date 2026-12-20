@@ -15,10 +15,9 @@ import {
   resolvePrLabels,
 } from "./check-ci-runner-gated-edits-lib.mjs";
 import {
+  BASE_UNRESOLVED_REASON,
   isCiGatePath,
-  refuseIfMergeBaseEqualsHeadUnlessEmpty,
-  resolveBase,
-  resolveMergeBase,
+  resolveSizeRiskBase,
 } from "./measure-size-risk-lib.mjs";
 
 function parseAllPaths(nameStatus) {
@@ -59,17 +58,31 @@ export function main(opts = {}) {
     opts.sh ||
     ((c) =>
       execSync(c, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim());
-  const preferredResolved = resolveBase(preferred);
-  const base = resolveMergeBase(preferredResolved, { sh });
-  const headSha = sh("git rev-parse HEAD");
+  // Prefer injected git; else adapt opts.sh (self-tests); else real git.
+  const git =
+    opts.git ||
+    ((args) => {
+      const cmdline = `git ${args.join(" ")}`;
+      if (opts.sh) return opts.sh(cmdline);
+      return execSync(
+        `git ${args.map((a) => JSON.stringify(a)).join(" ")}`,
+        { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+      ).trim();
+    });
+  // Same fail-closed merge-base rule as measure-size-risk / weakened-tests.
+  const resolved = resolveSizeRiskBase(git, preferred, "HEAD");
+  if (!resolved.ok) {
+    const msg =
+      `ci-runner-gated-edits: FAIL (reason=${resolved.reason || BASE_UNRESOLVED_REASON}; ` +
+      `merge-base unresolved / equals HEAD; fail closed)`;
+    console.error(msg);
+    if (opts.throwOnFail) {
+      throw new Error(msg);
+    }
+    process.exit(1);
+  }
+  const base = resolved.base;
   const nameStatus = sh(`git diff --name-status ${base}...HEAD`);
-  // Same fail-closed rule as measure-size-risk: misconfigured BASE_REF must
-  // not quietly yield an empty/wrong gate diff.
-  refuseIfMergeBaseEqualsHeadUnlessEmpty({
-    mergeBase: base,
-    headSha,
-    nameStatus,
-  });
   const allPaths = parseAllPaths(nameStatus);
   const flags = allPaths.some((p) => isCiGatePath(p)) ? ["ci-runner"] : [];
   // Large context for any remaining hunk-based callers; blob compare is source of truth.
