@@ -66,6 +66,8 @@ class BuildsOptimizeController extends ChangeNotifier {
   bool _showAll = false;
   int _selectedIndex = 0;
   bool _panelOpen = false;
+  /// Session-only: Solipsism exotic with a non-Prismatic subclass (BUG-021).
+  bool _solipsismFlagged = false;
 
   MockBuild? _undoBaseline;
   int? _appliedResultIndex;
@@ -106,6 +108,8 @@ class BuildsOptimizeController extends ChangeNotifier {
   String? get error => _error;
   String? get disabledReason => _disabledReason;
   bool get panelOpen => _panelOpen;
+  /// True when the last Optimize run was for Solipsism off Prismatic.
+  bool get solipsismFlagged => _solipsismFlagged;
   bool get showAll => _showAll;
   int get selectedIndex => _selectedIndex;
   ArmorOptimizeResponse? get response => _response;
@@ -323,12 +327,13 @@ class BuildsOptimizeController extends ChangeNotifier {
   }
 
   void closePanel() {
-    if (!_panelOpen && _response == null) return;
+    if (!_panelOpen && _response == null && !_solipsismFlagged) return;
     _panelOpen = false;
     _response = null;
     _selectedIndex = 0;
     _showAll = false;
     _error = null;
+    _solipsismFlagged = false;
     notifyListeners();
   }
 
@@ -362,6 +367,7 @@ class BuildsOptimizeController extends ChangeNotifier {
     _error = null;
     _response = null;
     _panelOpen = mode == BuildsOptimizeMode.panel;
+    _solipsismFlagged = build.solipsismNotPrismatic;
     notifyListeners();
 
     try {
