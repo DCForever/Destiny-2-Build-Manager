@@ -10,21 +10,7 @@ export {
   legacyEventBaseRef,
   eventPreferredBaseRef,
 } from "./sizeRiskResolve.mjs";
-import { analyzeMeasure1 } from "./measure1.mjs";
-export {
-  analyzeMeasure1,
-  classifySizeFromFlags,
-  detectDestWrite,
-  detectDeletes,
-  detectNetworkBind,
-  detectAuth,
-  isRuntimeCodePath,
-  isStaticAssetPath,
-  isCiRunnerPath,
-  MEASURE_ID,
-} from "./measure1.mjs";
 
-/** @deprecated LOC no longer drives size; kept for summary compatibility. */
 export const SMALL = 300;
 
 export function resolveBase(preferred) {
@@ -419,115 +405,91 @@ export function isNonMarkdownToMarkdownMove(oldPath, newPath) {
   return !isMarkdownProsePath(oldPath) && isMarkdownProsePath(newPath);
 }
 
-/**
- * Split a unified diff into per-path patch texts.
- * @param {string} patch
- * @returns {Map<string, string>}
- */
-export function splitUnifiedDiffByPath(patch) {
-  /** @type {Map<string, string>} */
-  const map = new Map();
-  let cur = null;
-  const buf = [];
-  const flush = () => {
-    if (cur) map.set(cur, buf.join("\n"));
-    buf.length = 0;
-  };
-  for (const line of String(patch || "").split("\n")) {
-    const m = line.match(/^diff --git a\/(.+) b\/(.+)$/);
-    if (m) {
-      flush();
-      cur = m[2];
-      buf.push(line);
-      continue;
+export function measureSizeRisk(input) {
+  let added = 0;
+  let deleted = 0;
+  const prod = [];
+  const gone = [];
+  for (const line of input.numstat.split("\n")) {
+    if (!line.trim()) continue;
+    const [a, d, path] = line.split("\t");
+    const rename = parseNumstatRenamePath(path);
+    if (rename && isNonMarkdownToMarkdownMove(rename[0], rename[1])) {
+      // Moving code into a .md path must still set deletes via gone.
+      gone.push(rename[0]);
     }
-    if (cur) buf.push(line);
+    if (isExcludedFromProduction(path)) continue;
+    // For plain `old => new.md`, path ends in .md so ADDED stays 0; still
+    // record the move for review via gone above.
+    if (rename) {
+      const [, newPath] = rename;
+      if (isExcludedFromProduction(newPath)) continue;
+    }
+    prod.push(path);
+    if (a !== "-") added += Number.parseInt(a, 10) || 0;
+    if (d !== "-") deleted += Number.parseInt(d, 10) || 0;
   }
-  flush();
-  return map;
-}
-
-/**
- * When callers pass raw content (no unified-diff headers / no +/- bodies),
- * treat every line as an added line so Measure 1 scanners still see it.
- * @param {string} patch
- * @returns {string}
- */
-export function coercePatchToAddedUnified(patch) {
-  const text = String(patch || "");
-  if (!text.trim()) return "";
-  if (/^diff --git /m.test(text)) return text;
-  const hasBodies = text
-    .split("\n")
-    .some((l) => (l.startsWith("+") || l.startsWith("-")) && !l.startsWith("+++") && !l.startsWith("---"));
-  if (hasBodies) return text;
-  return text
-    .split("\n")
-    .map((l) => (l.length ? `+${l}` : l))
-    .join("\n");
-}
-
-/**
- * Build Measure 1 file list from legacy measureSizeRisk input shape.
- * @param {{
- *   nameStatus?: string,
- *   prodPatch?: string,
- *   allPaths?: string[],
- *   files?: import("./measure1.mjs").Measure1File[],
- * }} input
- * @returns {import("./measure1.mjs").Measure1File[]}
- */
-export function legacyInputToMeasure1Files(input) {
-  if (Array.isArray(input?.files) && input.files.length) return input.files;
-
-  const byPath = splitUnifiedDiffByPath(input.prodPatch || "");
-  const coerced = coercePatchToAddedUnified(input.prodPatch || "");
-  /** @type {import("./measure1.mjs").Measure1File[]} */
-  const files = [];
-  const seen = new Set();
-
-  for (const line of String(input.nameStatus || "").split("\n")) {
+  // Non-markdown deletes always set deletes — do not filter through
+  // isExcludedFromProduction (skill scripts / docs non-md must still flag).
+  // Renames into .md (R###\told\tnew.md) also land in gone.
+  for (const line of input.nameStatus.split("\n")) {
     if (!line.trim()) continue;
     const [status, ...rest] = line.split("\t");
-    if (!status || !rest.length) continue;
-    const dest = rest[rest.length - 1];
-    const src = rest[0];
-    const oldPath =
-      status.startsWith("R") || status.startsWith("C") ? src : undefined;
-    seen.add(dest);
-    if (oldPath) seen.add(oldPath);
-    let patch = byPath.get(dest) || (oldPath ? byPath.get(oldPath) : "") || "";
-    if (!patch && coerced && !byPath.size) {
-      // Single combined raw/unified body shared across listed paths.
-      patch = coerced;
+    if (status.startsWith("D")) {
+      const path = rest[rest.length - 1];
+      if (!isMarkdownProsePath(path)) gone.push(path);
+      continue;
     }
-    files.push({ path: dest, oldPath, status, patch });
-  }
-
-  for (const p of input.allPaths || []) {
-    if (!p || seen.has(p)) continue;
-    seen.add(p);
-    let patch = byPath.get(p) || "";
-    if (!patch && coerced && !byPath.size) patch = coerced;
-    files.push({ path: p, status: "M", patch });
-  }
-
-  // Patch-only inputs (no name-status): one synthetic file per diff path.
-  if (!files.length && byPath.size) {
-    for (const [path, patch] of byPath) {
-      files.push({ path, status: "M", patch });
+    if (/^R\d*/.test(status) && rest.length >= 2) {
+      const oldPath = rest[0];
+      const newPath = rest[rest.length - 1];
+      if (isNonMarkdownToMarkdownMove(oldPath, newPath)) {
+        gone.push(oldPath);
+      }
     }
   }
 
-  return files;
-}
+  const flags = new Set();
+  const allPaths = input.allPaths || prod;
+  if (allPaths.some((p) => isCiGatePath(p))) {
+    flags.add("ci-runner");
+  }
 
-/**
- * Existing Destiny test-weakening heuristic (finder downgrade / skip / matcher).
- * @param {{ nameStatus?: string, testPatch?: string }} input
- * @returns {boolean}
- */
-export function detectTestWeakening(input) {
+  // CI gate sources are allowlisted for content flags (still size + ci-runner).
+  const afterCiGate = stripCiGateHunks(input.prodPatch || "");
+  // deletes / dest-write ignore markdown prose (both paths must be .md to skip).
+  const writeDeleteScan = stripMarkdownProseHunks(afterCiGate);
+  // auth-secrets / network-bind / migrations still scan markdown.
+  const broadScan = afterCiGate;
+
+  if (
+    gone.length ||
+    /\b(dismantle|DeleteItem)\b/.test(writeDeleteScan) ||
+    DELETE_API_RE.test(writeDeleteScan)
+  ) {
+    flags.add("deletes");
+  }
+  // Migrations: added AND removed body lines in non-test prod patch (drop
+  // context only). Removing a schemaVersion/migration line still flags.
+  const productBodies = addedOrRemovedBodies(broadScan);
+  if (/(migration|schemaVersion|ALTER TABLE)/i.test(productBodies)) {
+    flags.add("migrations");
+  }
+  if (
+    /\b(EquipItems?|TransferItem|InsertSocketPlugFree)\b/.test(writeDeleteScan) ||
+    DEST_DRIVE_RE.test(writeDeleteScan) ||
+    /\/Volumes\//.test(writeDeleteScan)
+  ) {
+    flags.add("dest-write");
+  }
+  if (AUTH_SECRETS_RE.test(broadScan)) {
+    flags.add("auth-secrets");
+  }
+  if (/(0\.0\.0\.0|HttpServer\.bind|listen\(|HOST\s*=)/i.test(broadScan)) {
+    flags.add("network-bind");
+  }
+
+  // test-weakening still scans markdown (CI gates only stripped).
   const testPatchStripped = stripCiGateHunks(input.testPatch || "");
   const testScan = addedOrRemovedBodies(testPatchStripped);
   const SKIP_WEAK_RE =
@@ -535,112 +497,20 @@ export function detectTestWeakening(input) {
   const testDeleted = (input.nameStatus || "")
     .split("\n")
     .some((l) => /^D/.test(l) && isTestPath(l.split("\t").pop()));
-  return (
+  if (
     testDeleted ||
     hasSameFinderOneToWidgetsDowngrade(testPatchStripped) ||
     /(?:==|equals\s*\(|toEqual\s*\()[\s\S]{0,80}(?:>=|greaterThanOrEqualTo|toBeGreaterThanOrEqual)/.test(
       testScan,
     ) ||
     SKIP_WEAK_RE.test(testScan)
-  );
-}
-
-/**
- * Size/risk via Measure 1 (impact / reversibility). LOC is informational only;
- * Large is never assigned from LOC or flag count (reserved — see measure1.mjs).
- *
- * @param {{
- *   numstat?: string,
- *   nameStatus?: string,
- *   prodPatch?: string,
- *   testPatch?: string,
- *   allPaths?: string[],
- *   files?: import("./measure1.mjs").Measure1File[],
- *   weakenedTests?: boolean,
- * }} input
- */
-export function measureSizeRisk(input) {
-  let added = 0;
-  let deleted = 0;
-  const prod = [];
-  for (const line of String(input.numstat || "").split("\n")) {
-    if (!line.trim()) continue;
-    const [a, d, path] = line.split("\t");
-    const rename = parseNumstatRenamePath(path);
-    if (isExcludedFromProduction(path)) {
-      if (rename && isNonMarkdownToMarkdownMove(rename[0], rename[1])) {
-        // still track rename for Measure 1 via name-status below
-      } else {
-        continue;
-      }
-    }
-    if (rename) {
-      const [, newPath] = rename;
-      if (isExcludedFromProduction(newPath) && !isNonMarkdownToMarkdownMove(rename[0], rename[1])) {
-        continue;
-      }
-    }
-    prod.push(path);
-    if (a !== "-") added += Number.parseInt(a, 10) || 0;
-    if (d !== "-") deleted += Number.parseInt(d, 10) || 0;
+  ) {
+    flags.add("test-weakening");
   }
 
-  const files = legacyInputToMeasure1Files(input);
-  // Ensure non-md→md renames appear as R with oldPath for deletes.
-  for (const line of String(input.nameStatus || "").split("\n")) {
-    if (!line.trim()) continue;
-    const [status, ...rest] = line.split("\t");
-    if (!/^R\d*/.test(status) || rest.length < 2) continue;
-    const oldPath = rest[0];
-    const newPath = rest[rest.length - 1];
-    if (!isNonMarkdownToMarkdownMove(oldPath, newPath)) continue;
-    if (files.some((f) => f.path === newPath && String(f.status).startsWith("R"))) {
-      continue;
-    }
-    files.push({ path: newPath, oldPath, status, patch: "" });
-  }
-  // Numstat-only non-md→md moves (no name-status R line).
-  for (const line of String(input.numstat || "").split("\n")) {
-    if (!line.trim()) continue;
-    const parts = line.split("\t");
-    const pathField = parts[2];
-    const rename = parseNumstatRenamePath(pathField);
-    if (!rename || !isNonMarkdownToMarkdownMove(rename[0], rename[1])) continue;
-    const existingR = files.find(
-      (f) =>
-        String(f.status).startsWith("R") &&
-        (f.oldPath === rename[0] || f.path === rename[1]),
-    );
-    if (existingR) continue;
-    // Upgrade a synthetic M entry, or append R — hide-in-prose must flag deletes.
-    const synth = files.find((f) => f.path === rename[1] && !f.oldPath);
-    if (synth) {
-      synth.oldPath = rename[0];
-      synth.status = "R";
-      continue;
-    }
-    files.push({
-      path: rename[1],
-      oldPath: rename[0],
-      status: "R",
-      patch: "",
-    });
-  }
-
-  const weakenedTests =
-    input.weakenedTests === true || detectTestWeakening(input);
-
-  const measured = analyzeMeasure1({
-    files,
-    weakenedTests,
-    addedLoc: added,
-    deletedLoc: deleted,
-  });
-
-  const flagList = measured.flags;
-  // Medium when any risk flag; Small when none. Large never from Measure 1.
-  const size = measured.size;
-  const reviewRequired = flagList.length > 0;
+  const size = added <= SMALL ? "Small" : "Large";
+  const flagList = [...flags].sort();
+  const reviewRequired = size === "Large" || flagList.length > 0;
   return {
     added,
     deleted,
@@ -648,9 +518,5 @@ export function measureSizeRisk(input) {
     flags: flagList,
     size,
     reviewRequired,
-    staticOnly: measured.staticOnly,
-    newSurfaces: measured.newSurfaces,
-    labels: measured.labels,
-    measure: measured.measure,
   };
 }

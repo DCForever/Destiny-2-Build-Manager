@@ -1,74 +1,56 @@
 #!/usr/bin/env node
-/**
- * CI entry: size/risk labels via Measure 1 (impact / reversibility).
- * Base: always merge-base(preferred, HEAD) via sizeRiskResolve (fail closed).
- * LOC is informational only; Large is never assigned from LOC/flag count.
- */
+/** CI entry: size/risk labels. */
 import { execSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  BASE_UNRESOLVED_REASON,
   isExcludedFromProduction,
   isMarkdownProsePath,
   isTestPath,
   measureSizeRisk,
-  resolveSizeRiskBase,
+  refuseIfMergeBaseEqualsHeadUnlessEmpty,
+  resolveBase,
+  resolveMergeBase,
+  SMALL,
 } from "./measure-size-risk-lib.mjs";
-import { isRuntimeCodePath } from "./measure1.mjs";
 import { main as checkBenchmarkOutWriters } from "./check-benchmark-out-writers.mjs";
 import { main as checkNewUiGuards } from "./check-new-ui-guards.mjs";
 
 const preferred = process.argv[2] || process.env.BASE_REF || "origin/main";
+const preferredResolved = resolveBase(preferred);
 // Bundled synergy CSV/JSON diffs exceed Node's default 1 MiB maxBuffer.
-const git = (args) =>
-  execSync(`git ${args.map((a) => JSON.stringify(a)).join(" ")}`, {
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-  }).trim();
 const sh = (c) =>
   execSync(c, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim();
-
-const resolved = resolveSizeRiskBase(git, preferred, "HEAD");
-if (!resolved.ok) {
-  const msg =
-    `Refusing size/risk measurement: ${resolved.reason || BASE_UNRESOLVED_REASON} ` +
-    `(preferred=${preferred}; fail closed)`;
-  console.error(msg);
-  // Fail-closed sentinel only (not Measure 1 classification). Exit non-zero.
-  console.log(`SIZE=Large`);
-  console.log(`ADDED=0`);
-  console.log(`FLAGS=`);
-  console.log(`LABELS=size/large`);
-  console.log(`REVIEW_REQUIRED=true`);
-  console.log(`REVIEW_REQUIRED_REASON=${BASE_UNRESOLVED_REASON}`);
+// Measure against merge-base so stacked / squash history does not pull in
+// other PRs' production lines.
+const headSha = sh("git rev-parse HEAD");
+const base = resolveMergeBase(preferredResolved, { sh });
+const numstat = sh(`git diff --numstat ${base}...HEAD`);
+const nameStatus = sh(`git diff --name-status ${base}...HEAD`);
+try {
+  refuseIfMergeBaseEqualsHeadUnlessEmpty({
+    mergeBase: base,
+    headSha,
+    nameStatus,
+  });
+} catch (err) {
+  console.error(err instanceof Error ? err.message : String(err));
   process.exit(1);
 }
-
-const base = resolved.base;
-const nameStatus = sh(`git diff --name-status ${base}...HEAD`);
-const numstat = sh(`git diff --numstat ${base}...HEAD`);
 const allPaths = [];
 for (const line of nameStatus.split("\n")) {
   if (!line.trim()) continue;
   const parts = line.split("\t");
+  // Renames: check both from and to columns for gate paths.
   for (let i = 1; i < parts.length; i++) allPaths.push(parts[i]);
 }
 const uniquePaths = [...new Set(allPaths)];
 const prodPaths = uniquePaths.filter((p) => !isExcludedFromProduction(p));
+// Markdown is excluded from ADDED but still content-scanned for auth-secrets /
+// network-bind (deletes/dest-write ignore md inside measureSizeRisk).
 const markdownPaths = uniquePaths.filter((p) => isMarkdownProsePath(p));
-const contentPaths = [
-  ...new Set([
-    ...prodPaths,
-    ...markdownPaths,
-    ...uniquePaths.filter(
-      (p) =>
-        isRuntimeCodePath(p) ||
-        /\.(elyx|svg|css)$/i.test(p),
-    ),
-  ]),
-];
+const contentPaths = [...new Set([...prodPaths, ...markdownPaths])];
 const testPaths = uniquePaths.filter((p) => isTestPath(p));
 const prodPatch = contentPaths.length
   ? sh(`git diff ${base}...HEAD -- ${contentPaths.map((p) => JSON.stringify(p)).join(" ")}`)
@@ -76,46 +58,24 @@ const prodPatch = contentPaths.length
 const testPatch = testPaths.length
   ? sh(`git diff ${base}...HEAD -- ${testPaths.map((p) => JSON.stringify(p)).join(" ")}`)
   : "";
-const {
-  added,
-  deleted,
-  prod,
-  flags,
-  size,
-  reviewRequired,
-  staticOnly,
-  newSurfaces,
-  labels: measureLabels,
-  measure,
-} = measureSizeRisk({
+const { added, deleted, prod, flags, size, reviewRequired } = measureSizeRisk({
   numstat,
   nameStatus,
   prodPatch,
   testPatch,
   allPaths: uniquePaths,
 });
-const labels =
-  measureLabels && measureLabels.length
-    ? measureLabels
-    : [`size/${size.toLowerCase()}`, ...flags.map((f) => `risk/${f}`)];
-const surfaceLines =
-  newSurfaces && newSurfaces.length
-    ? newSurfaces.map((s) => `- \`${s.method} ${s.path}\``).join("\n")
-    : "_none_";
+const labels = [`size/${size.toLowerCase()}`, ...flags.map((f) => `risk/${f}`)];
 const summary = [
-  "## Size / risk labels (Measure 1)",
+  "## Size / risk labels",
   "",
-  `Base: \`${base}\` (merge-base of HEAD and \`${preferred}\`)`,
+  `Base: \`${base}\` (merge-base of HEAD and \`${preferredResolved}\`)`,
   "",
-  `- Measure: **${measure || "measure-1"}**`,
-  `- Production added lines (informational; not a size driver): **${added}**`,
-  `- Production deleted lines (informational): **${deleted}**`,
-  `- Size: **${size}** (Small = no risk flags; Medium = any risk flag; Large reserved)`,
-  `- Static-only: **${staticOnly ? "yes" : "no"}**`,
+  `- Production added lines (exclude tests + docs): **${added}**`,
+  `- Production deleted lines: **${deleted}**`,
+  `- Size: **${size}** (Small ≤ ${SMALL}; otherwise Large — honest count)`,
   `- Flags: ${flags.length ? flags.map((f) => `\`${f}\``).join(", ") : "_none_"}`,
   `- Label hints: ${labels.map((l) => `\`${l}\``).join(", ")}`,
-  `- New surfaces (informational):`,
-  surfaceLines,
   `- Review required: **${reviewRequired ? "yes" : "no"}**`,
   "",
   prod.length
@@ -143,6 +103,9 @@ if (reviewRequired) {
 checkBenchmarkOutWriters();
 
 // Piggyback (no .github edit): new-UI boundary / golden lock / credential ban.
+// Self-tests run here so required CI stays green without a .github edit.
+// SKIP_NEW_UI_GUARD_SELF_TEST avoids recursion when the self-test spawns this
+// script end-to-end with NEW_UI_GUARDS_SEED_FAIL.
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 if (!process.env.SKIP_NEW_UI_GUARD_SELF_TEST) {
   execSync("node test/ci/check-new-ui-guards.self-test.mjs", {

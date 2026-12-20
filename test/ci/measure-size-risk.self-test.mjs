@@ -76,8 +76,7 @@ ok("auth-secrets patterns", () => {
   const r = measureSizeRisk({
     numstat: "1\t0\tsrc/auth.ts",
     nameStatus: "M\tsrc/auth.ts",
-    // Measure 1 strips string literals; use identifiers (not prose in quotes).
-    prodPatch: "const refresh_token = store.read();\nconst CLIENT_SECRET = env;\n",
+    prodPatch: "const h = 'Bearer FAKE';\nrefresh_token storage\n",
     testPatch: "",
     allPaths: ["src/auth.ts"],
   });
@@ -106,22 +105,22 @@ ok("dest-write covers Bungie write APIs", () => {
   if (!r.flags.includes("dest-write")) throw new Error(JSON.stringify(r));
 });
 
-ok("dest-write matches write callee + quoted/raw/forward-slash D E Z drives", () => {
+ok("dest-write matches quoted/raw/forward-slash D E Z drives", () => {
   const samples = [
     '"D:\\\\Rips"',
     '"E:\\\\Rips"',
     '"Z:\\\\Media"',
+    'r"E:\\Rips"',
     '"E:/Rips"',
-    '"D:/RippedDiscs"',
+    'Directory("D:/RippedDiscs")',
     "'Z:/Media'",
   ];
   for (const s of samples) {
     if (!DEST_DRIVE_RE.test(s)) throw new Error(`DEST_DRIVE_RE missed: ${s}`);
-    // Measure 1 requires a write/copy callee + protected root (not bare path prose).
     const r = measureSizeRisk({
       numstat: "1\t0\tsrc/path.dart",
       nameStatus: "M\tsrc/path.dart",
-      prodPatch: `await writeAsString(${s}, "x");\n`,
+      prodPatch: `final p = ${s};\n`,
       testPatch: "",
       allPaths: ["src/path.dart"],
     });
@@ -153,30 +152,16 @@ ok("deletes flag matches .delete / .deleteSync / .rename / .renameSync", () => {
   }
 });
 
-ok("LOC alone is Small; any flag sets Medium + reviewRequired (Large reserved)", () => {
-  // Stronger than old LOC→Large: Measure 1 never auto-assigns Large from LOC.
-  const big = measureSizeRisk({
+ok("Large or any flag sets reviewRequired", () => {
+  const large = measureSizeRisk({
     numstat: "400\t0\tlib/big.dart",
     nameStatus: "A\tlib/big.dart",
     prodPatch: "x\n",
     testPatch: "",
     allPaths: ["lib/big.dart"],
   });
-  if (big.size === "Large") {
-    throw new Error(`Large must stay reserved: ${JSON.stringify(big)}`);
-  }
-  if (big.size !== "Small" || big.reviewRequired) {
-    throw new Error(`LOC-only must be Small: ${JSON.stringify(big)}`);
-  }
-  const flagged = measureSizeRisk({
-    numstat: "1\t0\t.github/workflows/ci.yml",
-    nameStatus: "M\t.github/workflows/ci.yml",
-    prodPatch: "name: CI\n",
-    testPatch: "",
-    allPaths: [".github/workflows/ci.yml"],
-  });
-  if (flagged.size !== "Medium" || !flagged.reviewRequired) {
-    throw new Error(`flag must be Medium + reviewRequired: ${JSON.stringify(flagged)}`);
+  if (large.size !== "Large" || !large.reviewRequired) {
+    throw new Error(JSON.stringify(large));
   }
 });
 
@@ -962,14 +947,13 @@ ok("mixed lib Dart + skill md patch still flags lib dest-write", () => {
   }
 });
 
-ok("README Bearer prose does NOT set auth-secrets (Measure 1); runtime still does", () => {
-  // Stronger than old md-scan: prose cannot false-flag (Destiny #153 / Measure 1).
+ok("README Bearer abc sets auth-secrets (md still scanned)", () => {
   const readme = "README.md";
   if (!isMarkdownProsePath(readme)) throw new Error("README must be markdown");
   if (!isExcludedFromProduction(readme)) {
     throw new Error("README must be excluded from ADDED");
   }
-  const mdOnly = measureSizeRisk({
+  const r = measureSizeRisk({
     numstat: `1\t0\t${readme}`,
     nameStatus: `M\t${readme}`,
     prodPatch: [
@@ -982,25 +966,15 @@ ok("README Bearer prose does NOT set auth-secrets (Measure 1); runtime still doe
     testPatch: "",
     allPaths: [readme],
   });
-  if (mdOnly.added !== 0) {
-    throw new Error(`README must not count ADDED: ${JSON.stringify(mdOnly)}`);
+  if (r.added !== 0) {
+    throw new Error(`README must not count ADDED: ${JSON.stringify(r)}`);
   }
-  if (mdOnly.flags.includes("auth-secrets")) {
-    throw new Error(
-      `README Bearer prose must not set auth-secrets: ${JSON.stringify(mdOnly)}`,
-    );
+  if (!r.flags.includes("auth-secrets")) {
+    throw new Error(`README Bearer abc must set auth-secrets: ${JSON.stringify(r)}`);
   }
-  const runtime = measureSizeRisk({
-    numstat: "1\t0\tflutter/packages/bungie/lib/oauth.dart",
-    nameStatus: "M\tflutter/packages/bungie/lib/oauth.dart",
-    prodPatch: "const refresh_token = raw.refreshToken;\n",
-    testPatch: "",
-    allPaths: ["flutter/packages/bungie/lib/oauth.dart"],
-  });
-  if (!runtime.flags.includes("auth-secrets")) {
-    throw new Error(
-      `runtime refresh_token must still set auth-secrets: ${JSON.stringify(runtime)}`,
-    );
+  // Negative: markdown must not spuriously set dest-write from Bearer alone.
+  if (r.flags.includes("dest-write") || r.flags.includes("deletes")) {
+    throw new Error(`README Bearer must not set write/delete flags: ${JSON.stringify(r)}`);
   }
 });
 
