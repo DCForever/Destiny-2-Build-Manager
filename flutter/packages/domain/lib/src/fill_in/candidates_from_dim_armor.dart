@@ -2,7 +2,8 @@ import '../models/equipment.dart';
 import '../models/optimizer.dart';
 import '../models/soft_stats.dart';
 import 'armor_pool_set_coverage.dart';
-import 'fill_in_dim_armor_csv.dart' show directionalTuningDeltasFromPerkTags;
+import 'fill_in_dim_armor_csv.dart'
+    show armorStatsBasePlusTuningDeltas, directionalTuningDeltasFromPerkTags;
 import 'fill_in_inventory.dart';
 
 /// Map DIM armor CSV rows into optimizer [CandidatePiece]s for one class.
@@ -41,20 +42,12 @@ List<CandidatePiece> candidatesFromDimArmorItems({
         itemName: item.name,
         isExotic: item.isExotic,
         setBonusKey: item.isExotic ? null : setKey,
-        statValues: _basePlusTuning(item),
+        statValues: armorStatsBasePlusTuningDeltas(
+          item.statValues,
+          directionalTuningDeltasFromPerkTags(item.perkTags),
+        ),
       ),
     );
-  }
-  return out;
-}
-
-/// Base CSV stats plus the first directional tuning plug on the piece.
-Map<ArmorStatName, int> _basePlusTuning(FillInInventoryItem item) {
-  final deltas = directionalTuningDeltasFromPerkTags(item.perkTags);
-  if (deltas.isEmpty) return item.statValues;
-  final out = Map<ArmorStatName, int>.from(item.statValues);
-  for (final e in deltas.entries) {
-    out[e.key] = (out[e.key] ?? 0) + e.value;
   }
   return out;
 }

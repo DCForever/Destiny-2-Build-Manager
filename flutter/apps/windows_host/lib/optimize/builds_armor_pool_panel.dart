@@ -43,8 +43,13 @@ class BuildsArmorPoolPanel extends StatelessWidget {
         ? 'unknown time'
         : _formatLocalStamp(imported);
     final classLabel = _classLabel(guardianClass);
+    final sourceLabel = controller.armorPoolFromLiveInventory
+        ? 'From synced inventory'
+        : 'From DIM armor CSV';
+    final whenLabel =
+        controller.armorPoolFromLiveInventory ? 'loaded' : 'imported';
     final header =
-        'From DIM armor CSV · imported $stamp · $classLabel · '
+        '$sourceLabel · $whenLabel $stamp · $classLabel · '
         '${report.slotGoalsMet} of ${report.slotGoalsTotal} slot goals met';
 
     return ListView(

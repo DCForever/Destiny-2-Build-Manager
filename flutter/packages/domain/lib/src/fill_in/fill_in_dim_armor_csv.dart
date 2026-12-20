@@ -294,6 +294,21 @@ Map<ArmorStatName, int> directionalTuningDeltasFromPerkTags(
   return const <ArmorStatName, int>{};
 }
 
+/// Merge base armor stats with tuning deltas (BUG-019 CSV / BUG-022 sync).
+///
+/// Returns [base] unchanged when [tuningDeltas] is empty.
+Map<ArmorStatName, int> armorStatsBasePlusTuningDeltas(
+  Map<ArmorStatName, int> base,
+  Map<ArmorStatName, int> tuningDeltas,
+) {
+  if (tuningDeltas.isEmpty) return base;
+  final out = Map<ArmorStatName, int>.from(base);
+  for (final e in tuningDeltas.entries) {
+    out[e.key] = (out[e.key] ?? 0) + e.value;
+  }
+  return out;
+}
+
 final RegExp _directionalTuningPattern = RegExp(
   r"^'?\+(\w+)\s*/\s*-(\w+)\*?$",
 );

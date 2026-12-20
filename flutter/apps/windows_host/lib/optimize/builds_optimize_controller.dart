@@ -1,7 +1,9 @@
 import 'dart:math';
 
 import 'package:destiny2_app/destiny2_app.dart';
+import 'package:destiny2_bungie/destiny2_bungie.dart';
 import 'package:destiny2_domain/destiny2_domain.dart';
+import 'package:destiny2_manifest/destiny2_manifest.dart';
 import 'package:destiny2_storage/destiny2_storage.dart';
 import 'package:flutter/foundation.dart';
 
@@ -12,6 +14,7 @@ import '../optimizer/optimizer_format.dart';
 import '../synergy/synergy_ranking_host.dart';
 import 'builds_optimize_apply.dart';
 import 'builds_optimize_dim_stat_targets.dart';
+import 'builds_optimize_inventory_pool.dart';
 import 'builds_optimize_preferred_stats.dart';
 import 'weapon_optimize_apply.dart';
 
@@ -83,6 +86,21 @@ class BuildsOptimizeController extends ChangeNotifier {
 
   List<FillInInventoryItem> _armorItems = const [];
   DateTime? _csvImportedAt;
+  bool _armorPoolFromLiveInventory = false;
+
+  /// Local app DB root used to prefer synced inventory over the DIM Armor CSV.
+  ///
+  /// Set by BuildsMockPage when [storageRoot] is available (including for
+  /// injected controllers). Null → CSV-only path (tests without a sync).
+  StorageRoot? storageRoot;
+
+  /// Optional offline catalog by item hash for class / name / exotic annotate.
+  Map<int, CatalogItem>? armorPoolCatalogByHash;
+
+  /// Optional local-manifest plug resolver for base+tuning pool stats (BUG-022).
+  ///
+  /// Null → synced current stats are left as-is (cannot back out contributions).
+  PlugStatSource? Function(int hash)? armorPoolPlugResolver;
 
   List<FillInInventoryItem> _weaponItems = const [];
   bool _hasWeaponsCsv = false;
@@ -116,6 +134,9 @@ class BuildsOptimizeController extends ChangeNotifier {
   ArmorOptimizeResponse? get response => _response;
   List<FillInInventoryItem> get armorItems => _armorItems;
   DateTime? get csvImportedAt => _csvImportedAt;
+
+  /// True when the current armor pool came from the local inventory sync.
+  bool get armorPoolFromLiveInventory => _armorPoolFromLiveInventory;
   int? get appliedResultIndex => _appliedResultIndex;
   bool get canUndo => _undoBaseline != null;
 
@@ -249,6 +270,32 @@ class BuildsOptimizeController extends ChangeNotifier {
 
   Future<void> refreshArmorCsv() async {
     _error = null;
+
+    // BUG-022: when a local inventory sync has armor rows, they replace the CSV.
+    final root = storageRoot;
+    if (root != null) {
+      try {
+        final live = await loadSyncedArmorPoolItems(
+          root: root,
+          catalogByHash: armorPoolCatalogByHash,
+          keepClass: guardianClass,
+          resolvePlug: armorPoolPlugResolver,
+        );
+        if (live != null && live.isNotEmpty) {
+          _armorItems = List<FillInInventoryItem>.unmodifiable(live);
+          _disabledReason = null;
+          _csvImportedAt = DateTime.now();
+          _armorPoolFromLiveInventory = true;
+          notifyListeners();
+          return;
+        }
+      } catch (e) {
+        // Fall through to CSV — do not leave Optimize stuck on a sync read error.
+        _error = e.toString();
+      }
+    }
+
+    _armorPoolFromLiveInventory = false;
     final loader = loadArmorItems;
     if (loader == null) {
       _armorItems = const [];
