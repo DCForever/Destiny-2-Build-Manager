@@ -4,6 +4,12 @@
  */
 import { execSync } from "node:child_process";
 import { basename } from "node:path";
+export {
+  BASE_UNRESOLVED_REASON,
+  resolveSizeRiskBase,
+  legacyEventBaseRef,
+  eventPreferredBaseRef,
+} from "./sizeRiskResolve.mjs";
 
 export const SMALL = 300;
 

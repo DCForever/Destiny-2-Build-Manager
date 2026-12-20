@@ -1272,4 +1272,19 @@ ok("allow empty PR when merge-base equals HEAD", () => {
   console.log("PASS nested check-benchmark-out-writers.self-test");
 }
 
+// Piggyback (no .github edit): Measure 1 golden cases (DBD-79).
+{
+  const r = spawnSync(
+    process.execPath,
+    ["test/ci/measure1-golden.self-test.mjs"],
+    { encoding: "utf8" },
+  );
+  if (r.status !== 0) {
+    console.error(r.stdout || "");
+    console.error(r.stderr || "");
+    throw new Error("measure1-golden.self-test failed");
+  }
+  console.log("PASS nested measure1-golden.self-test");
+}
+
 console.log("size-risk self-test: ok");
