@@ -115,7 +115,9 @@ ok("auth-secrets flags quoted secret keys in runtime (Skeptic REWORK)", () => {
   const jsonAuth = measureSizeRisk({
     numstat: "1\t0\tflutter/config/auth.json",
     nameStatus: "A\tflutter/config/auth.json",
-    prodPatch: '{\n  "client_secret": "fake-not-a-real-secret"\n}\n',
+    // Key name only — value must stay short so gitleaks bungie-client-secret
+    // rule (requires ≥12-char secret-looking value) does not fire.
+    prodPatch: '{\n  "client_secret": "x"\n}\n',
     testPatch: "",
     allPaths: ["flutter/config/auth.json"],
   });
