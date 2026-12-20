@@ -218,6 +218,7 @@ _RowParse _itemFromRow({
   final ownerRaw = _cell(row, indexByName, 'Owner');
   final location = armorLocationFromDimOwner(ownerRaw);
   final stats = _parseArmorStats(row, indexByName);
+  final perkTags = _perkTagsFromRow(row, indexByName);
 
   return _RowParse(
     item: FillInInventoryItem(
@@ -230,6 +231,7 @@ _RowParse _itemFromRow({
       armorSetHash: setHash,
       location: location,
       statValues: stats,
+      perkTags: perkTags,
     ),
   );
 }
@@ -250,6 +252,51 @@ Map<ArmorStatName, int> _parseArmorStats(
   }
   return out;
 }
+
+/// Collect non-empty DIM Armor `Perks 0`–`Perks 18` cells (offline CSV only).
+///
+/// Same shape as the weapons parser: DIM may pack names with `*` separators.
+List<String> _perkTagsFromRow(
+  List<String> row,
+  Map<String, int> indexByName,
+) {
+  final tags = <String>[];
+  for (var i = 0; i <= 18; i++) {
+    final raw = _cell(row, indexByName, 'Perks $i');
+    if (raw == null) continue;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) continue;
+    for (final part in trimmed.split('*')) {
+      final tag = part.trim();
+      if (tag.isNotEmpty) tags.add(tag);
+    }
+  }
+  return List<String>.unmodifiable(tags);
+}
+
+/// Directional Armor 3.0 tuning deltas from DIM perk names.
+///
+/// Matches plugs like `'+Weapons / -Health` or `+Class / -Melee` (optional
+/// leading apostrophe / trailing `*`). Each match is +5 on the first stat and
+/// −5 on the second. [Balanced Tuning] is not a fixed pair and is ignored.
+/// Only the first directional match counts (one tuning socket per piece).
+Map<ArmorStatName, int> directionalTuningDeltasFromPerkTags(
+  Iterable<String> perkTags,
+) {
+  for (final raw in perkTags) {
+    final match = _directionalTuningPattern.firstMatch(raw.trim());
+    if (match == null) continue;
+    final plus = ArmorStatName.tryParse(match.group(1)!);
+    final minus = ArmorStatName.tryParse(match.group(2)!);
+    if (plus == null || minus == null || plus == minus) continue;
+    return <ArmorStatName, int>{plus: 5, minus: -5};
+  }
+  return const <ArmorStatName, int>{};
+}
+
+final RegExp _directionalTuningPattern = RegExp(
+  r"^'?\+(\w+)\s*/\s*-(\w+)\*?$",
+);
 
 String? _cell(List<String> row, Map<String, int> indexByName, String name) {
   final index = indexByName[name];

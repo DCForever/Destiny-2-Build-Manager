@@ -9,7 +9,8 @@ import '../models/soft_stats.dart';
 /// [slot] (armor Type → slot; weapons Category → slot), weapons `Type` →
 /// [weaponType], weapons `Element` → [damageType], set membership →
 /// [armorSetHash] (armor legendaries only). Optional Optimize fields:
-/// `Owner` → [location], armor stat columns → [statValues], weapons
+/// `Owner` → [location], armor `(Base)` stat columns → [statValues] (tuning
+/// deltas are applied only on the Optimize candidate path), armor/weapons
 /// `Perks 0`–`Perks 18` / offline perk names → [perkTags].
 class FillInInventoryItem {
   const FillInInventoryItem({
