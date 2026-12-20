@@ -1,7 +1,9 @@
 import 'dart:math';
 
 import 'package:destiny2_app/destiny2_app.dart';
+import 'package:destiny2_bungie/destiny2_bungie.dart';
 import 'package:destiny2_domain/destiny2_domain.dart';
+import 'package:destiny2_manifest/destiny2_manifest.dart';
 import 'package:destiny2_storage/destiny2_storage.dart';
 import 'package:flutter/foundation.dart';
 
@@ -11,6 +13,8 @@ import '../optimizer/optimizer_controller.dart' show OptimizeRunner;
 import '../optimizer/optimizer_format.dart';
 import '../synergy/synergy_ranking_host.dart';
 import 'builds_optimize_apply.dart';
+import 'builds_optimize_dim_stat_targets.dart';
+import 'builds_optimize_inventory_pool.dart';
 import 'builds_optimize_preferred_stats.dart';
 import 'weapon_optimize_apply.dart';
 
@@ -66,6 +70,8 @@ class BuildsOptimizeController extends ChangeNotifier {
   bool _showAll = false;
   int _selectedIndex = 0;
   bool _panelOpen = false;
+  /// Session-only: Solipsism exotic with a non-Prismatic subclass (BUG-021).
+  bool _solipsismFlagged = false;
 
   MockBuild? _undoBaseline;
   int? _appliedResultIndex;
@@ -80,6 +86,21 @@ class BuildsOptimizeController extends ChangeNotifier {
 
   List<FillInInventoryItem> _armorItems = const [];
   DateTime? _csvImportedAt;
+  bool _armorPoolFromLiveInventory = false;
+
+  /// Local app DB root used to prefer synced inventory over the DIM Armor CSV.
+  ///
+  /// Set by BuildsMockPage when [storageRoot] is available (including for
+  /// injected controllers). Null → CSV-only path (tests without a sync).
+  StorageRoot? storageRoot;
+
+  /// Optional offline catalog by item hash for class / name / exotic annotate.
+  Map<int, CatalogItem>? armorPoolCatalogByHash;
+
+  /// Optional local-manifest plug resolver for base+tuning pool stats (BUG-022).
+  ///
+  /// Null → synced current stats are left as-is (cannot back out contributions).
+  PlugStatSource? Function(int hash)? armorPoolPlugResolver;
 
   List<FillInInventoryItem> _weaponItems = const [];
   bool _hasWeaponsCsv = false;
@@ -106,11 +127,16 @@ class BuildsOptimizeController extends ChangeNotifier {
   String? get error => _error;
   String? get disabledReason => _disabledReason;
   bool get panelOpen => _panelOpen;
+  /// True when the last Optimize run was for Solipsism off Prismatic.
+  bool get solipsismFlagged => _solipsismFlagged;
   bool get showAll => _showAll;
   int get selectedIndex => _selectedIndex;
   ArmorOptimizeResponse? get response => _response;
   List<FillInInventoryItem> get armorItems => _armorItems;
   DateTime? get csvImportedAt => _csvImportedAt;
+
+  /// True when the current armor pool came from the local inventory sync.
+  bool get armorPoolFromLiveInventory => _armorPoolFromLiveInventory;
   int? get appliedResultIndex => _appliedResultIndex;
   bool get canUndo => _undoBaseline != null;
 
@@ -244,6 +270,32 @@ class BuildsOptimizeController extends ChangeNotifier {
 
   Future<void> refreshArmorCsv() async {
     _error = null;
+
+    // BUG-022: when a local inventory sync has armor rows, they replace the CSV.
+    final root = storageRoot;
+    if (root != null) {
+      try {
+        final live = await loadSyncedArmorPoolItems(
+          root: root,
+          catalogByHash: armorPoolCatalogByHash,
+          keepClass: guardianClass,
+          resolvePlug: armorPoolPlugResolver,
+        );
+        if (live != null && live.isNotEmpty) {
+          _armorItems = List<FillInInventoryItem>.unmodifiable(live);
+          _disabledReason = null;
+          _csvImportedAt = DateTime.now();
+          _armorPoolFromLiveInventory = true;
+          notifyListeners();
+          return;
+        }
+      } catch (e) {
+        // Fall through to CSV — do not leave Optimize stuck on a sync read error.
+        _error = e.toString();
+      }
+    }
+
+    _armorPoolFromLiveInventory = false;
     final loader = loadArmorItems;
     if (loader == null) {
       _armorItems = const [];
@@ -323,12 +375,13 @@ class BuildsOptimizeController extends ChangeNotifier {
   }
 
   void closePanel() {
-    if (!_panelOpen && _response == null) return;
+    if (!_panelOpen && _response == null && !_solipsismFlagged) return;
     _panelOpen = false;
     _response = null;
     _selectedIndex = 0;
     _showAll = false;
     _error = null;
+    _solipsismFlagged = false;
     notifyListeners();
   }
 
@@ -346,10 +399,15 @@ class BuildsOptimizeController extends ChangeNotifier {
   ///
   /// [fillInPlan] supplies Fill In `proposed`/`filled` armor rows when the
   /// build has no [MockBuild.setBonuses] yet (proposed-set goals).
+  ///
+  /// [dimStatConstraints] — matched DIM loadout constraints. Used only when
+  /// controller [statTargets] and [preferredStatTargetsFromBuild] are empty
+  /// (BUG-018). `minStat` → soft thresholds; `maxStat` → one-sided re-rank.
   Future<MockBuild?> runOptimize({
     required MockBuild build,
     required BuildsOptimizeMode mode,
     FillInSavedBuildPlan? fillInPlan,
+    List<CachedDimStatConstraint>? dimStatConstraints,
   }) async {
     if (_running || _applying) return null;
     if (_disabledReason != null || _armorItems.isEmpty) {
@@ -362,6 +420,7 @@ class BuildsOptimizeController extends ChangeNotifier {
     _error = null;
     _response = null;
     _panelOpen = mode == BuildsOptimizeMode.panel;
+    _solipsismFlagged = build.solipsismNotPrismatic;
     notifyListeners();
 
     try {
@@ -391,13 +450,23 @@ class BuildsOptimizeController extends ChangeNotifier {
               ],
             )
           : preferredStatTargetsFromBuild(build);
+      // BUG-018: when the build has no preferred targets, use matched DIM
+      // minStat/maxStat. Keyword-inferred priorities are not constraints.
+      final dimBounds = preferred.isEmpty
+          ? dimOptimizeStatBoundsFromConstraints(dimStatConstraints)
+          : DimOptimizeStatBounds.empty;
       // Domain maximize only for high preferred targets (prune hint). Low
       // targets (Health 30, Melee 20) stay closeness-only so they are not
-      // pushed up before the absolute-distance re-rank below.
+      // pushed up before the absolute-distance re-rank below. High DIM
+      // minimums get the same prune hint; low mins stay threshold + re-rank.
       const highPriorityFloor = 70;
       final maximizePriorities = <ArmorStatName>[
-        for (final p in preferred.priorities)
-          if ((preferred.targets[p] ?? 0) >= highPriorityFloor) p,
+        if (preferred.targets.isNotEmpty)
+          for (final p in preferred.priorities)
+            if ((preferred.targets[p] ?? 0) >= highPriorityFloor) p
+        else
+          for (final e in dimBounds.minimums.entries)
+            if (e.value >= highPriorityFloor) e.key,
       ];
       var rankingMode = ArmorOptimizeRankingMode.standard;
       var synergyTagWeights = const <String, int>{};
@@ -491,9 +560,11 @@ class BuildsOptimizeController extends ChangeNotifier {
           setBonusGoals: setGoals.isEmpty ? null : setGoals,
         ),
         statPriorities: maximizePriorities,
-        // Soft guidance only — closeness re-rank below; never hard-filter.
-        // Includes every preferred target (high and low).
-        statThresholds: preferred.targets.isEmpty ? null : preferred.targets,
+        // Soft guidance only — closeness / DIM re-rank below; never hard-filter.
+        // Preferred targets when present; else DIM minStat values (BUG-018).
+        statThresholds: preferred.targets.isNotEmpty
+            ? preferred.targets
+            : (dimBounds.minimums.isEmpty ? null : dimBounds.minimums),
         requireThresholds: false,
         preferReuse: true,
         rankingMode: rankingMode,
@@ -512,10 +583,26 @@ class BuildsOptimizeController extends ChangeNotifier {
       // lexicographic maximize on priorities. Re-rank by absolute distance to
       // every preferred target (high and low) so overshooting Melee 20 / Health
       // 30 counts against a kit; higher targets weigh more.
+      // DIM path (only when preferred empty): one-sided min/max — undershoot
+      // of minStat and overshoot of maxStat hurt; meeting a min or staying
+      // under a max does not (Daniel Dec 19 2026: minimum and maximum).
       if (preferred.targets.isNotEmpty && response.combinations.length > 1) {
         final ranked = rankCombinationsByPreferredStatCloseness(
           combinations: response.combinations,
           targets: preferred.targets,
+        );
+        response = ArmorOptimizeResponse(
+          combinations: ranked,
+          truncated: response.truncated,
+          evaluatedCount: response.evaluatedCount,
+          emptyReason: response.emptyReason,
+          seed: response.seed,
+        );
+      } else if (!dimBounds.isEmpty && response.combinations.length > 1) {
+        final ranked = rankCombinationsByDimStatConstraints(
+          combinations: response.combinations,
+          minimums: dimBounds.minimums,
+          maximums: dimBounds.maximums,
         );
         response = ArmorOptimizeResponse(
           combinations: ranked,
