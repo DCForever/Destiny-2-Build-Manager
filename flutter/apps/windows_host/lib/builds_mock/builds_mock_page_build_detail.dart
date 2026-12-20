@@ -618,6 +618,7 @@ extension _BuildsMockBuildDetail on _BuildsMockPageState {
       build: build,
       mode: BuildsOptimizeMode.panel,
       fillInPlan: _savedFillInPlans[build.id],
+      dimStatConstraints: _controller.dimLoadoutFor(build)?.statConstraints,
     );
   }
 
@@ -658,6 +659,7 @@ extension _BuildsMockBuildDetail on _BuildsMockPageState {
       build: build,
       mode: BuildsOptimizeMode.autoApplyFirst,
       fillInPlan: priorPlan,
+      dimStatConstraints: _controller.dimLoadoutFor(build)?.statConstraints,
     );
     if (!mounted || updated == null) return;
 
