@@ -83,8 +83,6 @@ void main() {
 
     // Atomic writers stage via `$path.tmp` then rename. A canary at the staging
     // path is overwritten by the staging write and removed by the rename.
-    // In-place writers never touch `$path.tmp`, so the canary survives — that
-    // is the measured gap on main (`text_file_io.dart` writeAsString in place).
     final staging = File('$path.tmp');
     await staging.writeAsString('canary', flush: true);
 
@@ -96,6 +94,21 @@ void main() {
       reason: 'write must stage via .tmp then rename (no leftover staging file)',
     );
     expect(await File(path).readAsString(), '{"keep":false}');
+
+    // Failed rename must not clobber the live file (storage-package pattern).
+    await File(path).writeAsString(oldContent, flush: true);
+    await expectLater(
+      text_file.writeTextFile(
+        path,
+        '{"keep":false}',
+        beforeRename: () async {
+          throw StateError('simulated interrupt before rename');
+        },
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect(await File(path).readAsString(), oldContent);
+    expect(await File('$path.tmp').exists(), isFalse);
   });
 
   test('rebuild failure leaves the old version', () async {

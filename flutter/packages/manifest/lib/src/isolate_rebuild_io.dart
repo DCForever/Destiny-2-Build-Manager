@@ -48,9 +48,18 @@ Future<EntityCacheMeta> _rebuildInIsolate({
     final path = storageRoot.rawTablePath(version, tableName);
     final file = File(path);
     if (!await file.exists()) {
-      return <String, dynamic>{};
+      throw ManifestServiceException(
+        'Raw table "$tableName" is missing at $path',
+      );
     }
-    final parsed = jsonDecode(await file.readAsString());
+    Object? parsed;
+    try {
+      parsed = jsonDecode(await file.readAsString());
+    } catch (e) {
+      throw ManifestServiceException(
+        'Raw table "$tableName" is unparseable at $path: $e',
+      );
+    }
     if (parsed is! Map) {
       throw ManifestServiceException(
         'Raw table "$tableName" is not a valid JSON object at $path',

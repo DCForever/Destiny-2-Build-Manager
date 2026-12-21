@@ -120,6 +120,18 @@ void main() {
         await File(path).parent.create(recursive: true);
         await File(path).writeAsString(jsonEncode(entry.value));
       }
+      // Fail-closed rebuild requires every extractor-loaded table to exist as a
+      // parseable JSON object (empty map is valid; missing file is not).
+      for (final table in [
+        ...mvpRawTables,
+        'DestinyEquipableItemSetDefinition',
+      ]) {
+        final path = root.rawTablePath(refreshVersion, table);
+        if (!await File(path).exists()) {
+          await File(path).parent.create(recursive: true);
+          await File(path).writeAsString('{}');
+        }
+      }
 
       final meta = await rebuildEntityCacheInIsolate(
         basePath: root.basePath,
