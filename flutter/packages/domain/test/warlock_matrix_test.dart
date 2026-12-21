@@ -26,16 +26,18 @@ void main() {
         isSolipsismNotPrismatic(exoticName: 'Aeon Soul', subclassKey: 'solar'),
         isFalse,
       );
+      // Daniel, Dec 21, 2026 12:59 PM ET: Solipsism + unknown/empty subclass
+      // is flagged for review (was isFalse / silent OK on main).
       expect(
         isSolipsismNotPrismatic(
           exoticName: 'Solipsism',
           subclassKey: 'not-a-subclass',
         ),
-        isFalse,
+        isTrue,
       );
       expect(
         isSolipsismNotPrismatic(exoticName: 'Solipsism', subclassKey: ''),
-        isFalse,
+        isTrue,
       );
     });
   });
@@ -87,7 +89,8 @@ void main() {
           rows.where((build) => build.name == 'Solipsism combo sample').single;
       expect(combo.subclassKey, '');
       expect(combo.subclassRecognized, isFalse);
-      expect(combo.solipsismNotPrismatic, isFalse);
+      // Daniel Dec 21: empty subclass on Solipsism is flagged (needs review).
+      expect(combo.solipsismNotPrismatic, isTrue);
       expect(warlockSubclassLabel('solar'), 'Solar');
     });
 
@@ -283,12 +286,13 @@ void main() {
     final unknown = parsed.singleWhere((b) => b.name == 'Unknown subclass');
     expect(missing.subclassKey, '');
     expect(missing.subclassRecognized, isFalse);
-    expect(missing.solipsismNotPrismatic, isFalse);
+    // Daniel Dec 21: unknown/empty Solipsism subclass is flagged, not silent OK.
+    expect(missing.solipsismNotPrismatic, isTrue);
     expect(unknown.subclassKey, 'Not Stated');
     expect(unknown.subclassKey, isNot('prismatic'));
     expect(unknown.subclassKey, isNot('solar'));
     expect(unknown.subclassRecognized, isFalse);
-    expect(unknown.solipsismNotPrismatic, isFalse);
+    expect(unknown.solipsismNotPrismatic, isTrue);
   });
 
   test('parser reads loop, does, note, and youtubeUrl and nulls blanks', () {

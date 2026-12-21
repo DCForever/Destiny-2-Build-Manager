@@ -505,6 +505,39 @@ void main() {
       expect(result.exoticArmorUnknown, isTrue);
     });
 
+    test('Solipsism three-way via Fill In: OK / invalid / unknown flagged', () {
+      FillInBuildRequirement req(String id, String subclass) => build(
+            id: id,
+            cls: GuardianClass.warlock,
+            subclass: subclass,
+            exoticName: 'Solipsism',
+            slots: const [
+              FillInSlotRequirement(
+                slot: EquipmentSlot.classItem,
+                isExotic: true,
+                exoticItemHash: solipsismHash,
+              ),
+            ],
+          );
+      final report = matchFillIn(
+        inventory: const [],
+        builds: [
+          req('ok', 'prismatic'),
+          req('bad', 'solar'),
+          req('unk', ''),
+          req('unk2', 'not-a-subclass'),
+        ],
+      );
+      final byId = {for (final b in report.builds) b.buildId: b};
+      expect(byId['ok']!.solipsismFlag, FillInSolipsismFlag.none);
+      expect(byId['ok']!.hasSolipsismWarning, isFalse);
+      expect(byId['bad']!.solipsismFlag, FillInSolipsismFlag.notPrismatic);
+      expect(byId['bad']!.hasSolipsismWarning, isTrue);
+      // Daniel Dec 21: empty/unknown subclass is flagged (review), not silent OK.
+      expect(byId['unk']!.hasSolipsismWarning, isTrue);
+      expect(byId['unk2']!.hasSolipsismWarning, isTrue);
+    });
+
     test('Titan null exotic / unknown subclass is not fail-closed flagged', () {
       final report = matchFillIn(
         inventory: const [],

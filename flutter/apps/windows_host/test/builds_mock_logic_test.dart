@@ -76,6 +76,30 @@ void main() {
     );
   });
 
+  test('Solipsism three-way: Prismatic OK, known-wrong flagged, empty flagged',
+      () {
+    MockBuild sol(String subclass) => MockBuild(
+          id: 'sol-$subclass',
+          name: 'Solipsism synthetic',
+          subclass: subclass,
+          exoticArmor: 'Solipsism',
+          exoticWeapon: '',
+          slots: const [],
+          loop: '',
+          artifact: const MockArtifact(name: '—', season: '—'),
+          setBonuses: const [],
+          stats: const [],
+        );
+
+    expect(sol('Prismatic').solipsismNotPrismatic, isFalse);
+    expect(sol('Strand').solipsismNotPrismatic, isTrue);
+    // Daniel Dec 21: unknown/empty subclass is flagged for review.
+    expect(sol('').solipsismNotPrismatic, isTrue);
+    expect(sol('Not Stated').solipsismNotPrismatic, isTrue);
+    expect(sol('Solar').copyWith(exoticArmor: 'Aeon Soul').solipsismNotPrismatic,
+        isFalse);
+  });
+
   test('readiness filter: Ready / Not ready still work', () {
     final rows = computeAllReadiness(fixture);
     final ready = filterMockBuilds(
