@@ -6,15 +6,19 @@ import { fileURLToPath } from "node:url";
 import { runNewUiGuards } from "../../scripts/ci/check-new-ui-guards.mjs";
 import {
   NEW_UI_OUTSIDE_ALLOWLIST,
+  diffHasCredentialPattern,
   findBoundaryViolations,
   findCredentialBanViolations,
   findGoldenLockViolations,
   hasLabel,
   isAllowedOutsideNewUi,
+  isValidCredentialBanExemptions,
+  loadCredentialBanExemptions,
   parseNameStatus,
   resolvePrLabels,
   shouldEnforceBoundary,
 } from "../../scripts/ci/check-new-ui-guards-lib.mjs";
+import { AUTH_SYMBOL } from "../../scripts/ci/measure1.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -122,6 +126,163 @@ ok("credential ban fails for packages/bungie path", () => {
     "flutter/packages/bungie/lib/src/oauth/token_store.dart",
   ]);
   if (!v.length) throw new Error("expected bungie ban");
+});
+
+const BUNGIE_SAFE =
+  "flutter/packages/bungie/lib/src/oauth/safety_fix.dart";
+const BUNGIE_OTHER =
+  "flutter/packages/bungie/lib/src/oauth/other.dart";
+const CRED_OUTSIDE =
+  "flutter/packages/domain/lib/src/credential_helper.dart";
+const CLEAN_BLOB = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const STALE_BLOB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+function exemptOpts(files, extra = {}) {
+  return {
+    exemptions: {
+      pr: 166,
+      reason: "test exemption",
+      files,
+    },
+    base: "origin/main",
+    blobByPath: { [BUNGIE_SAFE]: CLEAN_BLOB, ...(extra.blobByPath || {}) },
+    diffByPath: { [BUNGIE_SAFE]: "void safeFix() {}\n", ...(extra.diffByPath || {}) },
+    ...extra,
+  };
+}
+
+ok("credential ban: no exemption fails", () => {
+  const v = findCredentialBanViolations([BUNGIE_SAFE], {
+    exemptions: { pr: 0, reason: "none", files: [] },
+    entries: [{ status: "M", path: BUNGIE_SAFE }],
+  });
+  if (!v.includes(BUNGIE_SAFE)) {
+    throw new Error(`expected ban without exemption, got ${JSON.stringify(v)}`);
+  }
+});
+
+ok("credential ban: wrong or stale blob fails", () => {
+  const v = findCredentialBanViolations(
+    [BUNGIE_SAFE],
+    exemptOpts([{ path: BUNGIE_SAFE, blob: STALE_BLOB }], {
+      blobByPath: { [BUNGIE_SAFE]: CLEAN_BLOB },
+    }),
+  );
+  if (!v.includes(BUNGIE_SAFE)) {
+    throw new Error(`stale blob must fail, got ${JSON.stringify(v)}`);
+  }
+});
+
+ok("credential ban: partial file list fails on omitted paths", () => {
+  const v = findCredentialBanViolations(
+    [BUNGIE_SAFE, BUNGIE_OTHER],
+    exemptOpts([{ path: BUNGIE_SAFE, blob: CLEAN_BLOB }], {
+      blobByPath: { [BUNGIE_SAFE]: CLEAN_BLOB },
+      diffByPath: {
+        [BUNGIE_SAFE]: "void safeFix() {}\n",
+        [BUNGIE_OTHER]: "void other() {}\n",
+      },
+      entries: [
+        { status: "M", path: BUNGIE_SAFE },
+        { status: "M", path: BUNGIE_OTHER },
+      ],
+    }),
+  );
+  if (v.includes(BUNGIE_SAFE)) {
+    throw new Error("listed+matching path should be exempt");
+  }
+  if (!v.includes(BUNGIE_OTHER)) {
+    throw new Error(`omitted path must fail, got ${JSON.stringify(v)}`);
+  }
+});
+
+ok("credential ban: credential pattern in exempted diff fails", () => {
+  if (!diffHasCredentialPattern("const x = refresh_token;")) {
+    throw new Error("AUTH_SYMBOL must match refresh_token in diff text");
+  }
+  if (!AUTH_SYMBOL.test("Authorization: Bearer x")) {
+    throw new Error("AUTH_SYMBOL must include Bearer/Authorization");
+  }
+  if (!AUTH_SYMBOL.test("-----BEGIN RSA PRIVATE KEY-----")) {
+    throw new Error("AUTH_SYMBOL must include private-key header");
+  }
+  const v = findCredentialBanViolations(
+    [BUNGIE_SAFE],
+    exemptOpts([{ path: BUNGIE_SAFE, blob: CLEAN_BLOB }], {
+      diffByPath: { [BUNGIE_SAFE]: "+final refresh_token = raw;\n" },
+    }),
+  );
+  if (!v.includes(BUNGIE_SAFE)) {
+    throw new Error(`credential pattern in diff must fail, got ${JSON.stringify(v)}`);
+  }
+});
+
+ok("credential ban: deleted banned path fails even when listed", () => {
+  const v = findCredentialBanViolations(
+    [BUNGIE_SAFE],
+    exemptOpts([{ path: BUNGIE_SAFE, blob: CLEAN_BLOB }], {
+      entries: [{ status: "D", path: BUNGIE_SAFE }],
+    }),
+  );
+  if (!v.includes(BUNGIE_SAFE)) {
+    throw new Error(`deleted path must never be exempt, got ${JSON.stringify(v)}`);
+  }
+});
+
+ok("credential ban: malformed or missing exemptions falls back to full ban", () => {
+  if (isValidCredentialBanExemptions({ pr: 1, reason: "x" })) {
+    throw new Error("missing files array must be invalid");
+  }
+  const missing = loadCredentialBanExemptions({
+    readFile: () => {
+      throw new Error("ENOENT");
+    },
+  });
+  if (missing.ok) throw new Error("missing file must fail closed");
+  const malformed = loadCredentialBanExemptions({
+    readFile: () => "{ not json",
+  });
+  if (malformed.ok) throw new Error("malformed JSON must fail closed");
+  const vMissing = findCredentialBanViolations([BUNGIE_SAFE], {
+    exemptions: null,
+    entries: [{ status: "M", path: BUNGIE_SAFE }],
+  });
+  if (!vMissing.includes(BUNGIE_SAFE)) {
+    throw new Error("missing exemptions must apply full ban");
+  }
+  const vBad = findCredentialBanViolations([BUNGIE_SAFE], {
+    exemptions: { pr: 1, reason: "x", files: "nope" },
+    entries: [{ status: "M", path: BUNGIE_SAFE }],
+  });
+  if (!vBad.includes(BUNGIE_SAFE)) {
+    throw new Error("malformed exemptions must apply full ban");
+  }
+});
+
+ok("credential ban: credential path outside bungie with no entry still fails", () => {
+  const v = findCredentialBanViolations(
+    [CRED_OUTSIDE],
+    exemptOpts([{ path: BUNGIE_SAFE, blob: CLEAN_BLOB }], {
+      entries: [{ status: "M", path: CRED_OUTSIDE }],
+      blobByPath: { [CRED_OUTSIDE]: CLEAN_BLOB },
+      diffByPath: { [CRED_OUTSIDE]: "void helper() {}\n" },
+    }),
+  );
+  if (!v.includes(CRED_OUTSIDE)) {
+    throw new Error(`outside credential path must fail, got ${JSON.stringify(v)}`);
+  }
+});
+
+ok("credential ban: matching blob + clean diff passes (positive)", () => {
+  const v = findCredentialBanViolations(
+    [BUNGIE_SAFE],
+    exemptOpts([{ path: BUNGIE_SAFE, blob: CLEAN_BLOB }], {
+      entries: [{ status: "M", path: BUNGIE_SAFE }],
+    }),
+  );
+  if (v.length) {
+    throw new Error(`clean exempted path must pass, got ${JSON.stringify(v)}`);
+  }
 });
 
 ok("boundary enforce when new-ui label present", () => {

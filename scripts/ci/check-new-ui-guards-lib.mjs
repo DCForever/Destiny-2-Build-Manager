@@ -4,6 +4,13 @@
  */
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  AUTH_SYMBOL,
+  extractAddedLines,
+  extractRemovedLines,
+} from "./measure1.mjs";
 
 /** Production files outside new_ui/ that new-ui PRs may change. */
 export const NEW_UI_OUTSIDE_ALLOWLIST = [
@@ -41,6 +48,80 @@ export const CREDENTIAL_BAN_RES = [
   /^flutter\/packages\/bungie\//,
   /credential/i,
 ];
+
+/** Blob-pinned exemptions for CREDENTIAL_BAN_RES (fail closed if missing). */
+export const CREDENTIAL_BAN_EXEMPTIONS_REL =
+  "scripts/ci/credential-ban-exemptions.json";
+
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+export function defaultCredentialBanExemptionsPath() {
+  return join(REPO_ROOT, CREDENTIAL_BAN_EXEMPTIONS_REL);
+}
+
+/**
+ * Validate exemption file shape: { pr: number, reason: string, files: [{path, blob}] }.
+ * @param {unknown} data
+ * @returns {boolean}
+ */
+export function isValidCredentialBanExemptions(data) {
+  if (!data || typeof data !== "object") return false;
+  if (typeof data.pr !== "number" || !Number.isFinite(data.pr)) return false;
+  if (typeof data.reason !== "string") return false;
+  if (!Array.isArray(data.files)) return false;
+  for (const f of data.files) {
+    if (!f || typeof f !== "object") return false;
+    if (typeof f.path !== "string" || !f.path) return false;
+    if (typeof f.blob !== "string" || !f.blob) return false;
+  }
+  return true;
+}
+
+/**
+ * Load exemptions; missing/unreadable/malformed → { ok: false } (full ban).
+ * @param {{
+ *   readFile?: typeof readFileSync,
+ *   exemptionPath?: string,
+ *   exemptions?: { ok?: boolean, pr?: number, reason?: string, files?: { path: string, blob: string }[] } | null,
+ * }} [opts]
+ */
+export function loadCredentialBanExemptions(opts = {}) {
+  if (opts.exemptions !== undefined) {
+    const data = opts.exemptions;
+    if (data === null) return { ok: false, files: [] };
+    if (data && data.ok === false) return { ok: false, files: [] };
+    if (!isValidCredentialBanExemptions(data)) return { ok: false, files: [] };
+    return { ok: true, pr: data.pr, reason: data.reason, files: data.files };
+  }
+  const readFile = opts.readFile || readFileSync;
+  const path = opts.exemptionPath || defaultCredentialBanExemptionsPath();
+  try {
+    const raw = readFile(path, "utf8");
+    const data = JSON.parse(raw);
+    if (!isValidCredentialBanExemptions(data)) return { ok: false, files: [] };
+    return { ok: true, pr: data.pr, reason: data.reason, files: data.files };
+  } catch {
+    return { ok: false, files: [] };
+  }
+}
+
+/**
+ * Added + removed unified-diff line bodies (no +++ / --- headers).
+ * @param {string} patch
+ */
+export function extractCredentialBanDiffText(patch) {
+  const added = extractAddedLines(patch);
+  const removed = extractRemovedLines(patch);
+  return [added, removed].filter(Boolean).join("\n");
+}
+
+/**
+ * True when added/removed diff text matches Measure 1 AUTH_SYMBOL.
+ * @param {string} diffText
+ */
+export function diffHasCredentialPattern(diffText) {
+  return AUTH_SYMBOL.test(String(diffText || ""));
+}
 
 export function normalizePath(p) {
   return (p || "").replace(/\\/g, "/");
@@ -200,13 +281,102 @@ export function findGoldenLockViolations(entries, labels) {
   return violations;
 }
 
-export function findCredentialBanViolations(paths) {
-  const violations = [];
-  for (const path of paths) {
-    const n = normalizePath(path);
-    if (CREDENTIAL_BAN_RES.some((re) => re.test(n))) {
-      violations.push(n);
+/**
+ * Credential path ban with optional blob-pinned exemptions.
+ * A banned path passes only when (1) exemptions file is valid, (2) an entry
+ * has the exact path whose blob equals `git rev-parse HEAD:<path>`, and
+ * (3) added+removed diff lines contain no AUTH_SYMBOL credential pattern.
+ * Deleted banned paths are never exempt. Missing/malformed exemptions ⇒ full ban.
+ *
+ * @param {string[]} paths
+ * @param {{
+ *   entries?: { status: string, path: string }[],
+ *   base?: string,
+ *   sh?: (cmd: string) => string,
+ *   readFile?: typeof readFileSync,
+ *   exemptionPath?: string,
+ *   exemptions?: object | null,
+ *   diffByPath?: Record<string, string>,
+ *   blobByPath?: Record<string, string>,
+ * }} [opts]
+ */
+export function findCredentialBanViolations(paths, opts = {}) {
+  const sh =
+    opts.sh ||
+    ((c) =>
+      execSync(c, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim());
+  const entries = opts.entries || [];
+  const statusByPath = new Map();
+  for (const e of entries) {
+    const n = normalizePath(e.path);
+    const status = String(e.status || "");
+    const prev = statusByPath.get(n);
+    if (!prev || status.startsWith("D")) {
+      statusByPath.set(n, status);
     }
   }
+
+  const exemptions = loadCredentialBanExemptions(opts);
+  const violations = [];
+
+  for (const path of paths || []) {
+    const n = normalizePath(path);
+    if (!CREDENTIAL_BAN_RES.some((re) => re.test(n))) continue;
+
+    const status = statusByPath.get(n) || "";
+    // Deleted banned paths are never exempt.
+    if (status.startsWith("D")) {
+      violations.push(n);
+      continue;
+    }
+
+    // Fail closed: missing / unreadable / malformed ⇒ full ban.
+    if (!exemptions.ok) {
+      violations.push(n);
+      continue;
+    }
+
+    const entry = (exemptions.files || []).find((f) => f.path === n);
+    if (!entry) {
+      violations.push(n);
+      continue;
+    }
+
+    let headBlob = opts.blobByPath?.[n];
+    if (headBlob === undefined) {
+      try {
+        headBlob = sh(`git rev-parse HEAD:${n}`);
+      } catch {
+        violations.push(n);
+        continue;
+      }
+    }
+    if (String(headBlob || "").trim() !== entry.blob) {
+      violations.push(n);
+      continue;
+    }
+
+    let diffText = opts.diffByPath?.[n];
+    if (diffText === undefined) {
+      const base = opts.base;
+      if (!base) {
+        violations.push(n);
+        continue;
+      }
+      try {
+        const patch = sh(`git diff ${base}...HEAD -- ${n}`);
+        diffText = extractCredentialBanDiffText(patch);
+      } catch {
+        violations.push(n);
+        continue;
+      }
+    }
+
+    if (diffHasCredentialPattern(diffText)) {
+      violations.push(n);
+      continue;
+    }
+  }
+
   return violations;
 }
