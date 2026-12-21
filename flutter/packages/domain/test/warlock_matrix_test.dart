@@ -40,6 +40,51 @@ void main() {
         isTrue,
       );
     });
+
+    test('resolveSolipsismPrismatic three-way outcomes', () {
+      expect(
+        resolveSolipsismPrismatic(
+          exoticName: 'Solipsism',
+          subclassKey: 'prismatic',
+        ),
+        SolipsismPrismaticStatus.ok,
+      );
+      expect(
+        resolveSolipsismPrismatic(
+          exoticName: 'Solipsism',
+          subclassKey: 'solar',
+        ),
+        SolipsismPrismaticStatus.invalid,
+      );
+      expect(
+        resolveSolipsismPrismatic(
+          exoticName: 'Solipsism',
+          subclassKey: '',
+        ),
+        SolipsismPrismaticStatus.needsReview,
+      );
+      expect(
+        resolveSolipsismPrismatic(
+          exoticName: 'Solipsism',
+          subclassKey: 'not-a-subclass',
+        ),
+        SolipsismPrismaticStatus.needsReview,
+      );
+      expect(
+        resolveSolipsismPrismatic(
+          exoticName: 'Aeon Soul',
+          subclassKey: 'solar',
+        ),
+        SolipsismPrismaticStatus.ok,
+      );
+      expect(
+        resolveSolipsismPrismatic(
+          exoticName: 'Aeon Soul',
+          subclassKey: '',
+        ),
+        SolipsismPrismaticStatus.ok,
+      );
+    });
   });
 
   group('exotic filter', () {
@@ -79,7 +124,11 @@ void main() {
     test('Solipsism on Solar is flagged and Prismatic is not', () {
       final rows = filterWarlockBuildsByExotic(builds, 'Solipsism');
       final flagged = rows.where((build) => build.solipsismNotPrismatic);
-      expect(flagged.map((build) => build.name), ['Solipsism solar mismatch']);
+      // Solar = invalid; combo (empty subclass) = needsReview — both flagged.
+      expect(flagged.map((build) => build.name), [
+        'Solipsism solar mismatch',
+        'Solipsism combo sample',
+      ]);
       expect(
         rows.where((build) => build.name == 'Solipsism prismatic sample').single
             .solipsismNotPrismatic,
@@ -91,6 +140,14 @@ void main() {
       expect(combo.subclassRecognized, isFalse);
       // Daniel Dec 21: empty subclass on Solipsism is flagged (needs review).
       expect(combo.solipsismNotPrismatic, isTrue);
+      expect(combo.solipsismPrismaticStatus, SolipsismPrismaticStatus.needsReview);
+      expect(
+        rows
+            .where((build) => build.name == 'Solipsism solar mismatch')
+            .single
+            .solipsismPrismaticStatus,
+        SolipsismPrismaticStatus.invalid,
+      );
       expect(warlockSubclassLabel('solar'), 'Solar');
     });
 

@@ -473,8 +473,7 @@ void main() {
       expect(result.solipsismNotPrismatic, isTrue);
     });
 
-    test('unknown subclass Warlock is exoticArmorUnknown, not Prismatic flag',
-        () {
+    test('unknown subclass Solipsism is needsReview, not silent OK', () {
       final report = matchFillIn(
         inventory: [
           exoticArmor(
@@ -500,12 +499,14 @@ void main() {
         ],
       );
       final result = report.builds.single;
-      expect(result.solipsismFlag, FillInSolipsismFlag.exoticArmorUnknown);
+      expect(result.solipsismFlag, FillInSolipsismFlag.needsReview);
+      expect(result.solipsismNeedsReview, isTrue);
       expect(result.solipsismNotPrismatic, isFalse);
-      expect(result.exoticArmorUnknown, isTrue);
+      expect(result.exoticArmorUnknown, isFalse);
+      expect(result.hasSolipsismWarning, isTrue);
     });
 
-    test('Solipsism three-way via Fill In: OK / invalid / unknown flagged', () {
+    test('Solipsism three-way via Fill In: OK / invalid / needsReview', () {
       FillInBuildRequirement req(String id, String subclass) => build(
             id: id,
             cls: GuardianClass.warlock,
@@ -534,7 +535,9 @@ void main() {
       expect(byId['bad']!.solipsismFlag, FillInSolipsismFlag.notPrismatic);
       expect(byId['bad']!.hasSolipsismWarning, isTrue);
       // Daniel Dec 21: empty/unknown subclass is flagged (review), not silent OK.
+      expect(byId['unk']!.solipsismFlag, FillInSolipsismFlag.needsReview);
       expect(byId['unk']!.hasSolipsismWarning, isTrue);
+      expect(byId['unk2']!.solipsismFlag, FillInSolipsismFlag.needsReview);
       expect(byId['unk2']!.hasSolipsismWarning, isTrue);
     });
 

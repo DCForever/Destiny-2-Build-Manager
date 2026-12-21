@@ -14,55 +14,52 @@ void main() {
       SynergyTypeDesignation(type: SynergyType('melee'), subType: 'Base'),
     ];
 
+    Future<void> runSolipsismGate({
+      required String subclassName,
+      required String exoticArmorName,
+    }) {
+      return assertBuildIdentityHardGates(
+        synergyTypes: synergy,
+        subclass: SubclassKit(name: subclassName),
+        exoticArmorName: exoticArmorName,
+      );
+    }
+
     test('Solipsism + known non-Prismatic blocks save', () async {
       await expectLater(
-        () => assertBuildIdentityHardGates(
-          synergyTypes: synergy,
-          subclass: const SubclassKit(name: 'Solar'),
-          exoticArmorName: 'Solipsism',
-        ),
+        () => runSolipsismGate(subclassName: 'Solar', exoticArmorName: 'Solipsism'),
         throwsA(
-          isA<UseCaseException>().having(
-            (e) => e.message.toLowerCase(),
-            'message',
-            contains('solipsism'),
-          ),
+          isA<UseCaseException>()
+              .having(
+                (e) => e.code,
+                'code',
+                UseCaseErrorCode.solipsismRequiresPrismatic,
+              )
+              .having(
+                (e) => e.message.toLowerCase(),
+                'message',
+                contains('solipsism'),
+              ),
         ),
       );
     });
 
     test('Solipsism + Prismatic allows save', () async {
-      await assertBuildIdentityHardGates(
-        synergyTypes: synergy,
-        subclass: const SubclassKit(name: 'Prismatic'),
-        exoticArmorName: 'Solipsism',
-      );
+      await expectLater(runSolipsismGate(subclassName: 'Prismatic', exoticArmorName: 'Solipsism'), completes);
     });
 
     test('Solipsism + empty subclass allows save (flagged, not blocked)',
         () async {
-      await assertBuildIdentityHardGates(
-        synergyTypes: synergy,
-        subclass: const SubclassKit(name: ''),
-        exoticArmorName: 'Solipsism',
-      );
+      await expectLater(runSolipsismGate(subclassName: '', exoticArmorName: 'Solipsism'), completes);
     });
 
     test('Solipsism + unknown subclass allows save (flagged, not blocked)',
         () async {
-      await assertBuildIdentityHardGates(
-        synergyTypes: synergy,
-        subclass: const SubclassKit(name: 'Not Stated'),
-        exoticArmorName: 'Solipsism',
-      );
+      await expectLater(runSolipsismGate(subclassName: 'Not Stated', exoticArmorName: 'Solipsism'), completes);
     });
 
     test('non-Solipsism exotic + Solar allows save', () async {
-      await assertBuildIdentityHardGates(
-        synergyTypes: synergy,
-        subclass: const SubclassKit(name: 'Solar'),
-        exoticArmorName: 'Aeon Soul',
-      );
+      await expectLater(runSolipsismGate(subclassName: 'Solar', exoticArmorName: 'Aeon Soul'), completes);
     });
   });
 }

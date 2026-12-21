@@ -420,7 +420,8 @@ class BuildsOptimizeController extends ChangeNotifier {
     _error = null;
     _response = null;
     _panelOpen = mode == BuildsOptimizeMode.panel;
-    _solipsismFlagged = build.solipsismNotPrismatic;
+    // Shared Solipsism → Prismatic rule (invalid or needsReview → flag).
+    _solipsismFlagged = build.solipsismPrismaticStatus.isFlagged;
     notifyListeners();
 
     try {
