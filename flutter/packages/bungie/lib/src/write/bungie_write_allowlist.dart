@@ -5,8 +5,8 @@ import '../bungie_errors.dart';
 /// Matched with [String.endsWith] so both relative Platform paths
 /// (`/Destiny2/Actions/...`) and `/Platform/Destiny2/Actions/...` work.
 ///
-/// Do not add dismantle, paid InsertSocketPlug, postmaster pull, lock/track
-/// state, or any other write surface here.
+/// Do not add dismantle, paid (non-Free) socket-plug actions, postmaster pull,
+/// lock/track state, or any other write surface here.
 const List<String> kAllowedBungieWritePathSuffixes = <String>[
   '/Destiny2/Actions/Items/TransferItem/',
   '/Destiny2/Actions/Items/EquipItem/',
