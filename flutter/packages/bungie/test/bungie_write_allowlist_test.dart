@@ -12,7 +12,8 @@ String _successBody([Object? response]) => jsonEncode({
       'Response': response ?? 0,
     });
 
-const _allowedWritePaths = <String>[
+/// Relative paths callers pass to [BungieHttpClient.postJson].
+const _allowedRelativeWritePaths = <String>[
   '/Destiny2/Actions/Items/TransferItem/',
   '/Destiny2/Actions/Items/EquipItem/',
   '/Destiny2/Actions/Items/EquipItems/',
@@ -107,15 +108,48 @@ void main() {
       },
     );
 
-    for (final path in _allowedWritePaths) {
+    test(
+      'prefixed POST /evil/Destiny2/Actions/Items/TransferItem/ throws '
+      'and transport records zero calls',
+      () async {
+        var calls = 0;
+        final client = BungieHttpClient(
+          apiKey: 'k',
+          transport: (_) async {
+            calls++;
+            return BungieHttpResponse(
+              statusCode: 200,
+              body: _successBody(0),
+            );
+          },
+        );
+
+        await expectLater(
+          client.postJson('/evil/Destiny2/Actions/Items/TransferItem/'),
+          throwsA(isA<BungieDisallowedWriteException>()),
+        );
+        expect(
+          calls,
+          0,
+          reason: 'endsWith-style prefix must not bypass the allowlist',
+        );
+      },
+    );
+
+    for (final path in _allowedRelativeWritePaths) {
       test('allowed POST $path still reaches transport', () async {
         var calls = 0;
+        final expectedPlatformPath = '/Platform$path';
         final client = BungieHttpClient(
           apiKey: 'k',
           transport: (request) async {
             calls++;
             expect(request.method, 'POST');
-            expect(request.uri.path, endsWith(path));
+            expect(request.uri.path, expectedPlatformPath);
+            expect(
+              normalizeBungieAllowlistPath(request.uri.path),
+              expectedPlatformPath,
+            );
             return BungieHttpResponse(
               statusCode: 200,
               body: _successBody(0),
@@ -149,13 +183,16 @@ void main() {
   });
 
   group('shared allowlist definition', () {
-    test('write suffixes match the four Apply endpoints only', () {
+    test('exact Platform paths match the four Apply endpoints only', () {
       expect(
-        kAllowedBungieWritePathSuffixes,
-        equals(_allowedWritePaths),
+        kAllowedBungieWritePaths,
+        equals([
+          for (final path in _allowedRelativeWritePaths) '/Platform$path',
+        ]),
       );
-      for (final path in _allowedWritePaths) {
+      for (final path in _allowedRelativeWritePaths) {
         expect(isAllowedBungieWritePath(path), isTrue);
+        expect(isAllowedBungieWritePath('/Platform$path'), isTrue);
         expect(isAllowedBungieNonGetPath(path), isTrue);
       }
       expect(
@@ -168,6 +205,38 @@ void main() {
         ),
         isFalse,
       );
+      expect(
+        isAllowedBungieWritePath(
+          '/evil/Destiny2/Actions/Items/TransferItem/',
+        ),
+        isFalse,
+        reason: 'prefixed path must not match via endsWith',
+      );
+      expect(
+        isAllowedBungieWritePath(
+          '/Platform/evil/Destiny2/Actions/Items/TransferItem/',
+        ),
+        isFalse,
+      );
+    });
+
+    test('normalize adds trailing slash and Platform prefix for relative', () {
+      expect(
+        normalizeBungieAllowlistPath('/Destiny2/Actions/Items/EquipItem'),
+        '/Platform/Destiny2/Actions/Items/EquipItem/',
+      );
+      expect(
+        normalizeBungieAllowlistPath(
+          '/Platform/Destiny2/Actions/Items/EquipItem/',
+        ),
+        '/Platform/Destiny2/Actions/Items/EquipItem/',
+      );
+      expect(
+        normalizeBungieAllowlistPath(
+          '/evil/Destiny2/Actions/Items/TransferItem/',
+        ),
+        '/evil/Destiny2/Actions/Items/TransferItem/',
+      );
     });
 
     test('OAuth token endpoint is allowed for non-GET', () {
@@ -177,7 +246,12 @@ void main() {
       expect(
         isAllowedBungieOAuthTokenPath('/Platform/App/OAuth/Token/'),
         isTrue,
-        reason: 'case-insensitive match for OAuth token path',
+        reason: 'case-insensitive exact match for OAuth token path',
+      );
+      expect(
+        isAllowedBungieOAuthTokenPath('/evil/platform/app/oauth/token/'),
+        isFalse,
+        reason: 'prefixed OAuth path must not match',
       );
       expect(
         () => assertAllowedBungieNonGet(method: 'POST', path: tokenPath),
@@ -199,6 +273,20 @@ void main() {
             method: 'POST',
             uri: Uri.parse(
               'https://www.bungie.net/Platform/Destiny2/Actions/Items/Dismantle/',
+            ),
+            headers: const {},
+          ),
+        ),
+        throwsA(isA<BungieDisallowedWriteException>()),
+      );
+      expect(calls, 0);
+
+      await expectLater(
+        guarded(
+          BungieHttpRequest(
+            method: 'POST',
+            uri: Uri.parse(
+              'https://www.bungie.net/Platform/evil/Destiny2/Actions/Items/TransferItem/',
             ),
             headers: const {},
           ),
