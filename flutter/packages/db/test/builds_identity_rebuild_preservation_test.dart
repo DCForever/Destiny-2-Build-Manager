@@ -187,9 +187,18 @@ void main() {
       );
       raw.close();
 
-      final db = await openAppDatabaseGuarded(
+      // Rebuild path must take a pre-migration snapshot even at user_version 2.
+      final prep = prepareAppDbFileForOpen(
         dbPath,
         stampOverride: 'REBUILDPRESERVE',
+      );
+      expect(prep.needsUpgrade, isTrue);
+      expect(prep.snapshotPath, isNotNull);
+      expect(File(prep.snapshotPath!).existsSync(), isTrue);
+
+      final db = await openAppDatabaseGuarded(
+        dbPath,
+        stampOverride: 'REBUILDPRESERVE-OPEN',
       );
       addTearDown(db.close);
 
