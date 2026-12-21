@@ -4,6 +4,7 @@ import 'bungie_envelope.dart';
 import 'bungie_errors.dart';
 import 'http_transport.dart';
 import 'rate_limit.dart';
+import 'write/bungie_write_allowlist.dart';
 
 /// Default Bungie Platform base (no trailing slash).
 final Uri kBungiePlatformBaseUrl = Uri.parse('https://www.bungie.net/Platform');
@@ -73,6 +74,9 @@ class BungieHttpClient {
     Map<String, String>? queryParameters,
   }) async {
     final uri = _resolveUri(path, queryParameters);
+    // Refuse non-allowlisted writes before any transport I/O (fake or real).
+    assertAllowedBungieNonGet(method: method, path: uri.path);
+
     final token = accessToken ?? defaultAccessToken;
     final headers = <String, String>{
       'X-API-Key': apiKey,
