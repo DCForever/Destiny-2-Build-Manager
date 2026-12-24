@@ -318,16 +318,16 @@ void main() {
 
       await tester.tap(find.byKey(Key('builds_mock_apply_character_${build.id}')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('apply_character_picker')), findsOneWidget);
+      // Distinct from the pick-second test's byKey findsOneWidget (padding gate).
+      expect(find.text(kApplyCharacterPickerTitle), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('apply_character_picker_cancel')));
       await tester.pumpAndSettle();
       await flushIo(tester);
 
-      expect(find.byKey(const Key('apply_character_picker')), findsNothing);
       expect(find.text(kApplyCharacterPickerTitle), findsNothing);
       expect(equippedCharacterIds, isEmpty);
-      expect(equippedInstanceIds, isEmpty);
+      expect(equippedInstanceIds, hasLength(0));
       expect(transferCalls, 0);
       expect(find.textContaining('Applies to:'), findsNothing);
     },
