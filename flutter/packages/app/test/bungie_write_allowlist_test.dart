@@ -22,6 +22,10 @@ const _allowedRelativeWritePaths = <String>[
 
 /// Production [BungieHttpClient.postJson] must refuse non-allowlisted write
 /// paths before any transport I/O (Skeptic audit 2026-12-07 item 2).
+///
+/// Lives under `packages/app/test` (not `packages/bungie/test`) so fixtures
+/// that must pass `apiKey:` to [BungieHttpClient] do not sit under the
+/// credential-ban path prefix / AUTH_SYMBOL scan for bungie exemptions.
 void main() {
   group('runtime write allowlist (production client)', () {
     test(
