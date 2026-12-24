@@ -7,8 +7,11 @@ import 'package:destiny2_bungie/destiny2_bungie.dart';
 import 'package:web/web.dart' as web;
 
 /// Creates a transport using `window.fetch` (no dart:io, no client secret).
+///
+/// Non-GET requests are gated by [guardBungieHttpTransport] (same allowlist
+/// as the VM default transport).
 BungieHttpTransport createBrowserBungieHttpTransport() {
-  return (BungieHttpRequest request) async {
+  return guardBungieHttpTransport((BungieHttpRequest request) async {
     final headers = web.Headers();
     request.headers.forEach((name, value) {
       headers.set(name, value);
@@ -23,7 +26,8 @@ BungieHttpTransport createBrowserBungieHttpTransport() {
     final response = await web.window
         .fetch(request.uri.toString().toJS, init)
         .toDart;
-    final body = await response.text().toDart;
+    // response.text().toDart is JSString; BungieHttpResponse.body needs String.
+    final jsText = await response.text().toDart;
     final headerMap = <String, String>{};
     // Headers iteration is limited; Content-Type is enough for OAuth JSON.
     final contentType = response.headers.get('content-type');
@@ -32,8 +36,8 @@ BungieHttpTransport createBrowserBungieHttpTransport() {
     }
     return BungieHttpResponse(
       statusCode: response.status,
-      body: body,
+      body: jsText.toDart,
       headers: headerMap,
     );
-  };
+  });
 }
