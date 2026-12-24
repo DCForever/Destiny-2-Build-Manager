@@ -511,9 +511,11 @@ ok("retired-test via exact _read string path to deleted production", () => {
   const baseSrc = [
     "import 'package:test/test.dart';",
     "void main() {",
-    "  final src = _read('apps/mobile_host/lib/builds/builds_controller.dart');",
-    "  expect(src, contains('BuildsController'));",
-    "  expect(src, isNot(contains('class DraftSynergyType')));",
+    "  test('thin-wrap BuildsComposeSession', () {",
+    "    final src = _read('apps/mobile_host/lib/builds/builds_controller.dart');",
+    "    expect(src, contains('BuildsController'));",
+    "    expect(src, isNot(contains('class DraftSynergyType')));",
+    "  });",
     "}",
     "",
   ].join("\n");
@@ -522,9 +524,9 @@ ok("retired-test via exact _read string path to deleted production", () => {
     `--- a/${testPath}`,
     `+++ b/${testPath}`,
     "@@ -1,4 +1,2 @@",
-    "-  expect(src, contains('BuildsController'));",
-    "-  expect(src, isNot(contains('class DraftSynergyType')));",
-    "+  expect(File('apps/mobile_host/lib/builds/builds_controller.dart').existsSync(), isFalse);",
+    "-    expect(src, contains('BuildsController'));",
+    "-    expect(src, isNot(contains('class DraftSynergyType')));",
+    "+    expect(File('apps/mobile_host/lib/builds/builds_controller.dart').existsSync(), isFalse);",
   ].join("\n");
   const f = analyzeWeakenedDiff(diff, [], {
     deletedProductionPaths: deletedProd,
@@ -538,6 +540,56 @@ ok("retired-test via exact _read string path to deleted production", () => {
   }
   if (failingWeakenedFindings(f).some((x) => x.kind === "retired-test")) {
     throw new Error("retired-test must be non-blocking");
+  }
+});
+
+ok("top-level deleted-path constant does not retire unrelated asserts (Skeptic abuse)", () => {
+  const deletedProd = [
+    "flutter/apps/mobile_host/lib/builds/builds_controller.dart",
+  ];
+  const testPath =
+    "flutter/apps/windows_host/test/new_ui_apply_backup_flow_test.dart";
+  const baseSrc = [
+    "import 'package:test/test.dart';",
+    "const kUnrelatedDeleted = 'apps/mobile_host/lib/builds/builds_controller.dart';",
+    "void main() {",
+    "  test('backup gate defaults', () {",
+    "    expect(backupEnabled, isTrue);",
+    "    expect(defaultPath, isNotNull);",
+    "  });",
+    "}",
+    "",
+  ].join("\n");
+  const diff = [
+    `diff --git a/${testPath} b/${testPath}`,
+    `--- a/${testPath}`,
+    `+++ b/${testPath}`,
+    "@@ -1,2 +1 @@",
+    "-    expect(backupEnabled, isTrue);",
+    "-    expect(defaultPath, isNotNull);",
+    "+    final kept = true;",
+  ].join("\n");
+  const f = analyzeWeakenedDiff(diff, [], {
+    deletedProductionPaths: deletedProd,
+    readBaseFile: (path) => (path === testPath ? baseSrc : null),
+  });
+  if (f.some((x) => x.kind === "retired-test")) {
+    throw new Error(
+      `top-level constant must not retire unrelated asserts: ${JSON.stringify(f)}`,
+    );
+  }
+  if (
+    !f.some(
+      (x) =>
+        x.kind === "dropped-asserts" && x.detail.includes("rm 2"),
+    )
+  ) {
+    throw new Error(
+      `expected blocking dropped-asserts rm 2: ${JSON.stringify(f)}`,
+    );
+  }
+  if (!failingWeakenedFindings(f).length) {
+    throw new Error("Skeptic abuse case must stay blocking");
   }
 });
 
