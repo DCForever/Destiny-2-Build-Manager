@@ -420,11 +420,15 @@ Feature specs under `specs/00N-*/` remain the place for implementation slices; t
 
 ### DAC-DST-016 — Solipsism requires Prismatic
 
-**Given** a read-only Warlock community build whose exotic is Solipsism and whose subclass is not Prismatic  
-**When** the build appears in the matrix list  
-**Then** the row is flagged that Solipsism only works with Prismatic  
-**And** a Prismatic Solipsism build is not flagged  
-**And** loading the matrix does not modify the source file  
+**Given** a build whose exotic is Solipsism  
+**When** the subclass is Prismatic  
+**Then** it is not flagged and may be saved  
+**When** the subclass is a known non-Prismatic tree (Solar, Arc, Void, Stasis, Strand)  
+**Then** it is flagged invalid and save is hard-blocked  
+**When** the subclass is empty or unrecognized  
+**Then** it is flagged for review and saving is still allowed  
+**And** builds without Solipsism are unaffected  
+**And** loading the community matrix does not modify the source file  
 **Refs**: DBR-SUB-011
 
 ### DAC-PLT-001 — Pilot rows keep source text
