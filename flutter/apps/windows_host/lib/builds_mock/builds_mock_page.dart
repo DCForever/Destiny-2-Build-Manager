@@ -1001,17 +1001,16 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
         if (!mounted) return;
       }
 
-      _NewUiApplyBackupGateContinue? gateContinue;
-      if (widget.newUiEnabled) {
-        final gate = await _runNewUiApplyBackupGate(
-          applyBuild: applyBuild,
-          ports: ports,
-          target: target,
-        );
-        if (!mounted) return;
-        if (gate == null) return; // cancelled, read failed, or store error
-        gateContinue = gate;
-      }
+      // BUG-20261224-013: worn-gear backup gate runs on default Apply too
+      // (New UI OFF). Toast + apply log stay New-UI-only below.
+      final gate = await _runNewUiApplyBackupGate(
+        applyBuild: applyBuild,
+        ports: ports,
+        target: target,
+      );
+      if (!mounted) return;
+      if (gate == null) return; // cancelled, read failed, or store error
+      final gateContinue = gate;
 
       final outcome = await runBuildsMockApplyToCharacter(
         build: applyBuild,
@@ -1036,7 +1035,6 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
         }
       });
       if (widget.newUiEnabled &&
-          gateContinue != null &&
           outcome.error == null &&
           outcome.progress != null &&
           !outcome.progress!.running) {
@@ -1045,7 +1043,7 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
           suffix: gateContinue.toastSuffix,
         );
       }
-      if (widget.newUiEnabled && gateContinue != null) {
+      if (widget.newUiEnabled) {
         await _tryAppendApplyLog(
           applyBuild: applyBuild,
           outcome: outcome,
