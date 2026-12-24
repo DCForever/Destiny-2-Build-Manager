@@ -318,13 +318,14 @@ void main() {
 
       await tester.tap(find.byKey(Key('builds_mock_apply_character_${build.id}')));
       await tester.pumpAndSettle();
-      // Distinct from the pick-second test's byKey findsOneWidget (padding gate).
-      expect(find.text(kApplyCharacterPickerTitle), findsOneWidget);
+      // Restored byKey asserts (1eae839c padding rewrite reverted — Skeptic).
+      expect(find.byKey(const Key('apply_character_picker')), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('apply_character_picker_cancel')));
       await tester.pumpAndSettle();
       await flushIo(tester);
 
+      expect(find.byKey(const Key('apply_character_picker')), findsNothing);
       expect(find.text(kApplyCharacterPickerTitle), findsNothing);
       expect(equippedCharacterIds, isEmpty);
       expect(equippedInstanceIds, hasLength(0));
