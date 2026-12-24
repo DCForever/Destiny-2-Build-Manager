@@ -19,7 +19,7 @@ Walked Windows host primary screens with fixture data only (widget tests + golde
 | --- | --- | --- | --- |
 | D1 | Apply-to-character disabled reasons can be dense beside action row | 2, 5 | Copy/layout near write path — keep confirmations untouched |
 | D2 | Sets delete / optimize confirm dialogs — no golden yet | — | Destructive path; visual-only later |
-| D3 | BuildsLibraryPage / SynergiesLibraryPage not on Windows rail | — | Stub/legacy; no polish without shell change |
+| D3 | BuildsLibraryPage / SynergiesLibraryPage not on Windows rail | — | Deleted FEAT-20261224-002 (unmounted dead UI) |
 | D4 | (resolved) Pixel goldens now assert in CI with Ahem + fixed DPR/size + no live network images | — | See harness; regenerate via `--update-goldens` on Linux |
 | D5 | Long matrix load / empty matrix honesty only lightly covered | 1 | Needs matrix fixture file path inject; follow-up |
 | D6 | Text scaling / 200% text — not systematically walked | all | Follow-up pass |

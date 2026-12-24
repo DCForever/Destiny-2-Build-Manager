@@ -28,11 +28,11 @@ class SoftStatTargetsException implements Exception {
 SoftStatTargets normalizeSoftStatTargets(Object input) {
   final Map<String, Object?> raw;
   if (input is SoftStatTargets) {
-    return SoftStatTargets(
-      Map<ArmorStatName, int>.from(input.values),
-    );
-  }
-  if (input is Map<ArmorStatName, int>) {
+    // SoftStatTargets is not trusted — still range-check every value.
+    raw = {
+      for (final e in input.values.entries) e.key.wireName: e.value,
+    };
+  } else if (input is Map<ArmorStatName, int>) {
     raw = {
       for (final e in input.entries) e.key.wireName: e.value,
     };
