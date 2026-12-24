@@ -469,10 +469,19 @@ void main() {
     await flushIo(tester);
     await tester.pump(const Duration(milliseconds: 50));
 
+    // BUG-20261224-013: OFF path now shows the worn-gear backup gate.
+    expect(find.byKey(const Key('new_ui_apply_backup_prompt')), findsOneWidget);
+    await tester.tap(
+      find.byKey(const Key('new_ui_apply_backup_prompt_without')),
+    );
+    await tester.pump();
+    await flushIo(tester);
+    await flushIo(tester);
+
     expect(
       equips,
       isNotEmpty,
-      reason: 'toggle OFF still runs legacy Apply equips',
+      reason: 'toggle OFF still runs legacy Apply equips after backup dismiss',
     );
     expect(applyLogFactoryCalls, 0);
     final offLog = await memoryApplyLog.loadAll();

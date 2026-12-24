@@ -288,6 +288,7 @@ Future<void> validateVariantSave(
       attachments: domainAtts,
       className: build.className,
       subclassName: kit.name,
+      exoticArmorName: build.exoticArmorName,
       hasMods: hasMods,
       subclassKit: kit,
       fragmentCapacity: capacity.capacity,
