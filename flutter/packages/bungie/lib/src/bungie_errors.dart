@@ -64,6 +64,21 @@ class BungieConfigException extends BungieClientException {
   const BungieConfigException(super.message);
 }
 
+/// Non-GET request to a path outside the production Bungie write allowlist.
+///
+/// Thrown before any transport / network I/O.
+class BungieDisallowedWriteException extends BungieClientException {
+  BungieDisallowedWriteException({
+    required this.method,
+    required this.path,
+  }) : super(
+          'Refused Bungie $method to disallowed path: $path',
+        );
+
+  final String method;
+  final String path;
+}
+
 /// OAuth token endpoint failure (HTTP non-success or unexpected body).
 class BungieOAuthException extends BungieClientException {
   const BungieOAuthException(

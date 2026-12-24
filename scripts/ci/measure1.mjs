@@ -158,9 +158,11 @@ const AUTH_PATH =
  * - raw path-scan text (strings kept) so quoted keys like json['refresh_token']
  *   and String.fromEnvironment('CLIENT_SECRET') still flag.
  * Markdown/prose paths are never runtime → stay exempt.
+ * Also used by credential-ban exemption diff scans (Bearer / Authorization /
+ * private-key header required by Skeptic Dec 21, 2026 rule).
  */
-const AUTH_SYMBOL =
-  /\b(?:CLIENT_SECRET|BUNGIE_CLIENT_SECRET|SESSION_SECRET|client[_-]?secret|refresh[_-]?token|access[_-]?token|(?<![A-Za-z])token[_-]?store\b|api[_-]?key|DESK_READ_TOKEN|DESK_TOKEN|authorizeRead|authorizeWrite|requireRead|requireWrite|deskReadToken|deskToken|timingSafeEqual|safeEqualString|READ_COOKIE_NAME)\b/i;
+export const AUTH_SYMBOL =
+  /(?:\b(?:CLIENT_SECRET|BUNGIE_CLIENT_SECRET|SESSION_SECRET|client[_-]?secret|refresh[_-]?token|access[_-]?token|(?<![A-Za-z])token[_-]?store\b|api[_-]?key|DESK_READ_TOKEN|DESK_TOKEN|authorizeRead|authorizeWrite|requireRead|requireWrite|deskReadToken|deskToken|timingSafeEqual|safeEqualString|READ_COOKIE_NAME|Bearer|Authorization)\b|-----BEGIN[^-]*PRIVATE KEY-----)/i;
 
 /**
  * listen(...) / .bind(...) call expressions only — not the word "host"
