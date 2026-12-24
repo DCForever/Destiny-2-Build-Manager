@@ -156,12 +156,50 @@ void main() {
       final tokens = sampleTokens();
       final encoded = encodeBungieTokens(tokens);
       final decoded = decodeBungieTokens(encoded);
-      expect(decoded, isNotNull);
-      expect(decoded!.accessToken, tokens.accessToken);
-      expect(decoded.refreshToken, tokens.refreshToken);
-      expect(decoded.bungieMembershipId, tokens.bungieMembershipId);
-      expect(decoded.expiresAt.toUtc(), tokens.expiresAt.toUtc());
-      expect(decoded.refreshExpiresAt.toUtc(), tokens.refreshExpiresAt.toUtc());
+      expect(decoded?.accessToken, tokens.accessToken);
+      expect(decoded?.refreshToken, tokens.refreshToken);
+      expect(decoded?.bungieMembershipId, tokens.bungieMembershipId);
+      expect(decoded?.expiresAt.toUtc(), tokens.expiresAt.toUtc());
+      expect(decoded?.refreshExpiresAt.toUtc(), tokens.refreshExpiresAt.toUtc());
+    });
+
+    test('encode uses stable storage keys (wire format)', () {
+      final tokens = sampleTokens(
+        access: 'wire-acc-fake',
+        refresh: 'wire-ref-fake',
+        membership: 'wire-memb-1',
+      );
+      final map = jsonDecode(encodeBungieTokens(tokens)) as Map<String, dynamic>;
+      expect(map.keys.toList()..sort(), [
+        'access_token',
+        'expires_at',
+        'membership_id',
+        'refresh_expires_at',
+        'refresh_token',
+      ]);
+      expect(map['access_token'], 'wire-acc-fake');
+      expect(map['refresh_token'], 'wire-ref-fake');
+      expect(map['membership_id'], 'wire-memb-1');
+      expect(map['expires_at'], tokens.expiresAt.toUtc().toIso8601String());
+      expect(
+        map['refresh_expires_at'],
+        tokens.refreshExpiresAt.toUtc().toIso8601String(),
+      );
+    });
+
+    test('decodes frozen historical storage payload', () {
+      // Pins on-disk / Credential Locker JSON shape used before codec consolidation.
+      const frozen =
+          '{"access_token":"hist-acc-fake","refresh_token":"hist-ref-fake",'
+          '"expires_at":"2026-07-24T13:00:00.000Z",'
+          '"refresh_expires_at":"2026-10-22T12:00:00.000Z",'
+          '"membership_id":"hist-memb-9"}';
+      final decoded = decodeBungieTokens(frozen);
+      expect(decoded?.accessToken, 'hist-acc-fake');
+      expect(decoded?.refreshToken, 'hist-ref-fake');
+      expect(decoded?.bungieMembershipId, 'hist-memb-9');
+      expect(decoded?.expiresAt.toUtc(), DateTime.utc(2026, 7, 24, 13));
+      expect(decoded?.refreshExpiresAt.toUtc(), DateTime.utc(2026, 10, 22, 12));
     });
 
     test('corrupt JSON returns null', () {
@@ -175,10 +213,9 @@ void main() {
       final tokens = sampleTokens(refresh: '');
       final encoded = encodeBungieTokens(tokens);
       final decoded = decodeBungieTokens(encoded);
-      expect(decoded, isNotNull);
-      expect(decoded!.accessToken, tokens.accessToken);
-      expect(decoded.refreshToken, isEmpty);
-      expect(decoded.bungieMembershipId, tokens.bungieMembershipId);
+      expect(decoded?.accessToken, tokens.accessToken);
+      expect(decoded?.refreshToken, isEmpty);
+      expect(decoded?.bungieMembershipId, tokens.bungieMembershipId);
     });
 
     test('omitted refresh_token key still decodes', () {
@@ -191,10 +228,9 @@ void main() {
         'membership_id': 'm-only',
       });
       final decoded = decodeBungieTokens(raw);
-      expect(decoded, isNotNull);
-      expect(decoded!.accessToken, 'acc-only');
-      expect(decoded.refreshToken, isEmpty);
-      expect(decoded.bungieMembershipId, 'm-only');
+      expect(decoded?.accessToken, 'acc-only');
+      expect(decoded?.refreshToken, isEmpty);
+      expect(decoded?.bungieMembershipId, 'm-only');
     });
   });
 
