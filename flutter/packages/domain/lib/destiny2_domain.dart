@@ -11,8 +11,6 @@
 /// host maps (DART-071) live here; later slices land next.
 library;
 
-export 'src/smoke.dart';
-
 // Models (DART-002 + soft input DTOs + optimizer candidates + DIM shapes)
 export 'src/models/constraints.dart';
 export 'src/models/coverage.dart';

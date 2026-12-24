@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../bungie_errors.dart';
 import '../http_transport.dart';
+import '../write/bungie_write_allowlist.dart';
 import 'bungie_tokens.dart';
 import 'pkce.dart';
 
@@ -156,6 +157,8 @@ class BungieOAuthClient {
       headers['Authorization'] = 'Basic ${base64Encode(raw)}';
     }
     final encoded = _encodeForm(form);
+    // Refuse non-token / non-allowlisted endpoints before any transport I/O.
+    assertAllowedBungieNonGet(method: 'POST', uri: tokenEndpoint);
     final request = BungieHttpRequest(
       method: 'POST',
       uri: tokenEndpoint,
