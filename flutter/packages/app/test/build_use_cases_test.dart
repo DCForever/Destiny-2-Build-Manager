@@ -435,7 +435,7 @@ void main() {
         ),
         now: clock,
       );
-      expect(alt, isNotNull);
+      expect(alt!.id, 'v-tree-alt');
 
       // Precondition: kits are filled before the tree change.
       expect(
@@ -465,7 +465,7 @@ void main() {
         ),
         now: clock,
       );
-      expect(updated, isNotNull);
+      expect(updated?.build.id, 'build-tree-wipe');
       expect(subclassKitFromJson(updated!.build.subclass).name, 'Gunslinger');
       expect(updated.variants, hasLength(2));
 
