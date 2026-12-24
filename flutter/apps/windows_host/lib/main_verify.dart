@@ -173,7 +173,7 @@ BungieHttpTransport _buildDryRunTransport({
       );
     }
 
-    if (method == 'POST' && _isAllowedDryRunWritePath(path)) {
+    if (method == 'POST' && isAllowedBungieWritePath(path)) {
       return _handleDryRunWrite(
         path: path,
         rawBody: request.body,
@@ -261,13 +261,6 @@ BungieHttpResponse _handleFixtureGet({
       'Message': 'Ok',
     }),
   );
-}
-
-bool _isAllowedDryRunWritePath(String path) {
-  return path.endsWith('/Destiny2/Actions/Items/TransferItem/') ||
-      path.endsWith('/Destiny2/Actions/Items/EquipItem/') ||
-      path.endsWith('/Destiny2/Actions/Items/EquipItems/') ||
-      path.endsWith('/Destiny2/Actions/Items/InsertSocketPlugFree/');
 }
 
 BungieHttpResponse _handleDryRunWrite({
