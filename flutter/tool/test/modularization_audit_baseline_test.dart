@@ -73,16 +73,27 @@ void main() {
 
     test('host soft_guidance files re-export package (not independent impl)',
         () {
+      // Mobile unmounted Builds/Sets pages (and soft_guidance re-export) removed
+      // in FEAT-20261224-004; windows/web hosts still re-export the package.
       for (final path in [
         'apps/windows_host/lib/builds/soft_guidance_format.dart',
         'apps/web_host/lib/compose/soft_guidance_format.dart',
-        'apps/mobile_host/lib/builds/soft_guidance_format.dart',
       ]) {
         final src = _read(path);
         expect(src, contains("export 'package:destiny2_app/destiny2_app.dart'"));
         expect(src.contains('coverageTierToneKey('), isFalse,
             reason: 'no local function body in $path');
       }
+      expect(
+        File(
+          p.join(
+            root.path,
+            'apps/mobile_host/lib/builds/soft_guidance_format.dart',
+          ),
+        ).existsSync(),
+        isFalse,
+        reason: 'mobile Builds soft_guidance re-export deleted',
+      );
     });
   });
 
@@ -164,15 +175,25 @@ void main() {
       expect(src, contains('selectVariant'));
     });
 
-    test('mobile/windows/web thin-wrap BuildsComposeSession for compose', () {
-      final mobile =
-          _read('apps/mobile_host/lib/builds/builds_controller.dart');
+    test('windows/web thin-wrap BuildsComposeSession for compose', () {
+      // Mobile BuildsController deleted with unmounted Builds/Sets UI
+      // (FEAT-20261224-004). Shared session stays in destiny2_app; windows/web
+      // hosts still thin-wrap it. Live mobile shell is Settings-only.
       final windows =
           _read('apps/windows_host/lib/builds/builds_library_controller.dart');
       final web = _read('apps/web_host/lib/builds/builds_controller.dart');
+      expect(
+        File(
+          p.join(
+            root.path,
+            'apps/mobile_host/lib/builds/builds_controller.dart',
+          ),
+        ).existsSync(),
+        isFalse,
+        reason: 'mobile BuildsController deleted with unmounted Builds UI',
+      );
 
       for (final entry in {
-        'mobile': mobile,
         'windows': windows,
         'web': web,
       }.entries) {
@@ -194,13 +215,10 @@ void main() {
       }
 
       // View models live in package code; hosts re-export, not redefine.
-      expect(mobile, isNot(contains('class DraftSynergyType')));
       expect(windows, isNot(contains('class DraftSynergyType')));
       expect(web, isNot(contains('class DraftSynergyType')));
-      expect(mobile, isNot(contains('class SlotPinView')));
       expect(windows, isNot(contains('class SlotPinView')));
       expect(web, isNot(contains('class SlotPinView')));
-      expect(mobile, isNot(contains('class AttachmentView {')));
       expect(windows, isNot(contains('class AttachmentView {')));
       expect(web, isNot(contains('class AttachmentView {')));
     });
