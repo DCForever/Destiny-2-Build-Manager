@@ -38,9 +38,9 @@ void _throwResolve(ResolveVariantException e) {
 
 /// Hard gates for build identity create/update (product createUserBuild order).
 ///
-/// Order: synergy required → subclass kit → exotic ability match.
-/// Soft warnings from exotic ability never auto-apply and alone do not block
-/// unless hard blocks are present (pure evaluator semantics).
+/// Order: synergy required → subclass kit → exotic ability match → Solipsism.
+/// Soft warnings from exotic ability / Solipsism unknown never auto-apply and
+/// alone do not block unless hard blocks are present (pure evaluator semantics).
 Future<void> assertBuildIdentityHardGates({
   required List<SynergyTypeDesignation> synergyTypes,
   required SubclassKit subclass,
@@ -78,13 +78,21 @@ Future<void> assertBuildIdentityHardGates({
     hash: exoticArmorHash,
     name: exoticArmorName,
   );
-  if (required == null) return;
+  if (required != null) {
+    _throwHard(
+      evaluateExoticAbilityMatch(
+        required: required,
+        kit: subclass.abilityKit,
+        pinnedSuper: pinnedSuper,
+      ),
+    );
+  }
 
+  // Solipsism: known non-Prismatic hard-blocks; unknown/empty soft-only.
   _throwHard(
-    evaluateExoticAbilityMatch(
-      required: required,
-      kit: subclass.abilityKit,
-      pinnedSuper: pinnedSuper,
+    evaluateSolipsismPrismatic(
+      exoticName: exoticArmorName,
+      subclassKey: subclass.name ?? '',
     ),
   );
 }
@@ -97,6 +105,7 @@ class VariantSaveGateInput {
     required this.attachments,
     this.className,
     this.subclassName,
+    this.exoticArmorName,
     this.hasMods = false,
     this.subclassKit,
     this.fragmentCapacity = 0,
@@ -113,6 +122,9 @@ class VariantSaveGateInput {
   final List<Attachment> attachments;
   final String? className;
   final String? subclassName;
+
+  /// Build exotic armor display name for Solipsism → Prismatic save gate.
+  final String? exoticArmorName;
   final bool hasMods;
 
   /// Build (or effective) subclass kit for gate-1 kit bar + required kit match.
@@ -207,4 +219,12 @@ Future<void> assertVariantSaveHardGates(
       _throwResolve(e);
     }
   }
+
+  // Solipsism × subclass (shared rule): known-wrong blocks; unknown soft-only.
+  _throwHard(
+    evaluateSolipsismPrismatic(
+      exoticName: input.exoticArmorName,
+      subclassKey: input.subclassName ?? input.subclassKit?.name ?? '',
+    ),
+  );
 }

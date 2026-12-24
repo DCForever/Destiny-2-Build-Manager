@@ -182,4 +182,23 @@ void main() {
       reason: 'BUG-021: Solipsism + Prismatic must not be flagged',
     );
   });
+
+  testWidgets(
+      'Solipsism build with empty subclass is flagged by Optimize (save still OK)',
+      (tester) async {
+    final build = solipsismBuild('');
+    expect(build.solipsismNotPrismatic, isTrue, reason: 'setup: flagged');
+    final (optimize, capture) = await _openAndOptimize(tester, build);
+    expect(
+      capture.requests,
+      isNotEmpty,
+      reason: 'Optimize still runs for Solipsism + unknown subclass',
+    );
+    expect(
+      flagInResults(),
+      findsOneWidget,
+      reason:
+          'Daniel Dec 21: Solipsism + empty subclass must be flagged in Optimize',
+    );
+  });
 }
