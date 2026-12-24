@@ -181,6 +181,77 @@ void main() {
       expect(updated.domain.softStatTargets[ArmorStatName.melee], 100);
     });
 
+    // BUG-20261224-011 / AUDIT-BUG-011: create/update must normalize soft
+    // targets before persist (same boundary as compose). Melee:201 is over
+    // armorStatMax and must throw SoftStatTargetsException with no write.
+    test('create rejects Melee:201 softStatTargets and writes nothing',
+        () async {
+      final userId = await seedUser();
+      await expectLater(
+        () => createUserBuild(
+          db,
+          userId,
+          const CreateBuildCommand(
+            id: 'build-soft-out-of-range',
+            name: 'Over Cap',
+            className: GuardianClass.hunter,
+            synergyTypes: [meleeDesig],
+            softStatTargets: SoftStatTargets({ArmorStatName.melee: 201}),
+          ),
+          now: clock,
+          newId: ids,
+        ),
+        throwsA(
+          isA<SoftStatTargetsException>().having(
+            (e) => e.message,
+            'message',
+            contains('Melee'),
+          ),
+        ),
+      );
+      expect(await listUserBuilds(db, userId), isEmpty);
+    });
+
+    test('update rejects Melee:201 softStatTargets and leaves prior intact',
+        () async {
+      final userId = await seedUser();
+      await createUserBuild(
+        db,
+        userId,
+        const CreateBuildCommand(
+          id: 'build-soft-prior',
+          name: 'Prior Soft',
+          className: GuardianClass.hunter,
+          synergyTypes: [meleeDesig],
+          softStatTargets: SoftStatTargets({ArmorStatName.melee: 100}),
+        ),
+        now: clock,
+        newId: ids,
+      );
+
+      await expectLater(
+        () => updateUserBuild(
+          db,
+          userId,
+          'build-soft-prior',
+          const UpdateBuildCommand(
+            softStatTargets: SoftStatTargets({ArmorStatName.melee: 201}),
+          ),
+          now: clock,
+        ),
+        throwsA(
+          isA<SoftStatTargetsException>().having(
+            (e) => e.message,
+            'message',
+            contains('Melee'),
+          ),
+        ),
+      );
+
+      final detail = await getBuildDetail(db, userId, 'build-soft-prior');
+      expect(detail!.build.softStatTargets['Melee'], 100);
+    });
+
     test('update clearing synergies hard-blocks NO_SYNERGY', () async {
       final userId = await seedUser();
       await createUserBuild(
