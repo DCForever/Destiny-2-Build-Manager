@@ -321,6 +321,9 @@ export function findCredentialBanViolations(paths, opts = {}) {
 
   for (const path of paths || []) {
     const n = normalizePath(path);
+    // The exemptions control file itself matches /credential/i by name;
+    // it is the gate, not a credential surface — never ban that exact path.
+    if (n === CREDENTIAL_BAN_EXEMPTIONS_REL) continue;
     if (!CREDENTIAL_BAN_RES.some((re) => re.test(n))) continue;
 
     const status = statusByPath.get(n) || "";

@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runNewUiGuards } from "../../scripts/ci/check-new-ui-guards.mjs";
 import {
+  CREDENTIAL_BAN_EXEMPTIONS_REL,
   NEW_UI_OUTSIDE_ALLOWLIST,
   diffHasCredentialPattern,
   findBoundaryViolations,
@@ -282,6 +283,27 @@ ok("credential ban: matching blob + clean diff passes (positive)", () => {
   );
   if (v.length) {
     throw new Error(`clean exempted path must pass, got ${JSON.stringify(v)}`);
+  }
+});
+
+ok("credential ban: exemptions control file path is not self-banned", () => {
+  const v = findCredentialBanViolations(
+    [CREDENTIAL_BAN_EXEMPTIONS_REL, BUNGIE_SAFE],
+    {
+      exemptions: { pr: 0, reason: "none", files: [] },
+      entries: [
+        { status: "A", path: CREDENTIAL_BAN_EXEMPTIONS_REL },
+        { status: "M", path: BUNGIE_SAFE },
+      ],
+    },
+  );
+  if (v.includes(CREDENTIAL_BAN_EXEMPTIONS_REL)) {
+    throw new Error(
+      `exemptions JSON must not self-match /credential/i: ${JSON.stringify(v)}`,
+    );
+  }
+  if (!v.includes(BUNGIE_SAFE)) {
+    throw new Error("bungie path must still be banned without an entry");
   }
 });
 
