@@ -6,9 +6,6 @@ import 'package:flutter/foundation.dart';
 import '../auth/windows_oauth_session.dart';
 import '../settings/inventory_sync_controller.dart';
 
-/// Stable offline library owner when the user is signed out (DART-030 A1).
-const String kLocalLibraryMembershipId = 'local-library';
-
 /// Result of a catalog → set-slot pick.
 class SetSlotPickResult {
   const SetSlotPickResult({
