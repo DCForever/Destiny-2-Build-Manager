@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:destiny2_app/destiny2_app.dart';
 import 'package:destiny2_bungie/destiny2_bungie.dart';
 import 'package:test/test.dart';
 

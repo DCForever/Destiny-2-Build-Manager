@@ -1,12 +1,10 @@
 import 'dart:convert';
 
-import 'bungie_tokens.dart';
+import 'package:destiny2_bungie/destiny2_bungie.dart';
 
-/// JSON codec for [BungieTokens] host-storage payloads (DART-023 / DART-045).
+/// JSON codec for [BungieTokens] secure-storage payloads (DART-023).
 ///
-/// Shared by Windows secure-storage and Jaspr origin-scoped web storage.
-/// Keys match the historical on-disk / localStorage shape — do not rename.
-/// Never log the encoded string.
+/// Keys match data-model.md — never log the encoded string in production UI.
 String encodeBungieTokens(BungieTokens tokens) {
   return jsonEncode(<String, Object?>{
     'access_token': tokens.accessToken,
@@ -17,7 +15,7 @@ String encodeBungieTokens(BungieTokens tokens) {
   });
 }
 
-/// Decodes tokens from storage JSON. Returns `null` if corrupt/missing fields.
+/// Decodes tokens from secure-storage JSON. Returns `null` if corrupt/missing fields.
 BungieTokens? decodeBungieTokens(String? raw) {
   if (raw == null || raw.trim().isEmpty) return null;
   try {

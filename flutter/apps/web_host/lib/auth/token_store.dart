@@ -4,6 +4,8 @@
 /// Production uses origin-scoped `localStorage` (no OS keychain on web).
 library;
 
+import 'package:destiny2_app/destiny2_app.dart'
+    show decodeBungieTokens, encodeBungieTokens;
 import 'package:destiny2_bungie/destiny2_bungie.dart';
 
 /// Persistence port for [BungieTokens].

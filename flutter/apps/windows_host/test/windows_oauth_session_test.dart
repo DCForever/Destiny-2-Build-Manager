@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:destiny2_app/destiny2_app.dart'
+    show decodeBungieTokens, encodeBungieTokens;
 import 'package:destiny2_bungie/destiny2_bungie.dart';
 import 'package:destiny2_windows_host/auth/browser_launcher.dart';
 import 'package:destiny2_windows_host/auth/loopback_callback_server.dart';

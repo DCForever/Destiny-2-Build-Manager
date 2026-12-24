@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:destiny2_app/destiny2_app.dart'
+    show decodeBungieTokens, encodeBungieTokens;
 import 'package:destiny2_bungie/destiny2_bungie.dart';
 import 'package:destiny2_web_host/auth/pending_auth_store.dart';
 import 'package:destiny2_web_host/auth/token_store.dart';

@@ -20,7 +20,6 @@ export 'src/oauth/oauth_state.dart';
 export 'src/oauth/pkce.dart';
 export 'src/oauth/redirect_uri_config.dart';
 export 'src/oauth/prod_public_oauth_matrix.dart';
-export 'src/oauth/token_codec.dart';
 
 export 'src/inventory/armor_base_stats.dart';
 export 'src/inventory/build_stored_socket_plugs.dart';
