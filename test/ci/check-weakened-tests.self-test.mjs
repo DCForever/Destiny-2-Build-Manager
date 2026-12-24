@@ -502,6 +502,149 @@ ok("deleted test without deleted-prod import still fails", () => {
   }
 });
 
+ok("retired-test via exact _read string path to deleted production", () => {
+  const deletedProd = [
+    "flutter/apps/mobile_host/lib/builds/builds_controller.dart",
+  ];
+  const testPath =
+    "flutter/tool/test/modularization_audit_baseline_test.dart";
+  const baseSrc = [
+    "import 'package:test/test.dart';",
+    "void main() {",
+    "  final src = _read('apps/mobile_host/lib/builds/builds_controller.dart');",
+    "  expect(src, contains('BuildsController'));",
+    "  expect(src, isNot(contains('class DraftSynergyType')));",
+    "}",
+    "",
+  ].join("\n");
+  const diff = [
+    `diff --git a/${testPath} b/${testPath}`,
+    `--- a/${testPath}`,
+    `+++ b/${testPath}`,
+    "@@ -1,4 +1,2 @@",
+    "-  expect(src, contains('BuildsController'));",
+    "-  expect(src, isNot(contains('class DraftSynergyType')));",
+    "+  expect(File('apps/mobile_host/lib/builds/builds_controller.dart').existsSync(), isFalse);",
+  ].join("\n");
+  const f = analyzeWeakenedDiff(diff, [], {
+    deletedProductionPaths: deletedProd,
+    readBaseFile: (path) => (path === testPath ? baseSrc : null),
+  });
+  if (!f.some((x) => x.kind === "retired-test")) {
+    throw new Error(`expected string-path retired-test, got ${JSON.stringify(f)}`);
+  }
+  if (f.some((x) => x.kind === "dropped-asserts")) {
+    throw new Error(`string-path retire must not also drop: ${JSON.stringify(f)}`);
+  }
+  if (failingWeakenedFindings(f).some((x) => x.kind === "retired-test")) {
+    throw new Error("retired-test must be non-blocking");
+  }
+});
+
+ok("string path that is unrelated or not deleted stays blocking", () => {
+  const testPath = "flutter/tool/test/modularization_audit_baseline_test.dart";
+  const cases = [
+    {
+      name: "unrelated string",
+      deletedProd: [
+        "flutter/apps/mobile_host/lib/builds/builds_controller.dart",
+      ],
+      baseSrc: [
+        "import 'package:test/test.dart';",
+        "void main() {",
+        "  final label = 'unrelated-marker';",
+        "  expect(label, isNotEmpty);",
+        "  expect(label.length, greaterThan(0));",
+        "}",
+        "",
+      ].join("\n"),
+    },
+    {
+      name: "path not deleted",
+      deletedProd: [
+        "flutter/apps/mobile_host/lib/builds/builds_controller.dart",
+      ],
+      baseSrc: [
+        "import 'package:test/test.dart';",
+        "void main() {",
+        "  final src = _read('apps/windows_host/lib/builds/builds_library_controller.dart');",
+        "  expect(src, contains('Builds'));",
+        "  expect(src, isNotEmpty);",
+        "}",
+        "",
+      ].join("\n"),
+    },
+  ];
+  for (const c of cases) {
+    const diff = [
+      `diff --git a/${testPath} b/${testPath}`,
+      `--- a/${testPath}`,
+      `+++ b/${testPath}`,
+      "@@ -1,2 +1 @@",
+      "-  expect(x, 1);",
+      "-  expect(y, 2);",
+      "+  final z = 1;",
+    ].join("\n");
+    const f = analyzeWeakenedDiff(diff, [], {
+      deletedProductionPaths: c.deletedProd,
+      readBaseFile: (path) => (path === testPath ? c.baseSrc : null),
+    });
+    if (f.some((x) => x.kind === "retired-test")) {
+      throw new Error(
+        `${c.name}: must not retire: ${JSON.stringify(f)}`,
+      );
+    }
+    if (!f.some((x) => x.kind === "dropped-asserts")) {
+      throw new Error(
+        `${c.name}: expected dropped-asserts: ${JSON.stringify(f)}`,
+      );
+    }
+    if (!failingWeakenedFindings(f).length) {
+      throw new Error(`${c.name}: must stay blocking`);
+    }
+  }
+});
+
+ok("prefix-only string path match stays blocking", () => {
+  const deletedProd = [
+    "flutter/apps/mobile_host/lib/builds/builds_controller.dart",
+  ];
+  const testPath =
+    "flutter/tool/test/modularization_audit_baseline_test.dart";
+  const baseSrc = [
+    "import 'package:test/test.dart';",
+    "void main() {",
+    "  // prefix of deleted path — must not retire",
+    "  final dir = 'apps/mobile_host/lib/builds';",
+    "  expect(dir, isNotEmpty);",
+    "  expect(dir.startsWith('apps/'), isTrue);",
+    "}",
+    "",
+  ].join("\n");
+  const diff = [
+    `diff --git a/${testPath} b/${testPath}`,
+    `--- a/${testPath}`,
+    `+++ b/${testPath}`,
+    "@@ -1,2 +1 @@",
+    "-  expect(dir, isNotEmpty);",
+    "-  expect(dir.startsWith('apps/'), isTrue);",
+    "+  final x = 1;",
+  ].join("\n");
+  const f = analyzeWeakenedDiff(diff, [], {
+    deletedProductionPaths: deletedProd,
+    readBaseFile: (path) => (path === testPath ? baseSrc : null),
+  });
+  if (f.some((x) => x.kind === "retired-test")) {
+    throw new Error(`prefix must not retire: ${JSON.stringify(f)}`);
+  }
+  if (!f.some((x) => x.kind === "dropped-asserts")) {
+    throw new Error(`prefix expected dropped-asserts: ${JSON.stringify(f)}`);
+  }
+  if (!failingWeakenedFindings(f).length) {
+    throw new Error("prefix-only match must stay blocking");
+  }
+});
+
 ok("padding-assert: trivial expect(1,1) and isNotNull", () => {
   const diff = [
     "diff --git a/test/a_test.dart b/test/a_test.dart",

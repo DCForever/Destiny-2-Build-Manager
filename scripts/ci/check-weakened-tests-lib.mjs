@@ -598,6 +598,45 @@ export function extractDartPublicTopLevelNames(src) {
   return names;
 }
 
+/**
+ * Exact deleted-production path forms: repo-relative and flutter/-relative.
+ * No prefix / substring / glob — callers must exact-match a quoted literal.
+ */
+export function deletedProductionPathExactForms(deletedProd) {
+  const forms = new Set();
+  for (const raw of deletedProd) {
+    const n = String(raw || "").replace(/\\/g, "/");
+    if (!n) continue;
+    forms.add(n);
+    if (n.startsWith("flutter/")) forms.add(n.slice("flutter/".length));
+  }
+  return forms;
+}
+
+/** Quoted string literal values from comment-stripped source (exact contents). */
+export function extractQuotedStringLiterals(cleanSrc) {
+  const out = [];
+  const re = /(['"])((?:\\.|(?!\1).)*)\1/g;
+  let m;
+  while ((m = re.exec(cleanSrc || ""))) {
+    out.push(m[2].replace(/\\(.)/g, "$1").replace(/\\/g, "/"));
+  }
+  return out;
+}
+
+/**
+ * True when a comment-stripped test source quotes a deleted production path
+ * exactly (repo-relative or relative to flutter/).
+ */
+export function testQuotesDeletedProductionPath(cleanSrc, deletedProd) {
+  const forms = deletedProductionPathExactForms(deletedProd);
+  if (!forms.size) return false;
+  for (const lit of extractQuotedStringLiterals(cleanSrc)) {
+    if (forms.has(lit)) return true;
+  }
+  return false;
+}
+
 export function testImportsDeletedProduction(
   testPath,
   baseTestSource,
@@ -646,21 +685,25 @@ export function testImportsDeletedProduction(
       if (rel) seen.add(`path:${rel}`);
     }
   }
-  if (!barrelDeleted.size || !readBaseFile) return false;
-  for (const delPath of barrelDeleted) {
-    let delSrc;
-    try {
-      delSrc = readBaseFile(delPath);
-    } catch {
-      delSrc = null;
-    }
-    if (!delSrc) continue;
-    for (const name of extractDartPublicTopLevelNames(delSrc)) {
-      if (name.length < 2) continue;
-      const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      if (new RegExp(`\\b${esc}\\b`).test(cleanSrc)) return true;
+  if (barrelDeleted.size && readBaseFile) {
+    for (const delPath of barrelDeleted) {
+      let delSrc;
+      try {
+        delSrc = readBaseFile(delPath);
+      } catch {
+        delSrc = null;
+      }
+      if (!delSrc) continue;
+      for (const name of extractDartPublicTopLevelNames(delSrc)) {
+        if (name.length < 2) continue;
+        const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        if (new RegExp(`\\b${esc}\\b`).test(cleanSrc)) return true;
+      }
     }
   }
+  // After import/barrel walk: exact quoted path to a deleted production file
+  // (e.g. _read('apps/mobile_host/lib/builds/builds_controller.dart')).
+  if (testQuotesDeletedProductionPath(cleanSrc, deleted)) return true;
   return false;
 }
 
