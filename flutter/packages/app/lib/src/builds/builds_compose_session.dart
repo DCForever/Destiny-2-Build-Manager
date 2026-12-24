@@ -20,9 +20,6 @@ import '../set_library_presentation.dart';
 import '../set_use_cases.dart';
 import '../variant_use_cases.dart';
 
-/// Stable offline library owner when the user is signed out.
-const String kLocalLibraryMembershipId = 'local-library';
-
 /// Draft synergy type for create UI.
 class DraftSynergyType {
   const DraftSynergyType({required this.type, this.subType});
