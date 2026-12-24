@@ -60,6 +60,8 @@ void main() {
       'https://user@dim.gg/abc',
       'https://dim.gg./abc',
       'https://notdim.gg/abc',
+      'https://www.dim.gg/abc',
+      'dim.gg/abc',
       'https://app.destinyitemmanager.com/',
       '',
       null,
