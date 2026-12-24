@@ -239,6 +239,7 @@ Future<BuildDetail> createUserBuild(
   final defaultKitPieces = variantKitPiecesOnly(
     seed.subclassKit ?? input.subclass,
   );
+  final softStatTargets = normalizeSoftStatTargets(input.softStatTargets);
 
   await createBuildRecord(
     db,
@@ -252,7 +253,7 @@ Future<BuildDetail> createUserBuild(
     exoticWeaponHash: exoticWeaponHash,
     exoticWeaponName: exoticWeaponName,
     pinnedSuper: input.pinnedSuper,
-    softStatTargets: softStatTargetsToJson(input.softStatTargets),
+    softStatTargets: softStatTargetsToJson(softStatTargets),
     tagIds: input.tagIds,
     synergyTypes: designationsToRecords(synergyTypes),
     now: ts,
@@ -430,7 +431,9 @@ Future<BuildDetail?> updateUserBuild(
     pinnedSuper:
         input.setPinnedSuper ? Value(input.pinnedSuper) : const Value.absent(),
     softStatTargets: input.softStatTargets != null
-        ? softStatTargetsToJson(input.softStatTargets!)
+        ? softStatTargetsToJson(
+            normalizeSoftStatTargets(input.softStatTargets!),
+          )
         : null,
     tagIds: input.tagIds,
     synergyTypes: input.synergyTypes != null
