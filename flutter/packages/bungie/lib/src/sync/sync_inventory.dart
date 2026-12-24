@@ -39,6 +39,22 @@ class SyncInProgressError implements Exception {
   String toString() => 'SyncInProgressError: $message';
 }
 
+/// Thrown when a sync must abort without replacing Drift inventory rows.
+///
+/// BUG-20261224-001: incomplete GetProfile sections (privacy / partial) or an
+/// empty parse after a previously non-empty sync must not wipe prior rows.
+class IncompleteInventorySyncError implements Exception {
+  IncompleteInventorySyncError([
+    this.message =
+        'Inventory sync aborted: incomplete or empty profile inventory; prior rows retained',
+  ]);
+
+  final String message;
+
+  @override
+  String toString() => 'IncompleteInventorySyncError: $message';
+}
+
 /// Resolve Destiny membership, fetch inventory, full-replace into Drift.
 ///
 /// - Uses first membership from [BungieProfileClient.getMemberships] (primary-sorted).
@@ -134,6 +150,23 @@ Future<SyncInventoryResult> _performSync({
     membership,
     tierTypeByItemHash: tierTypeByItemHash,
   );
+
+  // BUG-20261224-001: never full-replace Drift from a partial/privacy-blocked
+  // GetProfile, and never wipe a prior non-empty inventory with an empty parse.
+  // Apply already refuses incomplete inventory; sync must match that fail-closed.
+  if (!parsed.diagnostics.inventorySectionsComplete) {
+    throw IncompleteInventorySyncError(
+      'Inventory sync aborted: profile inventory sections incomplete; prior rows retained',
+    );
+  }
+  if (parsed.items.isEmpty) {
+    final priorRows = await listInventoryItems(db, userId);
+    if (priorRows.isNotEmpty) {
+      throw IncompleteInventorySyncError(
+        'Inventory sync aborted: empty inventory after prior non-empty sync; prior rows retained',
+      );
+    }
+  }
 
   final transferHashes = <int>[
     for (final item in parsed.items)

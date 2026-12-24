@@ -1,5 +1,6 @@
 import 'http_transport_stub.dart'
     if (dart.library.io) 'http_transport_io.dart' as impl;
+import 'write/bungie_write_allowlist.dart';
 
 /// Outgoing Platform request (absolute URI + headers + optional body).
 class BungieHttpRequest {
@@ -36,9 +37,25 @@ typedef BungieHttpTransport = Future<BungieHttpResponse> Function(
   BungieHttpRequest request,
 );
 
+/// Wraps [inner] so non-GET requests are allowlist-checked before I/O.
+///
+/// Used by the default VM transport and by browser hosts that inject fetch.
+BungieHttpTransport guardBungieHttpTransport(BungieHttpTransport inner) {
+  return (BungieHttpRequest request) async {
+    assertAllowedBungieNonGet(
+      method: request.method,
+      uri: request.uri,
+    );
+    return inner(request);
+  };
+}
+
 /// Default transport: [HttpClient] on VM/native; unsupported stub on web.
 ///
-/// Web hosts (DART-045) must inject a fetch-based [BungieHttpTransport].
+/// Web hosts (DART-045) must inject a fetch-based [BungieHttpTransport]
+/// (preferably via [guardBungieHttpTransport]).
 BungieHttpTransport createDefaultBungieHttpTransport({Object? client}) {
-  return impl.createDefaultBungieHttpTransport(client: client);
+  return guardBungieHttpTransport(
+    impl.createDefaultBungieHttpTransport(client: client),
+  );
 }
