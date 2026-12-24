@@ -366,7 +366,12 @@ void main() {
         for (final slot in EquipmentSlot.armorSlots)
           'i-${slot.wireName}': {ArmorStatName.health: 10},
       };
-      final estimate = estimateLoadoutStats(claims, inventory);
+      // Bonuses modeled and empty → complete armor-only totals (DBR-STAT-005).
+      final estimate = estimateLoadoutStats(
+        claims,
+        inventory,
+        knownLoadoutBonuses: const {},
+      );
       expect(estimate.incomplete, isFalse);
       expect(estimate[ArmorStatName.health], 50);
     });
@@ -400,6 +405,50 @@ void main() {
               'estimate; absent sources must mark incomplete',
         );
         expect(estimate[ArmorStatName.health], 50);
+      },
+    );
+
+    test(
+      'BUG-20261224-010: +10 known mod bonus changes coverage totals',
+      () {
+        final claims = [
+          for (final slot in EquipmentSlot.armorSlots)
+            SlotClaim(
+              slot: slot,
+              itemHash: slot.index + 1,
+              itemName: slot.wireName,
+              source: ClaimSource.set,
+              instanceId: 'i-${slot.wireName}',
+            ),
+        ];
+        final inventory = {
+          for (final slot in EquipmentSlot.armorSlots)
+            'i-${slot.wireName}': {ArmorStatName.health: 10},
+        };
+        final estimate = estimateLoadoutStats(
+          claims,
+          inventory,
+          knownLoadoutBonuses: const {ArmorStatName.health: 10},
+        );
+        expect(estimate.incomplete, isFalse);
+        expect(estimate[ArmorStatName.health], 60);
+
+        final rows = softStatWarnings(
+          const SoftStatTargets({ArmorStatName.health: 55}),
+          estimate,
+        );
+        expect(rows, isEmpty);
+
+        final below = softStatWarnings(
+          const SoftStatTargets({ArmorStatName.health: 55}),
+          estimateLoadoutStats(
+            claims,
+            inventory,
+            knownLoadoutBonuses: const {},
+          ),
+        );
+        expect(below, hasLength(1));
+        expect(below.single.estimate, 50);
       },
     );
 
