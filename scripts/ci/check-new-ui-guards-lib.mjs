@@ -60,46 +60,140 @@ export function defaultCredentialBanExemptionsPath() {
 }
 
 /**
- * Validate exemption file shape: { pr: number, reason: string, files: [{path, blob}] }.
+ * Shell-single-quote a git path/arg so spaces are safe.
+ * @param {string} value
+ */
+export function shellQuote(value) {
+  return `'${String(value).replace(/'/g, `'\\''`)}'`;
+}
+
+/**
+ * Read the current PR number from CI env only (no labels/status/comments).
+ * Sources: GITHUB_REF refs/pull/N/…, then pull_request.number in GITHUB_EVENT_PATH.
+ * @param {{ env?: NodeJS.ProcessEnv, readFile?: typeof readFileSync }} [opts]
+ * @returns {number|null}
+ */
+export function resolveCurrentPrNumber(opts = {}) {
+  const env = opts.env || process.env;
+  const readFile = opts.readFile || readFileSync;
+  const ref = String(env.GITHUB_REF || "");
+  const fromRef = ref.match(/^refs\/pull\/(\d+)(?:\/|$)/);
+  if (fromRef) {
+    const n = Number(fromRef[1]);
+    if (Number.isFinite(n) && n > 0) return n;
+  }
+  if (env.GITHUB_EVENT_PATH) {
+    try {
+      const event = JSON.parse(readFile(env.GITHUB_EVENT_PATH, "utf8"));
+      const n = event?.pull_request?.number;
+      if (typeof n === "number" && Number.isFinite(n) && n > 0) return n;
+    } catch {
+      // fall through
+    }
+  }
+  return null;
+}
+
+/**
+ * Exact path equality for exemption matching (case-sensitive; not prefix).
+ * @param {string} entryPath
+ * @param {string} changedPath
+ */
+export function exemptionPathsMatch(entryPath, changedPath) {
+  return entryPath === changedPath;
+}
+
+/**
+ * Exact blob equality (not prefix).
+ * @param {string} entryBlob
+ * @param {string} headBlob
+ */
+export function exemptionBlobsMatch(entryBlob, headBlob) {
+  return String(entryBlob) === String(headBlob);
+}
+
+/**
+ * Only the exact exemptions control path is skipped from the ban.
+ * @param {string} path
+ */
+export function isCredentialBanExemptionsControlPath(path) {
+  return normalizePath(path) === CREDENTIAL_BAN_EXEMPTIONS_REL;
+}
+
+/**
+ * Validate exemption file shape:
+ * { pr: number, reason: non-empty string, files: [{path, blob, pr}] }.
+ * Duplicate paths are invalid. reason must be non-empty after trim.
  * @param {unknown} data
  * @returns {boolean}
  */
 export function isValidCredentialBanExemptions(data) {
   if (!data || typeof data !== "object") return false;
   if (typeof data.pr !== "number" || !Number.isFinite(data.pr)) return false;
-  if (typeof data.reason !== "string") return false;
+  if (typeof data.reason !== "string" || data.reason.trim() === "") return false;
   if (!Array.isArray(data.files)) return false;
+  const seen = new Set();
   for (const f of data.files) {
     if (!f || typeof f !== "object") return false;
     if (typeof f.path !== "string" || !f.path) return false;
     if (typeof f.blob !== "string" || !f.blob) return false;
+    if (typeof f.pr !== "number" || !Number.isFinite(f.pr)) return false;
+    if (seen.has(f.path)) return false;
+    seen.add(f.path);
   }
   return true;
 }
 
 /**
- * Load exemptions; missing/unreadable/malformed → { ok: false } (full ban).
+ * Load exemptions; missing/unreadable/malformed/wrong-pr → { ok: false } (full ban).
+ * When files is non-empty, every entry.pr and top-level pr must equal currentPr.
+ * If the current PR number cannot be read, fail closed.
  * @param {{
  *   readFile?: typeof readFileSync,
  *   exemptionPath?: string,
- *   exemptions?: { ok?: boolean, pr?: number, reason?: string, files?: { path: string, blob: string }[] } | null,
+ *   exemptions?: object | null,
+ *   env?: NodeJS.ProcessEnv,
+ *   currentPrNumber?: number | null,
  * }} [opts]
  */
 export function loadCredentialBanExemptions(opts = {}) {
+  const currentPr =
+    opts.currentPrNumber !== undefined
+      ? opts.currentPrNumber
+      : resolveCurrentPrNumber(opts);
+  // Fail closed when PR number is unavailable (required for entry.pr checks).
+  if (currentPr == null || !Number.isFinite(currentPr) || currentPr <= 0) {
+    return { ok: false, files: [] };
+  }
+
+  const finalize = (data) => {
+    if (!isValidCredentialBanExemptions(data)) return { ok: false, files: [] };
+    if (data.files.length > 0) {
+      if (data.pr !== currentPr) return { ok: false, files: [] };
+      for (const f of data.files) {
+        if (f.pr !== currentPr) return { ok: false, files: [] };
+      }
+    }
+    return {
+      ok: true,
+      pr: data.pr,
+      reason: data.reason,
+      files: data.files,
+      currentPr,
+    };
+  };
+
   if (opts.exemptions !== undefined) {
     const data = opts.exemptions;
     if (data === null) return { ok: false, files: [] };
     if (data && data.ok === false) return { ok: false, files: [] };
-    if (!isValidCredentialBanExemptions(data)) return { ok: false, files: [] };
-    return { ok: true, pr: data.pr, reason: data.reason, files: data.files };
+    return finalize(data);
   }
   const readFile = opts.readFile || readFileSync;
   const path = opts.exemptionPath || defaultCredentialBanExemptionsPath();
   try {
     const raw = readFile(path, "utf8");
-    const data = JSON.parse(raw);
-    if (!isValidCredentialBanExemptions(data)) return { ok: false, files: [] };
-    return { ok: true, pr: data.pr, reason: data.reason, files: data.files };
+    return finalize(JSON.parse(raw));
   } catch {
     return { ok: false, files: [] };
   }
@@ -203,7 +297,7 @@ export function hasLabel(labels, name) {
 
 /**
  * @param {string} nameStatus git diff --name-status output
- * @returns {{ status: string, path: string }[]}
+ * @returns {{ status: string, path: string, renameSide?: "from"|"to" }[]}
  */
 export function parseNameStatus(nameStatus) {
   const out = [];
@@ -211,10 +305,18 @@ export function parseNameStatus(nameStatus) {
     if (!line.trim()) continue;
     const parts = line.split("\t");
     const status = parts[0] || "";
-    // Renames: R100\told\tnew — check both paths.
+    // Renames: R100\told\tnew — check both paths; old is never exempt.
     if (status.startsWith("R") && parts.length >= 3) {
-      out.push({ status, path: normalizePath(parts[1]) });
-      out.push({ status, path: normalizePath(parts[2]) });
+      out.push({
+        status,
+        path: normalizePath(parts[1]),
+        renameSide: "from",
+      });
+      out.push({
+        status,
+        path: normalizePath(parts[2]),
+        renameSide: "to",
+      });
       continue;
     }
     const path = parts[parts.length - 1];
@@ -286,16 +388,19 @@ export function findGoldenLockViolations(entries, labels) {
  * A banned path passes only when (1) exemptions file is valid, (2) an entry
  * has the exact path whose blob equals `git rev-parse HEAD:<path>`, and
  * (3) added+removed diff lines contain no AUTH_SYMBOL credential pattern.
- * Deleted banned paths are never exempt. Missing/malformed exemptions ⇒ full ban.
+ * Deleted banned paths and rename-from (old) paths are never exempt.
+ * Missing/malformed/wrong-pr exemptions ⇒ full ban.
  *
  * @param {string[]} paths
  * @param {{
- *   entries?: { status: string, path: string }[],
+ *   entries?: { status: string, path: string, renameSide?: "from"|"to" }[],
  *   base?: string,
  *   sh?: (cmd: string) => string,
  *   readFile?: typeof readFileSync,
  *   exemptionPath?: string,
  *   exemptions?: object | null,
+ *   env?: NodeJS.ProcessEnv,
+ *   currentPrNumber?: number | null,
  *   diffByPath?: Record<string, string>,
  *   blobByPath?: Record<string, string>,
  * }} [opts]
@@ -306,13 +411,19 @@ export function findCredentialBanViolations(paths, opts = {}) {
     ((c) =>
       execSync(c, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim());
   const entries = opts.entries || [];
-  const statusByPath = new Map();
+  /** @type {Map<string, { status: string, renameSide?: string }>} */
+  const metaByPath = new Map();
   for (const e of entries) {
     const n = normalizePath(e.path);
     const status = String(e.status || "");
-    const prev = statusByPath.get(n);
-    if (!prev || status.startsWith("D")) {
-      statusByPath.set(n, status);
+    const prev = metaByPath.get(n);
+    // Prefer delete / rename-from over a later modify for the same path.
+    if (
+      !prev ||
+      status.startsWith("D") ||
+      e.renameSide === "from"
+    ) {
+      metaByPath.set(n, { status, renameSide: e.renameSide });
     }
   }
 
@@ -323,23 +434,25 @@ export function findCredentialBanViolations(paths, opts = {}) {
     const n = normalizePath(path);
     // The exemptions control file itself matches /credential/i by name;
     // it is the gate, not a credential surface — never ban that exact path.
-    if (n === CREDENTIAL_BAN_EXEMPTIONS_REL) continue;
+    if (isCredentialBanExemptionsControlPath(n)) continue;
     if (!CREDENTIAL_BAN_RES.some((re) => re.test(n))) continue;
 
-    const status = statusByPath.get(n) || "";
-    // Deleted banned paths are never exempt.
-    if (status.startsWith("D")) {
+    const meta = metaByPath.get(n) || { status: "" };
+    // Deleted banned paths and rename-from (old) paths are never exempt.
+    if (meta.status.startsWith("D") || meta.renameSide === "from") {
       violations.push(n);
       continue;
     }
 
-    // Fail closed: missing / unreadable / malformed ⇒ full ban.
+    // Fail closed: missing / unreadable / malformed / wrong pr ⇒ full ban.
     if (!exemptions.ok) {
       violations.push(n);
       continue;
     }
 
-    const entry = (exemptions.files || []).find((f) => f.path === n);
+    const entry = (exemptions.files || []).find((f) =>
+      exemptionPathsMatch(f.path, n),
+    );
     if (!entry) {
       violations.push(n);
       continue;
@@ -348,13 +461,13 @@ export function findCredentialBanViolations(paths, opts = {}) {
     let headBlob = opts.blobByPath?.[n];
     if (headBlob === undefined) {
       try {
-        headBlob = sh(`git rev-parse HEAD:${n}`);
+        headBlob = sh(`git rev-parse ${shellQuote(`HEAD:${n}`)}`);
       } catch {
         violations.push(n);
         continue;
       }
     }
-    if (String(headBlob || "").trim() !== entry.blob) {
+    if (!exemptionBlobsMatch(entry.blob, String(headBlob || "").trim())) {
       violations.push(n);
       continue;
     }
@@ -362,12 +475,15 @@ export function findCredentialBanViolations(paths, opts = {}) {
     let diffText = opts.diffByPath?.[n];
     if (diffText === undefined) {
       const base = opts.base;
+      // Missing base must fail closed (never skip the AUTH_SYMBOL diff scan).
       if (!base) {
         violations.push(n);
         continue;
       }
       try {
-        const patch = sh(`git diff ${base}...HEAD -- ${n}`);
+        const patch = sh(
+          `git diff ${shellQuote(base)}...HEAD -- ${shellQuote(n)}`,
+        );
         diffText = extractCredentialBanDiffText(patch);
       } catch {
         violations.push(n);

@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 /** Seeded-failure fixtures for scripts/ci/check-new-ui-guards*.mjs */
-import { spawnSync } from "node:child_process";
+import { execSync, spawnSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runNewUiGuards } from "../../scripts/ci/check-new-ui-guards.mjs";
@@ -8,14 +10,19 @@ import {
   CREDENTIAL_BAN_EXEMPTIONS_REL,
   NEW_UI_OUTSIDE_ALLOWLIST,
   diffHasCredentialPattern,
+  exemptionBlobsMatch,
+  exemptionPathsMatch,
+  extractCredentialBanDiffText,
   findBoundaryViolations,
   findCredentialBanViolations,
   findGoldenLockViolations,
   hasLabel,
   isAllowedOutsideNewUi,
+  isCredentialBanExemptionsControlPath,
   isValidCredentialBanExemptions,
   loadCredentialBanExemptions,
   parseNameStatus,
+  resolveCurrentPrNumber,
   resolvePrLabels,
   shouldEnforceBoundary,
 } from "../../scripts/ci/check-new-ui-guards-lib.mjs";
@@ -137,23 +144,36 @@ const CRED_OUTSIDE =
   "flutter/packages/domain/lib/src/credential_helper.dart";
 const CLEAN_BLOB = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const STALE_BLOB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+const TEST_PR = 166;
+
+function fileEntry(path, blob, pr = TEST_PR) {
+  return { path, blob, pr };
+}
 
 function exemptOpts(files, extra = {}) {
+  const withPr = files.map((f) =>
+    fileEntry(f.path, f.blob, f.pr !== undefined ? f.pr : TEST_PR),
+  );
   return {
+    currentPrNumber: TEST_PR,
     exemptions: {
-      pr: 166,
+      pr: TEST_PR,
       reason: "test exemption",
-      files,
+      files: withPr,
     },
     base: "origin/main",
     blobByPath: { [BUNGIE_SAFE]: CLEAN_BLOB, ...(extra.blobByPath || {}) },
-    diffByPath: { [BUNGIE_SAFE]: "void safeFix() {}\n", ...(extra.diffByPath || {}) },
+    diffByPath: {
+      [BUNGIE_SAFE]: "void safeFix() {}\n",
+      ...(extra.diffByPath || {}),
+    },
     ...extra,
   };
 }
 
 ok("credential ban: no exemption fails", () => {
   const v = findCredentialBanViolations([BUNGIE_SAFE], {
+    currentPrNumber: TEST_PR,
     exemptions: { pr: 0, reason: "none", files: [] },
     entries: [{ status: "M", path: BUNGIE_SAFE }],
   });
@@ -230,21 +250,50 @@ ok("credential ban: deleted banned path fails even when listed", () => {
   }
 });
 
+ok("credential ban: rename-from (old) banned path fails even when listed", () => {
+  const oldPath = BUNGIE_SAFE;
+  const newPath = "flutter/packages/bungie/lib/src/oauth/safety_fix_v2.dart";
+  const entries = parseNameStatus(`R100\t${oldPath}\t${newPath}\n`);
+  const v = findCredentialBanViolations(
+    [oldPath, newPath],
+    exemptOpts(
+      [
+        { path: oldPath, blob: CLEAN_BLOB },
+        { path: newPath, blob: CLEAN_BLOB },
+      ],
+      {
+        entries,
+        blobByPath: { [oldPath]: CLEAN_BLOB, [newPath]: CLEAN_BLOB },
+        diffByPath: {
+          [oldPath]: "void old() {}\n",
+          [newPath]: "void neu() {}\n",
+        },
+      },
+    ),
+  );
+  if (!v.includes(oldPath)) {
+    throw new Error(`rename-from must never be exempt, got ${JSON.stringify(v)}`);
+  }
+});
+
 ok("credential ban: malformed or missing exemptions falls back to full ban", () => {
   if (isValidCredentialBanExemptions({ pr: 1, reason: "x" })) {
     throw new Error("missing files array must be invalid");
   }
   const missing = loadCredentialBanExemptions({
+    currentPrNumber: TEST_PR,
     readFile: () => {
       throw new Error("ENOENT");
     },
   });
   if (missing.ok) throw new Error("missing file must fail closed");
   const malformed = loadCredentialBanExemptions({
+    currentPrNumber: TEST_PR,
     readFile: () => "{ not json",
   });
   if (malformed.ok) throw new Error("malformed JSON must fail closed");
   const vMissing = findCredentialBanViolations([BUNGIE_SAFE], {
+    currentPrNumber: TEST_PR,
     exemptions: null,
     entries: [{ status: "M", path: BUNGIE_SAFE }],
   });
@@ -252,11 +301,102 @@ ok("credential ban: malformed or missing exemptions falls back to full ban", () 
     throw new Error("missing exemptions must apply full ban");
   }
   const vBad = findCredentialBanViolations([BUNGIE_SAFE], {
+    currentPrNumber: TEST_PR,
     exemptions: { pr: 1, reason: "x", files: "nope" },
     entries: [{ status: "M", path: BUNGIE_SAFE }],
   });
   if (!vBad.includes(BUNGIE_SAFE)) {
     throw new Error("malformed exemptions must apply full ban");
+  }
+});
+
+ok("credential ban: empty or whitespace reason fails closed", () => {
+  if (isValidCredentialBanExemptions({ pr: 0, reason: "", files: [] })) {
+    throw new Error("empty reason must be invalid");
+  }
+  if (isValidCredentialBanExemptions({ pr: 0, reason: "   \t\n", files: [] })) {
+    throw new Error("whitespace-only reason must be invalid");
+  }
+  const loaded = loadCredentialBanExemptions({
+    currentPrNumber: TEST_PR,
+    exemptions: { pr: 0, reason: "  ", files: [] },
+  });
+  if (loaded.ok) throw new Error("whitespace reason must fail closed on load");
+});
+
+ok("credential ban: duplicate path entries fail closed", () => {
+  const dup = {
+    pr: TEST_PR,
+    reason: "dup",
+    files: [
+      fileEntry(BUNGIE_SAFE, CLEAN_BLOB),
+      fileEntry(BUNGIE_SAFE, STALE_BLOB),
+    ],
+  };
+  if (isValidCredentialBanExemptions(dup)) {
+    throw new Error("duplicate paths must be invalid");
+  }
+  const loaded = loadCredentialBanExemptions({
+    currentPrNumber: TEST_PR,
+    exemptions: dup,
+  });
+  if (loaded.ok) throw new Error("duplicate paths must fail closed on load");
+});
+
+ok("credential ban: wrong entry pr fails closed", () => {
+  const loaded = loadCredentialBanExemptions({
+    currentPrNumber: TEST_PR,
+    exemptions: {
+      pr: TEST_PR,
+      reason: "wrong entry pr",
+      files: [fileEntry(BUNGIE_SAFE, CLEAN_BLOB, 999)],
+    },
+  });
+  if (loaded.ok) throw new Error("wrong entry.pr must fail closed");
+  const v = findCredentialBanViolations(
+    [BUNGIE_SAFE],
+    exemptOpts([{ path: BUNGIE_SAFE, blob: CLEAN_BLOB, pr: 999 }], {
+      entries: [{ status: "M", path: BUNGIE_SAFE }],
+    }),
+  );
+  if (!v.includes(BUNGIE_SAFE)) {
+    throw new Error("wrong entry.pr must keep the ban");
+  }
+});
+
+ok("credential ban: missing current PR number fails closed", () => {
+  if (resolveCurrentPrNumber({ env: {} }) !== null) {
+    throw new Error("empty env must yield null PR number");
+  }
+  if (
+    resolveCurrentPrNumber({ env: { GITHUB_REF: "refs/pull/169/merge" } }) !==
+    169
+  ) {
+    throw new Error("GITHUB_REF refs/pull/N/merge must yield N");
+  }
+  const loaded = loadCredentialBanExemptions({
+    currentPrNumber: null,
+    exemptions: {
+      pr: TEST_PR,
+      reason: "ok",
+      files: [fileEntry(BUNGIE_SAFE, CLEAN_BLOB)],
+    },
+  });
+  if (loaded.ok) throw new Error("missing PR number must fail closed");
+  const v = findCredentialBanViolations([BUNGIE_SAFE], {
+    currentPrNumber: null,
+    exemptions: {
+      pr: TEST_PR,
+      reason: "ok",
+      files: [fileEntry(BUNGIE_SAFE, CLEAN_BLOB)],
+    },
+    blobByPath: { [BUNGIE_SAFE]: CLEAN_BLOB },
+    diffByPath: { [BUNGIE_SAFE]: "void safe() {}\n" },
+    base: "origin/main",
+    entries: [{ status: "M", path: BUNGIE_SAFE }],
+  });
+  if (!v.includes(BUNGIE_SAFE)) {
+    throw new Error("missing PR number must apply full ban");
   }
 });
 
@@ -290,6 +430,7 @@ ok("credential ban: exemptions control file path is not self-banned", () => {
   const v = findCredentialBanViolations(
     [CREDENTIAL_BAN_EXEMPTIONS_REL, BUNGIE_SAFE],
     {
+      currentPrNumber: TEST_PR,
       exemptions: { pr: 0, reason: "none", files: [] },
       entries: [
         { status: "A", path: CREDENTIAL_BAN_EXEMPTIONS_REL },
@@ -304,6 +445,146 @@ ok("credential ban: exemptions control file path is not self-banned", () => {
   }
   if (!v.includes(BUNGIE_SAFE)) {
     throw new Error("bungie path must still be banned without an entry");
+  }
+});
+
+ok("credential ban: path match is exact (not prefix)", () => {
+  if (exemptionPathsMatch(BUNGIE_SAFE, `${BUNGIE_SAFE}/extra`)) {
+    throw new Error("prefix must not match");
+  }
+  const nested = `${BUNGIE_SAFE}/extra.dart`;
+  const v = findCredentialBanViolations(
+    [nested],
+    exemptOpts([{ path: BUNGIE_SAFE, blob: CLEAN_BLOB }], {
+      entries: [{ status: "M", path: nested }],
+      blobByPath: { [nested]: CLEAN_BLOB },
+      diffByPath: { [nested]: "void nested() {}\n" },
+    }),
+  );
+  if (!v.includes(nested)) {
+    throw new Error("prefix-loosened match would wrongly exempt nested path");
+  }
+});
+
+ok("credential ban: path match is case-sensitive", () => {
+  const lower = CRED_OUTSIDE;
+  const mixed = "flutter/packages/domain/lib/src/Credential_helper.dart";
+  if (exemptionPathsMatch(lower, mixed)) {
+    throw new Error("case-insensitive path match must not be used");
+  }
+  // Both match /credential/i; only exact entry path may be exempt.
+  const v = findCredentialBanViolations(
+    [mixed],
+    exemptOpts([{ path: lower, blob: CLEAN_BLOB }], {
+      entries: [{ status: "M", path: mixed }],
+      blobByPath: { [mixed]: CLEAN_BLOB },
+      diffByPath: { [mixed]: "void x() {}\n" },
+    }),
+  );
+  if (!v.includes(mixed)) {
+    throw new Error("case-insensitive entry match would wrongly exempt");
+  }
+});
+
+ok("credential ban: blob compare is exact (not prefix)", () => {
+  if (exemptionBlobsMatch(CLEAN_BLOB.slice(0, 8), CLEAN_BLOB)) {
+    throw new Error("blob prefix must not match");
+  }
+  const v = findCredentialBanViolations(
+    [BUNGIE_SAFE],
+    exemptOpts([{ path: BUNGIE_SAFE, blob: CLEAN_BLOB.slice(0, 8) }], {
+      blobByPath: { [BUNGIE_SAFE]: CLEAN_BLOB },
+      entries: [{ status: "M", path: BUNGIE_SAFE }],
+    }),
+  );
+  if (!v.includes(BUNGIE_SAFE)) {
+    throw new Error("blob prefix match would wrongly exempt");
+  }
+});
+
+ok("credential ban: removed diff lines are scanned for AUTH_SYMBOL", () => {
+  const patch = [
+    "diff --git a/x b/x",
+    "--- a/x",
+    "+++ b/x",
+    "@@ -1,1 +1,1 @@",
+    "-final refresh_token = old;",
+    "+final safe = 1;",
+  ].join("\n");
+  const text = extractCredentialBanDiffText(patch);
+  if (!diffHasCredentialPattern(text)) {
+    throw new Error("removed refresh_token must be detected in diff text");
+  }
+  const v = findCredentialBanViolations(
+    [BUNGIE_SAFE],
+    exemptOpts([{ path: BUNGIE_SAFE, blob: CLEAN_BLOB }], {
+      diffByPath: { [BUNGIE_SAFE]: text },
+      entries: [{ status: "M", path: BUNGIE_SAFE }],
+    }),
+  );
+  if (!v.includes(BUNGIE_SAFE)) {
+    throw new Error("skipping removed-line scan would wrongly pass");
+  }
+});
+
+ok("credential ban: missing base fails closed (diff scan not skipped)", () => {
+  const v = findCredentialBanViolations([BUNGIE_SAFE], {
+    currentPrNumber: TEST_PR,
+    exemptions: {
+      pr: TEST_PR,
+      reason: "test",
+      files: [fileEntry(BUNGIE_SAFE, CLEAN_BLOB)],
+    },
+    blobByPath: { [BUNGIE_SAFE]: CLEAN_BLOB },
+    entries: [{ status: "M", path: BUNGIE_SAFE }],
+    // no base, no diffByPath — must fail closed
+  });
+  if (!v.includes(BUNGIE_SAFE)) {
+    throw new Error("missing base must fail closed, not skip diff scan");
+  }
+});
+
+ok("credential ban: blob lookup failure counts as violation", () => {
+  const v = findCredentialBanViolations([BUNGIE_SAFE], {
+    currentPrNumber: TEST_PR,
+    exemptions: {
+      pr: TEST_PR,
+      reason: "test",
+      files: [fileEntry(BUNGIE_SAFE, CLEAN_BLOB)],
+    },
+    base: "origin/main",
+    entries: [{ status: "M", path: BUNGIE_SAFE }],
+    sh: () => {
+      throw new Error("rev-parse failed");
+    },
+  });
+  if (!v.includes(BUNGIE_SAFE)) {
+    throw new Error("blob lookup failure must be a violation");
+  }
+});
+
+ok("credential ban: self-ban skip is exact path only", () => {
+  if (isCredentialBanExemptionsControlPath(`${CREDENTIAL_BAN_EXEMPTIONS_REL}.bak`)) {
+    throw new Error("suffix must not be treated as control file");
+  }
+  if (
+    isCredentialBanExemptionsControlPath(
+      `other/${CREDENTIAL_BAN_EXEMPTIONS_REL}`,
+    )
+  ) {
+    throw new Error("prefixed path must not be treated as control file");
+  }
+  const widened = "scripts/ci/credential-ban-exemptions.json.bak";
+  const v = findCredentialBanViolations(
+    [widened],
+    {
+      currentPrNumber: TEST_PR,
+      exemptions: { pr: 0, reason: "none", files: [] },
+      entries: [{ status: "A", path: widened }],
+    },
+  );
+  if (!v.includes(widened)) {
+    throw new Error("widened self-ban skip would miss /credential/i path");
   }
 });
 
@@ -461,6 +742,71 @@ ok("measure-size-risk e2e exits non-zero when a guard fails", () => {
     throw new Error(
       `expected NEW_UI_GUARDS=fail in output; status=${r.status}\n${combined}`,
     );
+  }
+});
+
+ok("credential ban: real-git integration (rev-parse + diff, no stubs)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cred-ban-git-"));
+  const shIn = (cmd) =>
+    execSync(cmd, {
+      cwd: dir,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    }).trim();
+  try {
+    shIn("git init");
+    shIn("git config user.email cred-ban@test.local");
+    shIn("git config user.name cred-ban-test");
+    const rel = "flutter/packages/bungie/lib/src/oauth/safety_fix.dart";
+    mkdirSync(join(dir, dirname(rel)), { recursive: true });
+    writeFileSync(join(dir, rel), "void base() {}\n", "utf8");
+    shIn("git add -A");
+    shIn('git commit -m base');
+    const baseSha = shIn("git rev-parse HEAD");
+    writeFileSync(join(dir, rel), "void base() {}\nvoid safeFix() {}\n", "utf8");
+    shIn("git add -A");
+    shIn('git commit -m fix');
+    const blob = shIn(`git rev-parse HEAD:${rel}`);
+    const vPass = findCredentialBanViolations([rel], {
+      currentPrNumber: TEST_PR,
+      exemptions: {
+        pr: TEST_PR,
+        reason: "real git exemption",
+        files: [fileEntry(rel, blob)],
+      },
+      base: baseSha,
+      entries: [{ status: "M", path: rel }],
+      sh: shIn,
+    });
+    if (vPass.length) {
+      throw new Error(
+        `real-git clean exempt must pass, got ${JSON.stringify(vPass)} blob=${blob}`,
+      );
+    }
+    writeFileSync(
+      join(dir, rel),
+      "void base() {}\nvoid safeFix() {}\nfinal refresh_token = x;\n",
+      "utf8",
+    );
+    shIn("git add -A");
+    shIn('git commit -m secret');
+    const blob2 = shIn(`git rev-parse HEAD:${rel}`);
+    const vFail = findCredentialBanViolations([rel], {
+      currentPrNumber: TEST_PR,
+      exemptions: {
+        pr: TEST_PR,
+        reason: "real git exemption",
+        files: [fileEntry(rel, blob2)],
+      },
+      base: baseSha,
+      entries: [{ status: "M", path: rel }],
+      sh: shIn,
+    });
+    if (!vFail.includes(rel)) {
+      throw new Error("real-git AUTH_SYMBOL in diff must fail");
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
