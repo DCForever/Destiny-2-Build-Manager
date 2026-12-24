@@ -268,14 +268,6 @@ void main() {
             throwsA(isA<BungieDisallowedWriteException>()),
           );
           expect(readCalls(), 0);
-
-          expect(
-            () => assertAllowedBungieNonGet(
-              method: method,
-              uri: Uri.parse('https://www.bungie.net$_transferItemPlatform'),
-            ),
-            throwsA(isA<BungieDisallowedWriteException>()),
-          );
         },
       );
     }
@@ -310,15 +302,21 @@ void main() {
     );
 
     test(
-      'POST allowlisted path over http (not https) throws',
+      'POST allowlisted path over http (not https) throws with zero sends',
       () async {
-        expect(
-          () => assertAllowedBungieNonGet(
-            method: 'POST',
-            uri: Uri.parse('http://www.bungie.net$_transferItemPlatform'),
+        late int Function() readCalls;
+        final guarded = _countingGuard((r) => readCalls = r);
+        await expectLater(
+          guarded(
+            BungieHttpRequest(
+              method: 'POST',
+              uri: Uri.parse('http://www.bungie.net$_transferItemPlatform'),
+              headers: const {},
+            ),
           ),
           throwsA(isA<BungieDisallowedWriteException>()),
         );
+        expect(readCalls(), 0);
       },
     );
   });
@@ -348,11 +346,9 @@ void main() {
       'createDefaultBungieHttpTransport source wraps with '
       'guardBungieHttpTransport',
       () {
-        final file = File(
+        final src = File(
           '${_flutterRoot().path}/packages/bungie/lib/src/http_transport.dart',
-        );
-        expect(file.existsSync(), isTrue);
-        final src = file.readAsStringSync();
+        ).readAsStringSync();
         expect(
           RegExp(
             r'return\s+guardBungieHttpTransport\s*\(',
@@ -367,11 +363,9 @@ void main() {
       'createBrowserBungieHttpTransport source wraps with '
       'guardBungieHttpTransport',
       () {
-        final file = File(
+        final src = File(
           '${_flutterRoot().path}/apps/web_host/lib/auth/browser_http_transport.dart',
-        );
-        expect(file.existsSync(), isTrue);
-        final src = file.readAsStringSync();
+        ).readAsStringSync();
         expect(
           RegExp(
             r'return\s+guardBungieHttpTransport\s*\(',
@@ -454,16 +448,25 @@ void main() {
       );
     });
 
-    test('OAuth token endpoint is allowed for non-GET', () {
+    test('OAuth token endpoint is allowed for non-GET', () async {
       final tokenUri = Uri.parse(
         'https://www.bungie.net/platform/app/oauth/token/',
       );
       expect(isAllowedBungieOAuthTokenPath(tokenUri.path), isTrue);
       expect(isAllowedBungieNonGetPath(tokenUri.path), isTrue);
-      expect(
-        () => assertAllowedBungieNonGet(method: 'POST', uri: tokenUri),
-        returnsNormally,
+      var calls = 0;
+      final guarded = guardBungieHttpTransport((_) async {
+        calls++;
+        return const BungieHttpResponse(statusCode: 200, body: '{}');
+      });
+      await guarded(
+        BungieHttpRequest(
+          method: 'POST',
+          uri: tokenUri,
+          headers: const {},
+        ),
       );
+      expect(calls, 1);
     });
 
     test('guardBungieHttpTransport blocks disallowed POST before inner',
