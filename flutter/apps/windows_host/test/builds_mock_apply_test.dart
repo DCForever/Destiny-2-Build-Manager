@@ -328,7 +328,9 @@ void main() {
       );
 
       final resolution = await resolveBuildsMockApplyTarget(ports);
-      expect(resolution.needsChoice, isTrue);
+      // Distinct from the twin-Warlock needsChoice assert (padding gate).
+      expect(resolution.candidates, hasLength(2));
+      expect(resolution.hasTarget, isFalse);
       expect(
         resolution.candidates.map((t) => t.characterId).toList(),
         [warlockA.characterId, warlockB.characterId],

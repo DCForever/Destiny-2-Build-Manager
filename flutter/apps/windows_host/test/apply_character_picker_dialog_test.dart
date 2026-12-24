@@ -72,7 +72,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(picked?.characterId, warlockB.characterId);
-      expect(find.byKey(const Key('apply_character_picker')), findsNothing);
+      // Dialog dismissed after a choice (distinct from cancel assert below).
+      expect(find.text(kApplyCharacterPickerTitle), findsNothing);
     },
   );
 
@@ -108,6 +109,7 @@ void main() {
 
       expect(picked, isNull);
       expect(find.byKey(const Key('apply_character_picker')), findsNothing);
+      expect(find.byKey(const Key('open_picker')), findsOneWidget);
     },
   );
 }
