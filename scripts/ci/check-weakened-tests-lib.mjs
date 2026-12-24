@@ -716,6 +716,31 @@ function normalizeDartLineForMatch(line) {
 }
 
 /**
+ * Line ranges (1-based, inclusive) of `test(` / `testWidgets(` callback bodies.
+ * Does not include `group(` — identical-assert padding and string-path credit
+ * must not widen past one test.
+ * @returns {{ start: number, end: number }[]}
+ */
+export function findDartTestCallbackBodyLineRanges(src) {
+  const clean = stripComments(src || "");
+  const ranges = [];
+  const openerRe = /\b(testWidgets|test)\s*\(/g;
+  let m;
+  while ((m = openerRe.exec(clean))) {
+    const bodyOpen = findTestCallbackBodyOpen(clean, m.index);
+    if (bodyOpen < 0) continue;
+    const bodyEnd = findMatchingBraceEnd(clean, bodyOpen);
+    if (bodyEnd < 0) continue;
+    ranges.push({
+      start: lineNumberAtIndex(clean, bodyOpen),
+      end: lineNumberAtIndex(clean, bodyEnd),
+    });
+    openerRe.lastIndex = bodyEnd + 1;
+  }
+  return ranges;
+}
+
+/**
  * Bodies of `test(` / `testWidgets(` callbacks in comment-stripped source.
  * Does not include `group(` (string-path credit must not widen past one test).
  * @returns {string[]}
@@ -734,6 +759,23 @@ export function findDartTestCallbackBodies(src) {
     openerRe.lastIndex = bodyEnd + 1;
   }
   return bodies;
+}
+
+/**
+ * Scope key for identical-assert padding: innermost test/testWidgets body
+ * containing `line`, or "__file__" when outside any body / unknown line.
+ * @param {number|null|undefined} line
+ * @param {{ start: number, end: number }[]} bodyRanges
+ */
+export function identicalAssertScopeKey(line, bodyRanges) {
+  if (line == null || !bodyRanges?.length) return "__file__";
+  let best = null;
+  for (const b of bodyRanges) {
+    if (line >= b.start && line <= b.end) {
+      if (!best || b.end - b.start < best.end - best.start) best = b;
+    }
+  }
+  return best ? `body:${best.start}-${best.end}` : "__file__";
 }
 
 /**
@@ -986,13 +1028,51 @@ export function analyzeWeakenedDiff(diff, nameStatusLines = [], options = {}) {
   }
   endHunk();
 
+  // Line-numbered added asserts for identical-assert body scoping (and
+  // assert-in-skipped below). Falls back to file-scope when unavailable.
+  const addedAssertHits = findAddedAssertLinesWithNumbers(diff);
+  const addedAssertHitsByPath = new Map();
+  for (const hit of addedAssertHits) {
+    if (!addedAssertHitsByPath.has(hit.path)) {
+      addedAssertHitsByPath.set(hit.path, []);
+    }
+    addedAssertHitsByPath.get(hit.path).push(hit);
+  }
+  const headSrcCache = new Map();
+  const loadHeadSrc = (path) => {
+    if (!readHeadFile) return null;
+    if (headSrcCache.has(path)) return headSrcCache.get(path);
+    let headSrc = null;
+    try {
+      headSrc = readHeadFile(path);
+    } catch {
+      headSrc = null;
+    }
+    headSrcCache.set(path, headSrc);
+    return headSrc;
+  };
+
   const findings = [];
   for (const [path, st] of files) {
     if (!st.hit || isCiGatePath(path)) continue;
 
-    const padNorms = new Map();
-    for (const al of st.addedAssertLines) {
-      const clean = stripComments(al);
+    // identical-assert-xN: count duplicates per test/testWidgets body when
+    // HEAD source is available; otherwise (and for asserts outside any body)
+    // keep whole-file scope as before.
+    const headSrcForPad = loadHeadSrc(path);
+    const bodyRanges = headSrcForPad
+      ? findDartTestCallbackBodyLineRanges(headSrcForPad)
+      : [];
+    const numberedHits = addedAssertHitsByPath.get(path) || [];
+    const padCandidates =
+      numberedHits.length > 0
+        ? numberedHits.map((h) => ({ text: h.text, line: h.line }))
+        : st.addedAssertLines.map((text) => ({ text, line: null }));
+
+    /** @type {Map<string, Map<string, number>>} */
+    const padNormsByScope = new Map();
+    for (const al of padCandidates) {
+      const clean = stripComments(al.text);
       if (!ASSERT_RE.test(clean) && !TAUTOLOGY_ISA_RE.test(clean)) continue;
       const tautology = classifyTautologicalAssert(clean);
       if (tautology) {
@@ -1017,19 +1097,24 @@ export function analyzeWeakenedDiff(diff, nameStatusLines = [], options = {}) {
         });
         continue;
       }
-      const norm = normalizeAssertForPadCompare(al);
+      const norm = normalizeAssertForPadCompare(al.text);
       if (!norm || !ASSERT_RE.test(norm)) continue;
       if (/^(expectLater|expect|verify|assert\w*)\s*\(\s*$/i.test(norm)) continue;
       if (norm.length < 24) continue;
+      const scope = identicalAssertScopeKey(al.line, bodyRanges);
+      if (!padNormsByScope.has(scope)) padNormsByScope.set(scope, new Map());
+      const padNorms = padNormsByScope.get(scope);
       padNorms.set(norm, (padNorms.get(norm) || 0) + 1);
     }
-    for (const [norm, count] of padNorms) {
-      if (count >= 2) {
-        findings.push({
-          path,
-          kind: "padding-assert",
-          detail: `identical-assert-x${count}: ${norm.slice(0, 100)}`,
-        });
+    for (const padNorms of padNormsByScope.values()) {
+      for (const [norm, count] of padNorms) {
+        if (count >= 2) {
+          findings.push({
+            path,
+            kind: "padding-assert",
+            detail: `identical-assert-x${count}: ${norm.slice(0, 100)}`,
+          });
+        }
       }
     }
 
@@ -1109,25 +1194,11 @@ export function analyzeWeakenedDiff(diff, nameStatusLines = [], options = {}) {
   // skip: true/'…'/<expr>, @Skip(...), markTestSkipped, early return;.
   // Also: NEW skip: / @Skip on a group/test that already has asserts.
   if (readHeadFile) {
-    const headCache = new Map();
-    const loadHead = (path) => {
-      if (headCache.has(path)) return headCache.get(path);
-      let headSrc = null;
-      try {
-        headSrc = readHeadFile(path);
-      } catch {
-        headSrc = null;
-      }
-      headCache.set(path, headSrc);
-      return headSrc;
-    };
-
-    const added = findAddedAssertLinesWithNumbers(diff);
     const rangesByPath = new Map();
     const unreachableByPath = new Map();
-    for (const hit of added) {
+    for (const hit of addedAssertHits) {
       if (!rangesByPath.has(hit.path)) {
-        const headSrc = loadHead(hit.path);
+        const headSrc = loadHeadSrc(hit.path);
         rangesByPath.set(
           hit.path,
           headSrc ? findSkippedBodyLineRanges(headSrc) : [],
@@ -1161,7 +1232,7 @@ export function analyzeWeakenedDiff(diff, nameStatusLines = [], options = {}) {
 
     // NEW skip: / @Skip added onto a group/test that already has asserts.
     for (const skipHit of findAddedSkipLinesWithNumbers(diff)) {
-      const headSrc = loadHead(skipHit.path);
+      const headSrc = loadHeadSrc(skipHit.path);
       if (!headSrc) continue;
       const ranges = findSkippedBodyLineRanges(headSrc);
       for (const range of ranges) {
