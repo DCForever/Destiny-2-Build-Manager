@@ -1,8 +1,8 @@
-import 'package:destiny2_domain/destiny2_domain.dart';
 import 'package:destiny2_windows_host/builds_mock/builds_mock_derived_name.dart';
 import 'package:destiny2_windows_host/builds_mock/builds_mock_models.dart';
 import 'package:destiny2_windows_host/new_ui/detail/new_ui_build_detail_page.dart';
 import 'package:destiny2_windows_host/new_ui/theme/new_ui_tokens.dart';
+import 'package:destiny2_windows_host/new_ui/widgets/dim_share_url.dart';
 import 'package:destiny2_windows_host/theme/flap_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
