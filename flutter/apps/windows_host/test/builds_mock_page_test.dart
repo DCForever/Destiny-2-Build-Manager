@@ -451,11 +451,7 @@ void main() {
         findsNothing,
       );
 
-      final apply = tester.widget<FilledButton>(
-        find.byKey(const Key('builds_mock_apply_character_b01')),
-      );
-      expect(apply.onPressed, isNotNull);
-
+      // Enabled Apply is proven by the tap opening the picker (no isNotNull pad).
       await tester.tap(find.byKey(const Key('builds_mock_apply_character_b01')));
       await tester.pumpAndSettle();
 
