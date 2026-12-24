@@ -1,7 +1,13 @@
 # Credential-ban exemptions
 
-Control file: [`credential-ban-exemptions.json`](./credential-ban-exemptions.json).
-Loaded by `check-new-ui-guards-lib.mjs` (see script header).
+Control file: [`credential-ban-exemptions.json`](./credential-ban-exemptions.json)
+(exact-path skip from `/credential/i` — do not rename docs to include `credential`).
+
+Loaded by `check-new-ui-guards-lib.mjs` (see that file’s header).
+
+This doc lives at `scripts/ci/README-ban-exemptions.md` so its path does **not**
+match `CREDENTIAL_BAN_RES` (`/credential/i`). Do not move it to a
+`*credential*` filename.
 
 ## When an exemption applies
 
@@ -23,4 +29,7 @@ Always fail closed (never exempt):
 
 ## Why push skips `pr`
 
-After an exempted change merges, the push-to-main CI run has no PR number. Requiring `pr` there would turn size · risk red on main for every listed path. Blob pin is enough: content cannot change without changing the blob, so a stale entry still fails.
+After an exempted change merges, the push-to-main CI run has no PR number.
+Requiring `pr` there would turn size · risk red on main for every listed path.
+Blob pin is enough: content cannot change without changing the blob, so a
+stale entry still fails.

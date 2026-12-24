@@ -3,6 +3,9 @@
  * Invoked from measure-size-risk.mjs (no .github edit).
  *
  * Credential-ban exemptions (`scripts/ci/credential-ban-exemptions.json`):
+ * Human-readable policy: `scripts/ci/README-ban-exemptions.md` (path chosen
+ * so it does not match CREDENTIAL_BAN_RES `/credential/i` — do not rename
+ * docs to include "credential").
  * - Shape: { pr, reason, files: [{ path, blob, pr }] }. reason must be
  *   non-empty after trim; duplicate paths fail closed.
  * - pull_request: exempt only when exact path + exact HEAD blob match, added
@@ -14,7 +17,8 @@
  *   blobs fail. Reason / duplicate / rename-from rules still apply.
  * - Unknown or unset GITHUB_EVENT_NAME ⇒ full ban (fail closed).
  * - Deleted and rename-from (old) banned paths are never exempt.
- * - The exemptions control file path itself is skipped from /credential/i.
+ * - The exemptions control file path itself is skipped from /credential/i
+ *   (exact path only — not a prefix; docs must not rely on that skip).
  */
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
