@@ -290,7 +290,7 @@ void main() {
   }
 
   testWidgets(
-      'toggle OFF: Apply does not show backup prompt and writes no backup store',
+      'toggle OFF unsaved: Apply still shows worn-gear backup prompt',
       (tester) async {
     final build = _synthBuild(
       id: 'off-1',
@@ -321,9 +321,11 @@ void main() {
     await flushIo(tester);
     await tester.pump(const Duration(milliseconds: 50));
 
-    expectPromptAbsent();
+    // BUG-20261224-013: default Apply (New UI OFF) must gate on unsaved worn gear.
+    expect(find.byKey(const Key('new_ui_apply_backup_prompt')), findsOneWidget);
+    expect(find.text(kApplyBackupPromptTitle), findsOneWidget);
+    expectApplySkipped(equips);
     await expectBackupStoreEmpty();
-    expectApplyStarted(equips);
   });
 
   testWidgets(
