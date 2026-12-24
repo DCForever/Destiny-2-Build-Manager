@@ -7,9 +7,6 @@ import '../auth/windows_oauth_session.dart';
 import '../settings/inventory_sync_controller.dart';
 import 'synergy_designation.dart';
 
-/// Stable offline library owner when the user is signed out (DART-030/031).
-const String kLocalLibraryMembershipId = 'local-library';
-
 /// In-process orchestration for Synergy library UI (DART-031 / DART-066).
 ///
 /// Calls [destiny2_app] synergy use cases against the host's single [AppDatabase].
