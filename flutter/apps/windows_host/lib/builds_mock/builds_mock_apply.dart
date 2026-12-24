@@ -91,9 +91,8 @@ class BuildsMockApplyTargetResolution {
         candidates = const [];
 
   /// Multiple class-matching characters — caller must show a picker.
-  const BuildsMockApplyTargetResolution.needsChoice(
-    List<BuildsMockApplyTarget> this.candidates,
-  ) : target = null,
+  const BuildsMockApplyTargetResolution.needsChoice(this.candidates)
+      : target = null,
         reason = null;
 
   const BuildsMockApplyTargetResolution.unavailable(String this.reason)
@@ -125,7 +124,7 @@ class BuildsMockApplyOutcome {
   final bool finished;
 }
 
-/// Display label for the auto-picked Apply target (no picker yet).
+/// Display label for an Apply target character.
 ///
 /// Example: `Warlock 2010 · …4821` (class + light + last 4 of character id).
 /// Apply itself cannot be undone — only Fill In has Undo (app build copy).
@@ -135,13 +134,18 @@ String formatBuildsMockApplyTargetLabel(CharacterSummary character) {
   return '${character.classType} ${character.light} · …$suffix';
 }
 
-/// Resolve the Apply target once: `memberships.first` + first Warlock.
+/// Class type Builds Apply matches today (Warlock matrix page).
+const String kBuildsMockApplyClassType = 'warlock';
+
+/// Resolve the Apply target: class-matching characters on `memberships.first`.
 ///
-/// Returns [BuildsMockApplyTargetResolution.unavailable] with a short reason
-/// when signed out / no memberships / no Warlock / missing ports.
+/// - Exactly one match → [BuildsMockApplyTargetResolution.ok]
+/// - Two or more → [BuildsMockApplyTargetResolution.needsChoice] (DBR-EQP-005)
+/// - None / signed out / missing ports → unavailable with a short reason
 Future<BuildsMockApplyTargetResolution> resolveBuildsMockApplyTarget(
-  BuildsMockApplyPorts ports,
-) async {
+  BuildsMockApplyPorts ports, {
+  String classType = kBuildsMockApplyClassType,
+}) async {
   final oauth = ports.resolvedOauth;
   final profile = ports.resolvedProfile;
   if (oauth == null || profile == null) {
@@ -164,16 +168,24 @@ Future<BuildsMockApplyTargetResolution> resolveBuildsMockApplyTarget(
     }
     final membership = memberships.first;
     final characters = await profile.getCharacters(token, membership);
-    for (final c in characters) {
-      if (c.classType.toLowerCase() == 'warlock') {
-        return BuildsMockApplyTargetResolution.ok(
+    final want = classType.trim().toLowerCase();
+    final matches = <BuildsMockApplyTarget>[
+      for (final c in characters)
+        if (c.classType.toLowerCase() == want)
           BuildsMockApplyTarget(membership: membership, character: c),
-        );
-      }
+    ];
+    if (matches.isEmpty) {
+      final label = want.isEmpty
+          ? 'matching'
+          : '${want[0].toUpperCase()}${want.substring(1)}';
+      return BuildsMockApplyTargetResolution.unavailable(
+        'No $label character on this account.',
+      );
     }
-    return const BuildsMockApplyTargetResolution.unavailable(
-      'No Warlock character on this account.',
-    );
+    if (matches.length == 1) {
+      return BuildsMockApplyTargetResolution.ok(matches.first);
+    }
+    return BuildsMockApplyTargetResolution.needsChoice(matches);
   } catch (_) {
     return const BuildsMockApplyTargetResolution.unavailable(
       'Could not load characters for Apply.',

@@ -250,27 +250,7 @@ void main() {
     expect(b, contains('…9999'));
   });
 
-  test('resolve picks first Warlock; labels match that character id', () async {
-    final session = await _signedInSession();
-    final profile = FakeProfileClient(
-      characters: const [warlockA, warlockB],
-    );
-    final ports = BuildsMockApplyPorts(
-      oauthSession: session,
-      profileClient: profile,
-      writeClient: createMockWriteClient(),
-    );
-
-    final resolution = await resolveBuildsMockApplyTarget(ports);
-    expect(resolution.hasTarget, isTrue);
-    expect(resolution.target!.characterId, warlockA.characterId);
-    expect(
-      formatBuildsMockApplyTargetLabel(resolution.target!.character),
-      'Warlock 2010 · …4821',
-    );
-  });
-
-  // BUG-20261224-009 / DBR-EQP-005 — red characterization (must fail until fix).
+  // CHANGED (BUG-20261224-009): was "picks first Warlock"; now needsChoice.
   test(
     'BUG-20261224-009: two Warlocks → needs choice, no auto-picked target',
     () async {
@@ -295,6 +275,14 @@ void main() {
         resolution.candidates.map((t) => t.membership.membershipId).toSet(),
         {'destiny-1'},
       );
+      expect(
+        formatBuildsMockApplyTargetLabel(resolution.candidates[0].character),
+        'Warlock 2010 · …4821',
+      );
+      expect(
+        formatBuildsMockApplyTargetLabel(resolution.candidates[1].character),
+        'Warlock 2010 · …9999',
+      );
     },
   );
 
@@ -318,6 +306,36 @@ void main() {
       expect(
         formatBuildsMockApplyTargetLabel(resolution.target!.character),
         'Warlock 2010 · …4821',
+      );
+    },
+  );
+
+  test(
+    'BUG-20261224-009: two Warlocks + Hunter → only Warlocks are candidates',
+    () async {
+      final session = await _signedInSession();
+      const hunter = CharacterSummary(
+        characterId: 'hunter-only-1',
+        classType: 'Hunter',
+        light: 2000,
+      );
+      final ports = BuildsMockApplyPorts(
+        oauthSession: session,
+        profileClient: FakeProfileClient(
+          characters: const [hunter, warlockA, warlockB],
+        ),
+        writeClient: createMockWriteClient(),
+      );
+
+      final resolution = await resolveBuildsMockApplyTarget(ports);
+      expect(resolution.needsChoice, isTrue);
+      expect(
+        resolution.candidates.map((t) => t.characterId).toList(),
+        [warlockA.characterId, warlockB.characterId],
+      );
+      expect(
+        resolution.candidates.any((t) => t.characterId == hunter.characterId),
+        isFalse,
       );
     },
   );
