@@ -6,8 +6,6 @@ library;
 
 import 'package:destiny2_bungie/destiny2_bungie.dart';
 
-import 'token_codec.dart';
-
 /// Persistence port for [BungieTokens].
 abstract class TokenStore {
   Future<BungieTokens?> read();

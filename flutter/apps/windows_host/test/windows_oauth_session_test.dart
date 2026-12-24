@@ -5,7 +5,6 @@ import 'dart:io';
 import 'package:destiny2_bungie/destiny2_bungie.dart';
 import 'package:destiny2_windows_host/auth/browser_launcher.dart';
 import 'package:destiny2_windows_host/auth/loopback_callback_server.dart';
-import 'package:destiny2_windows_host/auth/token_codec.dart';
 import 'package:destiny2_windows_host/auth/token_store.dart';
 import 'package:destiny2_windows_host/auth/windows_oauth_session.dart';
 import 'package:destiny2_windows_host/host_bootstrap.dart';

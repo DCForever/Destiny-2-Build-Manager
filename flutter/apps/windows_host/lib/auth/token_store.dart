@@ -5,8 +5,6 @@ import 'package:destiny2_bungie/destiny2_bungie.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path/path.dart' as p;
 
-import 'token_codec.dart';
-
 /// Secure persistence port for [BungieTokens] (DART-023).
 ///
 /// Implementations MUST NOT write access/refresh tokens into SQLite plaintext.
