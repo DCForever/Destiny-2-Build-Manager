@@ -14,11 +14,13 @@ class _FakeProfileClient implements BungieProfileClient {
       ),
     ],
     List<RawInventoryItem>? items,
+    this.inventorySectionsComplete = true,
     this.onInventory,
   }) : items = items ?? _defaultItems;
 
   List<DestinyMembership> memberships;
   List<RawInventoryItem> items;
+  bool inventorySectionsComplete;
   void Function()? onInventory;
   int inventoryCalls = 0;
   int membershipCalls = 0;
@@ -83,6 +85,7 @@ class _FakeProfileClient implements BungieProfileClient {
         equipmentTotal: items.length,
       ),
       dropped: InventoryDroppedCounts(),
+      inventorySectionsComplete: inventorySectionsComplete,
     );
     return FullInventoryParseResult(items: items, diagnostics: diagnostics);
   }
@@ -269,6 +272,132 @@ void main() {
       expect(result.itemCount, 0);
       expect(result.syncVersion, 1);
       expect(await listInventoryItems(db, userId), isEmpty);
+    });
+
+    // AUDIT-TASK-034 / BUG-20261224-001: desired abort-on-incomplete behavior.
+    // Fails on current SHA (full-replace ignores inventorySectionsComplete);
+    // passes after the BUG-001 gate lands.
+    test(
+        'BUG-20261224-001: incomplete sections abort sync and keep prior rows',
+        () async {
+      final userId = await seedUser();
+      final client = _FakeProfileClient();
+
+      final first = await syncUserInventory(
+        db: db,
+        userId: userId,
+        accessToken: 't',
+        profileClient: client,
+        now: now,
+        lock: lock,
+      );
+      expect(first.itemCount, 1);
+      expect(first.syncVersion, 1);
+      expect(await listInventoryItems(db, userId), hasLength(1));
+
+      client.items = const [];
+      client.inventorySectionsComplete = false;
+
+      await expectLater(
+        syncUserInventory(
+          db: db,
+          userId: userId,
+          accessToken: 't',
+          profileClient: client,
+          now: '2026-07-24T13:00:00.000Z',
+          lock: lock,
+        ),
+        throwsA(isA<IncompleteInventorySyncError>()),
+      );
+
+      final listed = await listInventoryItems(db, userId);
+      expect(listed, hasLength(1));
+      expect(listed.single.instanceId, 'inst1');
+      final status = await getInventoryStatus(db, userId);
+      expect(status?.syncVersion, 1);
+      expect(status?.itemCount, 1);
+      expect(status?.lastFullSyncAt, now);
+    });
+
+    test(
+        'BUG-20261224-001: empty parse after non-empty sync keeps prior rows',
+        () async {
+      final userId = await seedUser();
+      final client = _FakeProfileClient();
+
+      await syncUserInventory(
+        db: db,
+        userId: userId,
+        accessToken: 't',
+        profileClient: client,
+        now: now,
+        lock: lock,
+      );
+      expect(await listInventoryItems(db, userId), hasLength(1));
+
+      client.items = const [];
+      client.inventorySectionsComplete = true;
+
+      await expectLater(
+        syncUserInventory(
+          db: db,
+          userId: userId,
+          accessToken: 't',
+          profileClient: client,
+          now: '2026-07-24T13:00:00.000Z',
+          lock: lock,
+        ),
+        throwsA(isA<IncompleteInventorySyncError>()),
+      );
+
+      final listed = await listInventoryItems(db, userId);
+      expect(listed, hasLength(1));
+      expect(listed.single.instanceId, 'inst1');
+      final status = await getInventoryStatus(db, userId);
+      expect(status?.syncVersion, 1);
+      expect(status?.itemCount, 1);
+    });
+
+    test(
+        'BUG-20261224-001: complete sync after prior inventory still replaces',
+        () async {
+      final userId = await seedUser();
+      final client = _FakeProfileClient();
+
+      await syncUserInventory(
+        db: db,
+        userId: userId,
+        accessToken: 't',
+        profileClient: client,
+        now: now,
+        lock: lock,
+      );
+
+      client.items = [
+        const RawInventoryItem(
+          instanceId: 'inst-complete',
+          itemHash: 4242,
+          bucketHash: 1498876634,
+          location: 'vault',
+          power: 1820,
+        ),
+      ];
+      client.inventorySectionsComplete = true;
+
+      final result = await syncUserInventory(
+        db: db,
+        userId: userId,
+        accessToken: 't',
+        profileClient: client,
+        now: '2026-07-24T13:00:00.000Z',
+        lock: lock,
+      );
+
+      expect(result.itemCount, 1);
+      expect(result.syncVersion, 2);
+      final listed = await listInventoryItems(db, userId);
+      expect(listed, hasLength(1));
+      expect(listed.single.instanceId, 'inst-complete');
     });
 
     test('resolves transfer containers with lookup', () async {
