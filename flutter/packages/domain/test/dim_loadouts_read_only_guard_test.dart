@@ -26,7 +26,7 @@ const List<String> kDimLoadoutsBannedPatterns = <String>[
 
 /// Exact count of guarded production Dart sources.
 ///
-/// - `**/dim_loadouts/**/*.dart` (domain:4 + storage:1 + windows_host panel:1)
+/// - `**/dim_loadouts/**/*.dart` (domain:5 + storage:1 + windows_host panel:1)
 /// - builds_mock reader-callers / DIM-link pipeline:
 ///   page + controller + browse detail + build detail + matrix mapper +
 ///   matrix loader (=6)
@@ -34,8 +34,9 @@ const List<String> kDimLoadoutsBannedPatterns = <String>[
 /// Bump when adding a real library file (not tests). Was 5 → 9 (PR #21
 /// Skeptic), 9 → 10 when Builds mapped real matrix `dim` links, then 10 → 11
 /// when the per-build detail screen (DIM panel host) was split out, then
-/// 11 → 12 when the matrix loader (read-only Warlock matrix path) was added.
-const int kExpectedDimLoadoutsSourceFileCount = 12;
+/// 11 → 12 when the matrix loader (read-only Warlock matrix path) was added,
+/// then 12 → 13 when shared `dim_share_url.dart` landed (FEAT-20261224-014).
+const int kExpectedDimLoadoutsSourceFileCount = 13;
 
 /// Relative paths (posix) of builds_mock files that call the DIM loadouts
 /// reader / matcher / panel / supply dim links — included in the exact-count
