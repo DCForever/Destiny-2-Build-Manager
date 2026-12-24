@@ -51,7 +51,7 @@ Future<ApplyBackupPromptResult> showApplyBackupPromptDialog({
   return result ?? ApplyBackupPromptResult.cancel;
 }
 
-/// Modal: back up worn gear before Apply (New UI only).
+/// Modal: back up worn gear before Apply (default and New UI paths).
 class ApplyBackupPromptDialog extends StatelessWidget {
   const ApplyBackupPromptDialog({
     super.key,
