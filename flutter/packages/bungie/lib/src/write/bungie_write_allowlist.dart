@@ -61,10 +61,14 @@ bool isAllowedBungieNonGetPath(String path) {
   return isAllowedBungieWritePath(path) || isAllowedBungieOAuthTokenPath(path);
 }
 
-/// True when [uri] is HTTPS to [kAllowedBungieHttpsHost].
+/// True when [uri] is HTTPS to [kAllowedBungieHttpsHost] on the default
+/// HTTPS port (implicit, or explicit `:443`). Any other port is refused.
 bool isAllowedBungieNonGetHost(Uri uri) {
-  return uri.scheme.toLowerCase() == 'https' &&
-      uri.host.toLowerCase() == kAllowedBungieHttpsHost;
+  if (uri.scheme.toLowerCase() != 'https') return false;
+  if (uri.host.toLowerCase() != kAllowedBungieHttpsHost) return false;
+  // Dart sets [Uri.hasPort] only when the authority includes an explicit port.
+  if (uri.hasPort && uri.port != 443) return false;
+  return true;
 }
 
 /// Throws [BungieDisallowedWriteException] when a non-GET request is outside
@@ -72,7 +76,7 @@ bool isAllowedBungieNonGetHost(Uri uri) {
 ///
 /// Rules (GET is always allowed):
 /// - Method must be POST (PUT / DELETE / PATCH refused even on allowlisted paths)
-/// - Host must be `https://www.bungie.net`
+/// - Host must be `https://www.bungie.net` with no port or explicit `:443`
 /// - Path must exactly match one allowlisted write or the OAuth token path
 ///
 /// Call before any network I/O.

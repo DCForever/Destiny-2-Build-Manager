@@ -319,6 +319,45 @@ void main() {
         expect(readCalls(), 0);
       },
     );
+
+    test(
+      'POST allowlisted path to www.bungie.net:8443 throws with zero sends',
+      () async {
+        late int Function() readCalls;
+        final guarded = _countingGuard((r) => readCalls = r);
+        await expectLater(
+          guarded(
+            BungieHttpRequest(
+              method: 'POST',
+              uri: Uri.parse(
+                'https://www.bungie.net:8443$_transferItemPlatform',
+              ),
+              headers: const {},
+            ),
+          ),
+          throwsA(isA<BungieDisallowedWriteException>()),
+        );
+        expect(readCalls(), 0);
+      },
+    );
+
+    test(
+      'POST allowlisted path to www.bungie.net:443 still reaches transport',
+      () async {
+        late int Function() readCalls;
+        final guarded = _countingGuard((r) => readCalls = r);
+        await guarded(
+          BungieHttpRequest(
+            method: 'POST',
+            uri: Uri.parse(
+              'https://www.bungie.net:443$_transferItemPlatform',
+            ),
+            headers: const {},
+          ),
+        );
+        expect(readCalls(), 1);
+      },
+    );
   });
 
   group('transport factory guards', () {
@@ -454,6 +493,11 @@ void main() {
       );
       expect(isAllowedBungieOAuthTokenPath(tokenUri.path), isTrue);
       expect(isAllowedBungieNonGetPath(tokenUri.path), isTrue);
+      expect(
+        isAllowedBungieOAuthTokenPath('/Platform/App/OAuth/Token/'),
+        isTrue,
+        reason: 'case-insensitive exact match for OAuth token path',
+      );
       var calls = 0;
       final guarded = guardBungieHttpTransport((_) async {
         calls++;
@@ -468,6 +512,32 @@ void main() {
       );
       expect(calls, 1);
     });
+
+    test(
+      'prefixed OAuth path is refused (helper + guarded transport)',
+      () async {
+        expect(
+          isAllowedBungieOAuthTokenPath('/evil/platform/app/oauth/token/'),
+          isFalse,
+          reason: 'prefixed OAuth path must not match',
+        );
+        late int Function() readCalls;
+        final guarded = _countingGuard((r) => readCalls = r);
+        await expectLater(
+          guarded(
+            BungieHttpRequest(
+              method: 'POST',
+              uri: Uri.parse(
+                'https://www.bungie.net/evil/platform/app/oauth/token/',
+              ),
+              headers: const {},
+            ),
+          ),
+          throwsA(isA<BungieDisallowedWriteException>()),
+        );
+        expect(readCalls(), 0);
+      },
+    );
 
     test('guardBungieHttpTransport blocks disallowed POST before inner',
         () async {
