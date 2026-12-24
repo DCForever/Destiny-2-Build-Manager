@@ -151,6 +151,23 @@ Future<SyncInventoryResult> _performSync({
     tierTypeByItemHash: tierTypeByItemHash,
   );
 
+  // BUG-20261224-001: never full-replace Drift from a partial/privacy-blocked
+  // GetProfile, and never wipe a prior non-empty inventory with an empty parse.
+  // Apply already refuses incomplete inventory; sync must match that fail-closed.
+  if (!parsed.diagnostics.inventorySectionsComplete) {
+    throw IncompleteInventorySyncError(
+      'Inventory sync aborted: profile inventory sections incomplete; prior rows retained',
+    );
+  }
+  if (parsed.items.isEmpty) {
+    final priorRows = await listInventoryItems(db, userId);
+    if (priorRows.isNotEmpty) {
+      throw IncompleteInventorySyncError(
+        'Inventory sync aborted: empty inventory after prior non-empty sync; prior rows retained',
+      );
+    }
+  }
+
   final transferHashes = <int>[
     for (final item in parsed.items)
       if (needsEquipmentBucketResolution(item.bucketHash)) item.itemHash,

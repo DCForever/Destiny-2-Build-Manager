@@ -14,13 +14,12 @@ class _FakeProfileClient implements BungieProfileClient {
       ),
     ],
     List<RawInventoryItem>? items,
-    this.inventorySectionsComplete = true,
     this.onInventory,
   }) : items = items ?? _defaultItems;
 
   List<DestinyMembership> memberships;
   List<RawInventoryItem> items;
-  bool inventorySectionsComplete;
+  bool inventorySectionsComplete = true;
   void Function()? onInventory;
   int inventoryCalls = 0;
   int membershipCalls = 0;
