@@ -81,18 +81,35 @@ class BuildsMockApplyTarget {
   String get characterId => character.characterId;
 }
 
-/// Outcome of resolving the Apply target (ok or a short disable reason).
+/// Outcome of resolving the Apply target (ok, needs choice, or unavailable).
+///
+/// DBR-EQP-005: when more than one class-matching character exists, Apply must
+/// not auto-pick — [needsChoice] carries the candidates for a picker.
 class BuildsMockApplyTargetResolution {
   const BuildsMockApplyTargetResolution.ok(BuildsMockApplyTarget this.target)
-      : reason = null;
+      : reason = null,
+        candidates = const [];
+
+  /// Multiple class-matching characters — caller must show a picker.
+  const BuildsMockApplyTargetResolution.needsChoice(
+    List<BuildsMockApplyTarget> this.candidates,
+  ) : target = null,
+        reason = null;
 
   const BuildsMockApplyTargetResolution.unavailable(String this.reason)
-      : target = null;
+      : target = null,
+        candidates = const [];
 
   final BuildsMockApplyTarget? target;
   final String? reason;
 
+  /// Class-matching Apply targets when the user must choose (length ≥ 2).
+  final List<BuildsMockApplyTarget> candidates;
+
   bool get hasTarget => target != null;
+
+  /// True when Apply must block until the user picks among [candidates].
+  bool get needsChoice => candidates.length > 1;
 }
 
 /// Result of starting / finishing an apply run (UI owns setState).

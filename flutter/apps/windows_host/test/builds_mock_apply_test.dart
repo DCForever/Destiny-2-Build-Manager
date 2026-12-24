@@ -270,6 +270,58 @@ void main() {
     );
   });
 
+  // BUG-20261224-009 / DBR-EQP-005 — red characterization (must fail until fix).
+  test(
+    'BUG-20261224-009: two Warlocks → needs choice, no auto-picked target',
+    () async {
+      final session = await _signedInSession();
+      final ports = BuildsMockApplyPorts(
+        oauthSession: session,
+        profileClient: FakeProfileClient(
+          characters: const [warlockA, warlockB],
+        ),
+        writeClient: createMockWriteClient(),
+      );
+
+      final resolution = await resolveBuildsMockApplyTarget(ports);
+      expect(resolution.needsChoice, isTrue);
+      expect(resolution.hasTarget, isFalse);
+      expect(resolution.reason, isNull);
+      expect(
+        resolution.candidates.map((t) => t.characterId).toList(),
+        [warlockA.characterId, warlockB.characterId],
+      );
+      expect(
+        resolution.candidates.map((t) => t.membership.membershipId).toSet(),
+        {'destiny-1'},
+      );
+    },
+  );
+
+  test(
+    'BUG-20261224-009: single Warlock → resolve ok with that character',
+    () async {
+      final session = await _signedInSession();
+      final ports = BuildsMockApplyPorts(
+        oauthSession: session,
+        profileClient: FakeProfileClient(
+          characters: const [warlockA],
+        ),
+        writeClient: createMockWriteClient(),
+      );
+
+      final resolution = await resolveBuildsMockApplyTarget(ports);
+      expect(resolution.needsChoice, isFalse);
+      expect(resolution.hasTarget, isTrue);
+      expect(resolution.candidates, isEmpty);
+      expect(resolution.target!.characterId, warlockA.characterId);
+      expect(
+        formatBuildsMockApplyTargetLabel(resolution.target!.character),
+        'Warlock 2010 · …4821',
+      );
+    },
+  );
+
   test('apply uses the resolved target character id (not a re-pick)', () async {
     final equippedIds = <String>[];
     final writeClient = createMockWriteClient(
