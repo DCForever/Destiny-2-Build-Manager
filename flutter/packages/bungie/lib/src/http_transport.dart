@@ -44,7 +44,7 @@ BungieHttpTransport guardBungieHttpTransport(BungieHttpTransport inner) {
   return (BungieHttpRequest request) async {
     assertAllowedBungieNonGet(
       method: request.method,
-      path: request.uri.path,
+      uri: request.uri,
     );
     return inner(request);
   };

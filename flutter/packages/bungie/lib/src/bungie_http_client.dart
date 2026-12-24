@@ -75,7 +75,7 @@ class BungieHttpClient {
   }) async {
     final uri = _resolveUri(path, queryParameters);
     // Refuse non-allowlisted writes before any transport I/O (fake or real).
-    assertAllowedBungieNonGet(method: method, path: uri.path);
+    assertAllowedBungieNonGet(method: method, uri: uri);
 
     final token = accessToken ?? defaultAccessToken;
     final headers = <String, String>{

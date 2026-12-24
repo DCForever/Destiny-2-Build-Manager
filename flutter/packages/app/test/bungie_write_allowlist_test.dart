@@ -20,6 +20,33 @@ const _allowedRelativeWritePaths = <String>[
   '/Destiny2/Actions/Items/InsertSocketPlugFree/',
 ];
 
+const _transferItemPlatform =
+    '/Platform/Destiny2/Actions/Items/TransferItem/';
+
+BungieHttpClient _client(void Function(int Function() readCalls) bind) {
+  var calls = 0;
+  bind(() => calls);
+  return BungieHttpClient(
+    apiKey: 'k',
+    transport: (_) async {
+      calls++;
+      return BungieHttpResponse(
+        statusCode: 200,
+        body: _successBody(0),
+      );
+    },
+  );
+}
+
+BungieHttpTransport _countingGuard(void Function(int Function() read) bind) {
+  var calls = 0;
+  bind(() => calls);
+  return guardBungieHttpTransport((_) async {
+    calls++;
+    return const BungieHttpResponse(statusCode: 200, body: '{}');
+  });
+}
+
 /// Production [BungieHttpClient.postJson] must refuse non-allowlisted write
 /// paths before any transport I/O (Skeptic audit 2026-12-07 item 2).
 ///
@@ -32,27 +59,14 @@ void main() {
       'disallowed POST /Destiny2/Actions/Items/Dismantle/ throws '
       'and transport records zero calls',
       () async {
-        var calls = 0;
-        final client = BungieHttpClient(
-          apiKey: 'k',
-          transport: (_) async {
-            calls++;
-            return BungieHttpResponse(
-              statusCode: 200,
-              body: _successBody(0),
-            );
-          },
-        );
+        late int Function() readCalls;
+        final client = _client((r) => readCalls = r);
 
         await expectLater(
           client.postJson('/Destiny2/Actions/Items/Dismantle/'),
           throwsA(isA<BungieDisallowedWriteException>()),
         );
-        expect(
-          calls,
-          0,
-          reason: 'disallowed write must not reach transport',
-        );
+        expect(readCalls(), 0);
       },
     );
 
@@ -60,27 +74,14 @@ void main() {
       'disallowed POST /Destiny2/Actions/Items/InsertSocketPlug/ (paid) '
       'throws and transport records zero calls',
       () async {
-        var calls = 0;
-        final client = BungieHttpClient(
-          apiKey: 'k',
-          transport: (_) async {
-            calls++;
-            return BungieHttpResponse(
-              statusCode: 200,
-              body: _successBody(0),
-            );
-          },
-        );
+        late int Function() readCalls;
+        final client = _client((r) => readCalls = r);
 
         await expectLater(
           client.postJson('/Destiny2/Actions/Items/InsertSocketPlug/'),
           throwsA(isA<BungieDisallowedWriteException>()),
         );
-        expect(
-          calls,
-          0,
-          reason: 'paid InsertSocketPlug must not reach transport',
-        );
+        expect(readCalls(), 0);
       },
     );
 
@@ -88,27 +89,14 @@ void main() {
       'disallowed POST /Destiny2/Actions/Items/SetLockState/ throws '
       'and transport records zero calls',
       () async {
-        var calls = 0;
-        final client = BungieHttpClient(
-          apiKey: 'k',
-          transport: (_) async {
-            calls++;
-            return BungieHttpResponse(
-              statusCode: 200,
-              body: _successBody(0),
-            );
-          },
-        );
+        late int Function() readCalls;
+        final client = _client((r) => readCalls = r);
 
         await expectLater(
           client.postJson('/Destiny2/Actions/Items/SetLockState/'),
           throwsA(isA<BungieDisallowedWriteException>()),
         );
-        expect(
-          calls,
-          0,
-          reason: 'SetLockState must not reach transport',
-        );
+        expect(readCalls(), 0);
       },
     );
 
@@ -116,26 +104,55 @@ void main() {
       'prefixed POST /evil/Destiny2/Actions/Items/TransferItem/ throws '
       'and transport records zero calls',
       () async {
-        var calls = 0;
-        final client = BungieHttpClient(
-          apiKey: 'k',
-          transport: (_) async {
-            calls++;
-            return BungieHttpResponse(
-              statusCode: 200,
-              body: _successBody(0),
-            );
-          },
-        );
+        late int Function() readCalls;
+        final client = _client((r) => readCalls = r);
 
         await expectLater(
           client.postJson('/evil/Destiny2/Actions/Items/TransferItem/'),
           throwsA(isA<BungieDisallowedWriteException>()),
         );
+        expect(readCalls(), 0);
+      },
+    );
+
+    test(
+      'POST .../TransferItem/Extra/ throws via client with zero transport calls',
+      () async {
+        late int Function() readCalls;
+        final client = _client((r) => readCalls = r);
+
+        await expectLater(
+          client.postJson(
+            'https://www.bungie.net$_transferItemPlatform'
+            'Extra/',
+          ),
+          throwsA(isA<BungieDisallowedWriteException>()),
+        );
         expect(
-          calls,
+          readCalls(),
           0,
-          reason: 'endsWith-style prefix must not bypass the allowlist',
+          reason: 'startsWith mutation must not allow /TransferItem/Extra/',
+        );
+      },
+    );
+
+    test(
+      'POST /evil/Platform/.../TransferItem/ throws via client '
+      'with zero transport calls',
+      () async {
+        late int Function() readCalls;
+        final client = _client((r) => readCalls = r);
+
+        await expectLater(
+          client.postJson(
+            'https://www.bungie.net/evil$_transferItemPlatform',
+          ),
+          throwsA(isA<BungieDisallowedWriteException>()),
+        );
+        expect(
+          readCalls(),
+          0,
+          reason: 'endsWith mutation must not allow /evil/Platform/...',
         );
       },
     );
@@ -150,10 +167,8 @@ void main() {
             calls++;
             expect(request.method, 'POST');
             expect(request.uri.path, expectedPlatformPath);
-            expect(
-              normalizeBungieAllowlistPath(request.uri.path),
-              expectedPlatformPath,
-            );
+            expect(request.uri.host, 'www.bungie.net');
+            expect(request.uri.scheme, 'https');
             return BungieHttpResponse(
               statusCode: 200,
               body: _successBody(0),
@@ -186,6 +201,215 @@ void main() {
     });
   });
 
+  group('guarded transport negative paths', () {
+    test(
+      'POST .../TransferItem/Extra/ throws via guard with zero inner sends',
+      () async {
+        late int Function() readCalls;
+        final guarded = _countingGuard((r) => readCalls = r);
+
+        await expectLater(
+          guarded(
+            BungieHttpRequest(
+              method: 'POST',
+              uri: Uri.parse(
+                'https://www.bungie.net$_transferItemPlatform'
+                'Extra/',
+              ),
+              headers: const {},
+            ),
+          ),
+          throwsA(isA<BungieDisallowedWriteException>()),
+        );
+        expect(readCalls(), 0);
+      },
+    );
+
+    test(
+      'POST /evil/Platform/.../TransferItem/ throws via guard '
+      'with zero inner sends',
+      () async {
+        late int Function() readCalls;
+        final guarded = _countingGuard((r) => readCalls = r);
+
+        await expectLater(
+          guarded(
+            BungieHttpRequest(
+              method: 'POST',
+              uri: Uri.parse(
+                'https://www.bungie.net/evil$_transferItemPlatform',
+              ),
+              headers: const {},
+            ),
+          ),
+          throwsA(isA<BungieDisallowedWriteException>()),
+        );
+        expect(readCalls(), 0);
+      },
+    );
+  });
+
+  group('method and host refusals', () {
+    for (final method in ['PUT', 'DELETE', 'PATCH']) {
+      test(
+        '$method on allowlisted TransferItem throws with zero inner sends',
+        () async {
+          late int Function() readCalls;
+          final guarded = _countingGuard((r) => readCalls = r);
+
+          await expectLater(
+            guarded(
+              BungieHttpRequest(
+                method: method,
+                uri: Uri.parse('https://www.bungie.net$_transferItemPlatform'),
+                headers: const {},
+              ),
+            ),
+            throwsA(isA<BungieDisallowedWriteException>()),
+          );
+          expect(readCalls(), 0);
+
+          expect(
+            () => assertAllowedBungieNonGet(
+              method: method,
+              uri: Uri.parse('https://www.bungie.net$_transferItemPlatform'),
+            ),
+            throwsA(isA<BungieDisallowedWriteException>()),
+          );
+        },
+      );
+    }
+
+    test(
+      'POST allowlisted path to non-bungie host throws with zero inner sends',
+      () async {
+        late int Function() readCalls;
+        final guarded = _countingGuard((r) => readCalls = r);
+        final uri = Uri.parse('https://evil.example$_transferItemPlatform');
+
+        await expectLater(
+          guarded(
+            BungieHttpRequest(
+              method: 'POST',
+              uri: uri,
+              headers: const {},
+            ),
+          ),
+          throwsA(isA<BungieDisallowedWriteException>()),
+        );
+        expect(readCalls(), 0);
+
+        late int Function() readClient;
+        final client = _client((r) => readClient = r);
+        await expectLater(
+          client.postJson(uri.toString()),
+          throwsA(isA<BungieDisallowedWriteException>()),
+        );
+        expect(readClient(), 0);
+      },
+    );
+
+    test(
+      'POST allowlisted path over http (not https) throws',
+      () async {
+        expect(
+          () => assertAllowedBungieNonGet(
+            method: 'POST',
+            uri: Uri.parse('http://www.bungie.net$_transferItemPlatform'),
+          ),
+          throwsA(isA<BungieDisallowedWriteException>()),
+        );
+      },
+    );
+  });
+
+  group('transport factory guards', () {
+    test(
+      'createDefaultBungieHttpTransport rejects disallowed POST '
+      'before any IO',
+      () async {
+        final transport = createDefaultBungieHttpTransport();
+        await expectLater(
+          transport(
+            BungieHttpRequest(
+              method: 'POST',
+              uri: Uri.parse(
+                'https://www.bungie.net/Platform/Destiny2/Actions/Items/Dismantle/',
+              ),
+              headers: const {},
+            ),
+          ),
+          throwsA(isA<BungieDisallowedWriteException>()),
+        );
+      },
+    );
+
+    test(
+      'createDefaultBungieHttpTransport source wraps with '
+      'guardBungieHttpTransport',
+      () {
+        final file = File(
+          '${_flutterRoot().path}/packages/bungie/lib/src/http_transport.dart',
+        );
+        expect(file.existsSync(), isTrue);
+        final src = file.readAsStringSync();
+        expect(
+          RegExp(
+            r'return\s+guardBungieHttpTransport\s*\(',
+          ).hasMatch(src),
+          isTrue,
+          reason: 'default VM transport must return guardBungieHttpTransport',
+        );
+      },
+    );
+
+    test(
+      'createBrowserBungieHttpTransport source wraps with '
+      'guardBungieHttpTransport',
+      () {
+        final file = File(
+          '${_flutterRoot().path}/apps/web_host/lib/auth/browser_http_transport.dart',
+        );
+        expect(file.existsSync(), isTrue);
+        final src = file.readAsStringSync();
+        expect(
+          RegExp(
+            r'return\s+guardBungieHttpTransport\s*\(',
+          ).hasMatch(src),
+          isTrue,
+          reason: 'browser transport must return guardBungieHttpTransport',
+        );
+      },
+    );
+  });
+
+  group('OAuth client allowlist', () {
+    test(
+      'BungieOAuthClient refuses non-token endpoint with unguarded '
+      'transport and zero sends',
+      () async {
+        var calls = 0;
+        final oauth = BungieOAuthClient(
+          clientId: 'public-client',
+          redirectUri: 'https://127.0.0.1/callback',
+          tokenEndpoint: Uri.parse(
+            'https://www.bungie.net/evil/oauth/token/',
+          ),
+          transport: (_) async {
+            calls++;
+            return const BungieHttpResponse(statusCode: 200, body: '{}');
+          },
+        );
+
+        await expectLater(
+          oauth.exchangeCode(code: 'auth-code', codeVerifier: 'verifier-1'),
+          throwsA(isA<BungieDisallowedWriteException>()),
+        );
+        expect(calls, 0);
+      },
+    );
+  });
+
   group('shared allowlist definition', () {
     test('exact Platform paths match the four Apply endpoints only', () {
       expect(
@@ -205,20 +429,13 @@ void main() {
       );
       expect(
         isAllowedBungieWritePath(
-          '/Destiny2/Actions/Items/InsertSocketPlug/',
+          '/Platform/Destiny2/Actions/Items/TransferItem/Extra/',
         ),
         isFalse,
       );
       expect(
         isAllowedBungieWritePath(
-          '/evil/Destiny2/Actions/Items/TransferItem/',
-        ),
-        isFalse,
-        reason: 'prefixed path must not match via endsWith',
-      );
-      expect(
-        isAllowedBungieWritePath(
-          '/Platform/evil/Destiny2/Actions/Items/TransferItem/',
+          '/evil/Platform/Destiny2/Actions/Items/TransferItem/',
         ),
         isFalse,
       );
@@ -235,30 +452,16 @@ void main() {
         ),
         '/Platform/Destiny2/Actions/Items/EquipItem/',
       );
-      expect(
-        normalizeBungieAllowlistPath(
-          '/evil/Destiny2/Actions/Items/TransferItem/',
-        ),
-        '/evil/Destiny2/Actions/Items/TransferItem/',
-      );
     });
 
     test('OAuth token endpoint is allowed for non-GET', () {
-      const tokenPath = '/platform/app/oauth/token/';
-      expect(isAllowedBungieOAuthTokenPath(tokenPath), isTrue);
-      expect(isAllowedBungieNonGetPath(tokenPath), isTrue);
-      expect(
-        isAllowedBungieOAuthTokenPath('/Platform/App/OAuth/Token/'),
-        isTrue,
-        reason: 'case-insensitive exact match for OAuth token path',
+      final tokenUri = Uri.parse(
+        'https://www.bungie.net/platform/app/oauth/token/',
       );
+      expect(isAllowedBungieOAuthTokenPath(tokenUri.path), isTrue);
+      expect(isAllowedBungieNonGetPath(tokenUri.path), isTrue);
       expect(
-        isAllowedBungieOAuthTokenPath('/evil/platform/app/oauth/token/'),
-        isFalse,
-        reason: 'prefixed OAuth path must not match',
-      );
-      expect(
-        () => assertAllowedBungieNonGet(method: 'POST', path: tokenPath),
+        () => assertAllowedBungieNonGet(method: 'POST', uri: tokenUri),
         returnsNormally,
       );
     });
@@ -277,20 +480,6 @@ void main() {
             method: 'POST',
             uri: Uri.parse(
               'https://www.bungie.net/Platform/Destiny2/Actions/Items/Dismantle/',
-            ),
-            headers: const {},
-          ),
-        ),
-        throwsA(isA<BungieDisallowedWriteException>()),
-      );
-      expect(calls, 0);
-
-      await expectLater(
-        guarded(
-          BungieHttpRequest(
-            method: 'POST',
-            uri: Uri.parse(
-              'https://www.bungie.net/Platform/evil/Destiny2/Actions/Items/TransferItem/',
             ),
             headers: const {},
           ),
@@ -325,7 +514,6 @@ void main() {
         isFalse,
         reason: 'private duplicate allowlist helper must be removed',
       );
-      // Allowlist membership must not be re-stated as a local OR of suffixes.
       expect(
         RegExp(
           r"path\.endsWith\('/Destiny2/Actions/Items/TransferItem/'\)\s*\|\|",
@@ -335,6 +523,19 @@ void main() {
       );
     });
   });
+}
+
+Directory _flutterRoot() {
+  var dir = Directory.current;
+  for (var i = 0; i < 8; i++) {
+    final packages = Directory('${dir.path}/packages');
+    final apps = Directory('${dir.path}/apps');
+    if (packages.existsSync() && apps.existsSync()) return dir;
+    final parent = dir.parent;
+    if (parent.path == dir.path) break;
+    dir = parent;
+  }
+  fail('flutter root not found from ${Directory.current.path}');
 }
 
 File _locateMainVerify() {

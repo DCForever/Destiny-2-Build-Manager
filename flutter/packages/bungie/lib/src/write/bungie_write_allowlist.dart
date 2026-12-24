@@ -3,6 +3,9 @@ import '../bungie_errors.dart';
 /// Canonical Platform path for the Bungie API root (trailing slash omitted).
 const String kBungiePlatformPathPrefix = '/Platform';
 
+/// Only HTTPS host allowed for non-GET Bungie traffic.
+const String kAllowedBungieHttpsHost = 'www.bungie.net';
+
 /// Exact Apply write endpoint paths under [kBungiePlatformPathPrefix].
 ///
 /// Relative call-site paths (`/Destiny2/Actions/...`) are normalized to these
@@ -53,20 +56,42 @@ bool isAllowedBungieOAuthTokenPath(String path) {
   return normalized == kAllowedBungieOAuthTokenPath;
 }
 
-/// True when a non-GET request to [path] is permitted in production.
+/// True when a non-GET request to [path] is on an allowlisted path.
 bool isAllowedBungieNonGetPath(String path) {
   return isAllowedBungieWritePath(path) || isAllowedBungieOAuthTokenPath(path);
 }
 
-/// Throws [BungieDisallowedWriteException] when [method] is non-GET and
-/// [path] is outside the production write allowlist.
+/// True when [uri] is HTTPS to [kAllowedBungieHttpsHost].
+bool isAllowedBungieNonGetHost(Uri uri) {
+  return uri.scheme.toLowerCase() == 'https' &&
+      uri.host.toLowerCase() == kAllowedBungieHttpsHost;
+}
+
+/// Throws [BungieDisallowedWriteException] when a non-GET request is outside
+/// the production write allowlist.
 ///
-/// GET is always allowed. Call before any network I/O.
+/// Rules (GET is always allowed):
+/// - Method must be POST (PUT / DELETE / PATCH refused even on allowlisted paths)
+/// - Host must be `https://www.bungie.net`
+/// - Path must exactly match one allowlisted write or the OAuth token path
+///
+/// Call before any network I/O.
 void assertAllowedBungieNonGet({
   required String method,
-  required String path,
+  required Uri uri,
 }) {
   if (method.toUpperCase() == 'GET') return;
-  if (isAllowedBungieNonGetPath(path)) return;
-  throw BungieDisallowedWriteException(method: method, path: path);
+
+  final upper = method.toUpperCase();
+  final pathLabel = uri.hasScheme ? uri.toString() : uri.path;
+
+  if (upper != 'POST') {
+    throw BungieDisallowedWriteException(method: method, path: pathLabel);
+  }
+  if (!isAllowedBungieNonGetHost(uri)) {
+    throw BungieDisallowedWriteException(method: method, path: pathLabel);
+  }
+  if (!isAllowedBungieNonGetPath(uri.path)) {
+    throw BungieDisallowedWriteException(method: method, path: uri.path);
+  }
 }
