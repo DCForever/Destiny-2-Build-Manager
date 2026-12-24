@@ -23,13 +23,15 @@ export function runNewUiGuards({
   labels,
   entries,
   paths,
+  base,
   enforceBoundary,
   seedFail,
+  credentialBanOpts,
 } = {}) {
   const resolvedLabels = labels ?? resolvePrLabels();
   const changed =
     entries && paths
-      ? { entries, paths }
+      ? { entries, paths, base }
       : resolveChangedPaths();
   const runBoundary =
     enforceBoundary ??
@@ -40,7 +42,11 @@ export function runNewUiGuards({
     labels: resolvedLabels,
     boundary: [],
     goldenLock: findGoldenLockViolations(changed.entries, resolvedLabels),
-    credentialBan: findCredentialBanViolations(changed.paths),
+    credentialBan: findCredentialBanViolations(changed.paths, {
+      entries: changed.entries,
+      base: changed.base,
+      ...(credentialBanOpts || {}),
+    }),
   };
 
   if (runBoundary) {
