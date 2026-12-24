@@ -121,15 +121,18 @@ class WarlockMatrixBuild {
   /// False when [subclassKey] is empty or not one of the six known keys.
   bool get subclassRecognized => isKnownWarlockSubclass(subclassKey);
 
-  /// Solipsism paired with a known subclass other than Prismatic.
-  ///
-  /// Unresolved subclasses are not reported as this mismatch.
-  bool get solipsismNotPrismatic =>
-      subclassRecognized &&
-      isSolipsismNotPrismatic(
+  /// Shared Solipsism → Prismatic three-way outcome.
+  SolipsismPrismaticStatus get solipsismPrismaticStatus =>
+      resolveSolipsismPrismatic(
         exoticName: exoticName,
         subclassKey: subclassKey,
       );
+
+  /// Solipsism paired with a non-Prismatic subclass (known or unknown/empty).
+  ///
+  /// Unknown/empty is flagged for review (Daniel Dec 21 2026); it does not
+  /// alone block save.
+  bool get solipsismNotPrismatic => solipsismPrismaticStatus.isFlagged;
 }
 
 /// Title-case label for a matrix subclass key.
