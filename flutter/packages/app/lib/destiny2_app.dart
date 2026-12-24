@@ -28,6 +28,8 @@ export 'src/optimizer_constraints_json.dart';
 export 'src/optimizer_isolate.dart';
 export 'src/optimizer_use_cases.dart';
 export 'src/builds/builds_compose_session.dart';
+/// Single SSoT from destiny2_db (BUG-20261224-007); re-export for hosts.
+export 'package:destiny2_db/destiny2_db.dart' show kLocalLibraryMembershipId;
 export 'src/equip/apply_to_character.dart';
 export 'src/presentation/equip_format.dart';
 export 'src/presentation/finish_gaps_format.dart';
