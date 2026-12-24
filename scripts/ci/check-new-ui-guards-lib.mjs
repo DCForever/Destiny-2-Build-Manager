@@ -45,6 +45,12 @@ export const NEW_UI_OUTSIDE_ALLOWLIST = [
   "flutter/apps/windows_host/lib/builds_mock/builds_mock_models.dart",
   "flutter/packages/domain/lib/src/warlock_matrix/parse_warlock_matrix.dart",
   "flutter/packages/domain/lib/src/warlock_matrix/warlock_matrix_build.dart",
+  // DIM share URL unify (FEAT-20261224-014): domain allowlist/parser + callers
+  // when new-UI detail switches to the shared module.
+  "flutter/packages/domain/lib/destiny2_domain.dart",
+  "flutter/packages/domain/lib/src/dim_loadouts/dim_share_url.dart",
+  "flutter/packages/domain/lib/src/dim_loadouts/match_cached_dim_loadout.dart",
+  "flutter/packages/domain/lib/src/pilot_review/pilot_review.dart",
 ];
 
 /** Prefix/glob allow for builds_mock entry files. */

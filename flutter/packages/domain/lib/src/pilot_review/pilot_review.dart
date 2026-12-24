@@ -1,3 +1,4 @@
+import '../dim_loadouts/dim_share_url.dart';
 import 'pilot_identity.dart';
 import 'pilot_perk_requirement.dart';
 import 'pilot_reasons.dart';
@@ -193,11 +194,12 @@ bool _pathsDiffer(List<PilotRecordReview> reviews) {
 }
 
 PilotLinkParts pilotLinkParts(String url) {
-  final uri = Uri.tryParse(url.trim());
-  if (uri == null || uri.host.toLowerCase() != 'dim.gg') {
-    return PilotLinkParts(code: null, path: url.trim());
+  final trimmed = url.trim();
+  final uri = tryParseDimShareInput(trimmed);
+  if (uri == null || !isDimShareHost(uri.host)) {
+    return PilotLinkParts(code: null, path: trimmed);
   }
-  final segments = uri.pathSegments.where((part) => part.isNotEmpty).toList();
+  final segments = dimSharePathSegments(uri);
   final path = segments.isEmpty ? '' : '/${segments.join('/')}';
   return PilotLinkParts(
     code: segments.isEmpty ? null : segments.first,

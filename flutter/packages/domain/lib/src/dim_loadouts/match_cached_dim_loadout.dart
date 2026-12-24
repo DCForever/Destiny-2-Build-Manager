@@ -1,4 +1,5 @@
 import 'cached_dim_loadout.dart';
+import 'dim_share_url.dart';
 
 /// Result of binding a UI build card to one compiled DIM loadout.
 ///
@@ -37,29 +38,6 @@ class CachedDimLoadoutMatch {
 
   /// UI copy when [kind] is [CachedDimLoadoutMatchKind.ambiguous].
   String get ambiguousLabel => 'ambiguous ($ambiguousCount loadouts)';
-}
-
-/// Parse `dim.gg/<shareId>` or `dim.gg/<shareId>/…` (optional scheme).
-///
-/// Returns null when the host is not dim.gg or the path has no share segment.
-String? parseDimGgShareId(String? link) {
-  if (link == null) return null;
-  final trimmed = link.trim();
-  if (trimmed.isEmpty) return null;
-
-  var candidate = trimmed;
-  if (!candidate.contains('://')) {
-    candidate = 'https://$candidate';
-  }
-  final uri = Uri.tryParse(candidate);
-  if (uri == null) return null;
-  final host = uri.host.toLowerCase();
-  if (host != 'dim.gg' && host != 'www.dim.gg') return null;
-  final segments =
-      uri.pathSegments.where((part) => part.isNotEmpty).toList(growable: false);
-  if (segments.isEmpty) return null;
-  final shareId = segments.first.trim();
-  return shareId.isEmpty ? null : shareId;
 }
 
 /// Bind a card to a compiled loadout: shareId first, then exact name.
