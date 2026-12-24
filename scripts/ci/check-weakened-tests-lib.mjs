@@ -690,6 +690,25 @@ export function testQuotesDeletedProductionPath(cleanSrc, deletedProd) {
   return textQuotesDeletedProductionPath(cleanSrc, deletedProd);
 }
 
+/** Named `reason: '…'` / `reason: "…"` args never grant string-path credit. */
+export function stripReasonNamedArgs(src) {
+  return String(src || "").replace(
+    /\breason\s*:\s*(['"])(?:\\.|(?!\1).)*\1/g,
+    "",
+  );
+}
+
+/**
+ * Assert-line source for string-path credit: value / matcher expressions only.
+ * Drops `reason:` args and lines that are only a quoted string (optional comma).
+ */
+export function assertLineSourceForStringPathCredit(src) {
+  let s = stripReasonNamedArgs(stripComments(src || ""));
+  // Lone string lines inside a multi-line expect are not value/matcher exprs.
+  s = s.replace(/^[ \t]*(['"])((?:\\.|(?!\1).)*)\1[ \t]*,?[ \t]*$/gm, "");
+  return s;
+}
+
 function normalizeDartLineForMatch(line) {
   return stripComments(line || "")
     .replace(/\s+/g, " ")
@@ -737,10 +756,14 @@ export function findEnclosingTestBodyForLine(baseSrc, lineText) {
 
 /**
  * String-path retirement credit for one removed assert line:
- * the removed line itself, or its enclosing `test`/`testWidgets` body in
- * BASE, must exact-quote a deleted production path (including inside
- * `_read('…')` / local assignments in that same body). Top-level constants
- * and sibling tests do not count.
+ * (1) the assert's value/matcher expressions exact-quote a deleted path, or
+ * (2) the enclosing `test`/`testWidgets` body in BASE exact-quotes one
+ *     (including `_read('…')` / setup) after stripping `reason:` args.
+ * Top-level constants and sibling tests do not count.
+ *
+ * KNOWN LIMIT: a deleted path named once in a setup line inside the
+ * enclosing test body still credits every removed assert from that same
+ * body (sibling expects with no path of their own). Not tightened here.
  */
 export function removedAssertCoveredByStringPath(
   removedLine,
@@ -751,12 +774,19 @@ export function removedAssertCoveredByStringPath(
   const deleted =
     deletedProd instanceof Set ? deletedProd : new Set(deletedProd || []);
   if (!deleted.size) return false;
-  if (textQuotesDeletedProductionPath(stripComments(removedLine), deleted)) {
+  // Assert-line route: value/matcher only — reason: / lone string lines earn nothing.
+  if (
+    textQuotesDeletedProductionPath(
+      assertLineSourceForStringPathCredit(removedLine),
+      deleted,
+    )
+  ) {
     return true;
   }
+  // Body route (known limit: setup path credits sibling asserts in that body).
   const body = findEnclosingTestBodyForLine(baseSrc, removedLine);
   if (!body) return false;
-  return textQuotesDeletedProductionPath(body, deleted);
+  return textQuotesDeletedProductionPath(stripReasonNamedArgs(body), deleted);
 }
 
 /**
