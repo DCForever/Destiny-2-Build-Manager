@@ -22,6 +22,7 @@ import {
   isValidCredentialBanExemptions,
   loadCredentialBanExemptions,
   parseNameStatus,
+  resolveCredentialBanEventKind,
   resolveCurrentPrNumber,
   resolvePrLabels,
   shouldEnforceBoundary,
@@ -155,6 +156,7 @@ function exemptOpts(files, extra = {}) {
     fileEntry(f.path, f.blob, f.pr !== undefined ? f.pr : TEST_PR),
   );
   return {
+    eventKind: "pull_request",
     currentPrNumber: TEST_PR,
     exemptions: {
       pr: TEST_PR,
@@ -173,6 +175,7 @@ function exemptOpts(files, extra = {}) {
 
 ok("credential ban: no exemption fails", () => {
   const v = findCredentialBanViolations([BUNGIE_SAFE], {
+    eventKind: "pull_request",
     currentPrNumber: TEST_PR,
     exemptions: { pr: 0, reason: "none", files: [] },
     entries: [{ status: "M", path: BUNGIE_SAFE }],
@@ -281,6 +284,7 @@ ok("credential ban: malformed or missing exemptions falls back to full ban", () 
     throw new Error("missing files array must be invalid");
   }
   const missing = loadCredentialBanExemptions({
+    eventKind: "pull_request",
     currentPrNumber: TEST_PR,
     readFile: () => {
       throw new Error("ENOENT");
@@ -288,11 +292,13 @@ ok("credential ban: malformed or missing exemptions falls back to full ban", () 
   });
   if (missing.ok) throw new Error("missing file must fail closed");
   const malformed = loadCredentialBanExemptions({
+    eventKind: "pull_request",
     currentPrNumber: TEST_PR,
     readFile: () => "{ not json",
   });
   if (malformed.ok) throw new Error("malformed JSON must fail closed");
   const vMissing = findCredentialBanViolations([BUNGIE_SAFE], {
+    eventKind: "pull_request",
     currentPrNumber: TEST_PR,
     exemptions: null,
     entries: [{ status: "M", path: BUNGIE_SAFE }],
@@ -301,6 +307,7 @@ ok("credential ban: malformed or missing exemptions falls back to full ban", () 
     throw new Error("missing exemptions must apply full ban");
   }
   const vBad = findCredentialBanViolations([BUNGIE_SAFE], {
+    eventKind: "pull_request",
     currentPrNumber: TEST_PR,
     exemptions: { pr: 1, reason: "x", files: "nope" },
     entries: [{ status: "M", path: BUNGIE_SAFE }],
@@ -318,6 +325,7 @@ ok("credential ban: empty or whitespace reason fails closed", () => {
     throw new Error("whitespace-only reason must be invalid");
   }
   const loaded = loadCredentialBanExemptions({
+    eventKind: "pull_request",
     currentPrNumber: TEST_PR,
     exemptions: { pr: 0, reason: "  ", files: [] },
   });
@@ -337,6 +345,7 @@ ok("credential ban: duplicate path entries fail closed", () => {
     throw new Error("duplicate paths must be invalid");
   }
   const loaded = loadCredentialBanExemptions({
+    eventKind: "pull_request",
     currentPrNumber: TEST_PR,
     exemptions: dup,
   });
@@ -345,6 +354,7 @@ ok("credential ban: duplicate path entries fail closed", () => {
 
 ok("credential ban: wrong entry pr fails closed", () => {
   const loaded = loadCredentialBanExemptions({
+    eventKind: "pull_request",
     currentPrNumber: TEST_PR,
     exemptions: {
       pr: TEST_PR,
@@ -375,6 +385,7 @@ ok("credential ban: missing current PR number fails closed", () => {
     throw new Error("GITHUB_REF refs/pull/N/merge must yield N");
   }
   const loaded = loadCredentialBanExemptions({
+    eventKind: "pull_request",
     currentPrNumber: null,
     exemptions: {
       pr: TEST_PR,
@@ -384,6 +395,7 @@ ok("credential ban: missing current PR number fails closed", () => {
   });
   if (loaded.ok) throw new Error("missing PR number must fail closed");
   const v = findCredentialBanViolations([BUNGIE_SAFE], {
+    eventKind: "pull_request",
     currentPrNumber: null,
     exemptions: {
       pr: TEST_PR,
@@ -430,6 +442,7 @@ ok("credential ban: exemptions control file path is not self-banned", () => {
   const v = findCredentialBanViolations(
     [CREDENTIAL_BAN_EXEMPTIONS_REL, BUNGIE_SAFE],
     {
+      eventKind: "pull_request",
       currentPrNumber: TEST_PR,
       exemptions: { pr: 0, reason: "none", files: [] },
       entries: [
@@ -527,25 +540,34 @@ ok("credential ban: removed diff lines are scanned for AUTH_SYMBOL", () => {
   }
 });
 
-ok("credential ban: missing base fails closed (diff scan not skipped)", () => {
+ok("credential ban: missing base fails closed (stubbed git succeeds)", () => {
+  // Blob lookup succeeds via stub; only the missing-base gate must fire.
+  // (Real git would fail rev-parse for this fake path and mask the mutation.)
   const v = findCredentialBanViolations([BUNGIE_SAFE], {
+    eventKind: "pull_request",
     currentPrNumber: TEST_PR,
     exemptions: {
       pr: TEST_PR,
       reason: "test",
       files: [fileEntry(BUNGIE_SAFE, CLEAN_BLOB)],
     },
-    blobByPath: { [BUNGIE_SAFE]: CLEAN_BLOB },
     entries: [{ status: "M", path: BUNGIE_SAFE }],
-    // no base, no diffByPath — must fail closed
+    // no base, no diffByPath, no blobByPath
+    sh: (cmd) => {
+      if (String(cmd).includes("rev-parse")) return CLEAN_BLOB;
+      throw new Error(`unexpected sh: ${cmd}`);
+    },
   });
   if (!v.includes(BUNGIE_SAFE)) {
     throw new Error("missing base must fail closed, not skip diff scan");
   }
 });
 
-ok("credential ban: blob lookup failure counts as violation", () => {
+ok("credential ban: blob lookup failure counts as violation (diff would succeed)", () => {
+  // rev-parse throws; git diff would return a clean patch. Ignoring the
+  // rev-parse failure must not fall through to a clean exemption.
   const v = findCredentialBanViolations([BUNGIE_SAFE], {
+    eventKind: "pull_request",
     currentPrNumber: TEST_PR,
     exemptions: {
       pr: TEST_PR,
@@ -554,12 +576,151 @@ ok("credential ban: blob lookup failure counts as violation", () => {
     },
     base: "origin/main",
     entries: [{ status: "M", path: BUNGIE_SAFE }],
-    sh: () => {
-      throw new Error("rev-parse failed");
+    sh: (cmd) => {
+      if (String(cmd).includes("rev-parse")) {
+        throw new Error("rev-parse failed");
+      }
+      if (String(cmd).includes("git diff")) {
+        return [
+          "diff --git a/x b/x",
+          "--- a/x",
+          "+++ b/x",
+          "@@ -1 +1,2 @@",
+          " void base() {}",
+          "+void safeFix() {}",
+        ].join("\n");
+      }
+      throw new Error(`unexpected sh: ${cmd}`);
     },
   });
   if (!v.includes(BUNGIE_SAFE)) {
     throw new Error("blob lookup failure must be a violation");
+  }
+});
+
+ok("credential ban: wrong top-level pr fails closed", () => {
+  const loaded = loadCredentialBanExemptions({
+    eventKind: "pull_request",
+    currentPrNumber: TEST_PR,
+    exemptions: {
+      pr: 999,
+      reason: "wrong top-level pr",
+      files: [fileEntry(BUNGIE_SAFE, CLEAN_BLOB, TEST_PR)],
+    },
+  });
+  if (loaded.ok) throw new Error("wrong top-level pr must fail closed");
+  const v = findCredentialBanViolations([BUNGIE_SAFE], {
+    eventKind: "pull_request",
+    currentPrNumber: TEST_PR,
+    exemptions: {
+      pr: 999,
+      reason: "wrong top-level pr",
+      files: [fileEntry(BUNGIE_SAFE, CLEAN_BLOB, TEST_PR)],
+    },
+    blobByPath: { [BUNGIE_SAFE]: CLEAN_BLOB },
+    diffByPath: { [BUNGIE_SAFE]: "void safe() {}\n" },
+    base: "origin/main",
+    entries: [{ status: "M", path: BUNGIE_SAFE }],
+  });
+  if (!v.includes(BUNGIE_SAFE)) {
+    throw new Error("wrong top-level pr must keep the ban");
+  }
+});
+
+ok("credential ban: push event matching blob passes (no pr match required)", () => {
+  if (resolveCredentialBanEventKind({ env: { GITHUB_EVENT_NAME: "push" } }) !== "push_like") {
+    throw new Error("push must be push_like");
+  }
+  if (
+    resolveCredentialBanEventKind({
+      env: { GITHUB_EVENT_NAME: "workflow_dispatch" },
+    }) !== "push_like"
+  ) {
+    throw new Error("workflow_dispatch must be push_like");
+  }
+  const v = findCredentialBanViolations([BUNGIE_SAFE], {
+    eventKind: "push_like",
+    // no currentPrNumber — push has no PR
+    exemptions: {
+      pr: 166,
+      reason: "merged exemption",
+      files: [fileEntry(BUNGIE_SAFE, CLEAN_BLOB, 166)],
+    },
+    blobByPath: { [BUNGIE_SAFE]: CLEAN_BLOB },
+    diffByPath: { [BUNGIE_SAFE]: "void safeFix() {}\n" },
+    base: "origin/main",
+    entries: [{ status: "M", path: BUNGIE_SAFE }],
+  });
+  if (v.length) {
+    throw new Error(`push+matching blob must pass, got ${JSON.stringify(v)}`);
+  }
+});
+
+ok("credential ban: push event stale blob fails", () => {
+  const v = findCredentialBanViolations([BUNGIE_SAFE], {
+    eventKind: "push_like",
+    exemptions: {
+      pr: 166,
+      reason: "merged exemption",
+      files: [fileEntry(BUNGIE_SAFE, STALE_BLOB, 166)],
+    },
+    blobByPath: { [BUNGIE_SAFE]: CLEAN_BLOB },
+    diffByPath: { [BUNGIE_SAFE]: "void safeFix() {}\n" },
+    base: "origin/main",
+    entries: [{ status: "M", path: BUNGIE_SAFE }],
+  });
+  if (!v.includes(BUNGIE_SAFE)) {
+    throw new Error("push+stale blob must fail");
+  }
+});
+
+ok("credential ban: push event with no entry fails", () => {
+  const v = findCredentialBanViolations([BUNGIE_SAFE], {
+    eventKind: "push_like",
+    exemptions: { pr: 0, reason: "none", files: [] },
+    blobByPath: { [BUNGIE_SAFE]: CLEAN_BLOB },
+    diffByPath: { [BUNGIE_SAFE]: "void safeFix() {}\n" },
+    base: "origin/main",
+    entries: [{ status: "M", path: BUNGIE_SAFE }],
+  });
+  if (!v.includes(BUNGIE_SAFE)) {
+    throw new Error("push with no entry must fail");
+  }
+});
+
+ok("credential ban: unknown event type gives full ban", () => {
+  if (resolveCredentialBanEventKind({ env: {} }) !== null) {
+    throw new Error("unset event name must be unknown");
+  }
+  if (
+    resolveCredentialBanEventKind({ env: { GITHUB_EVENT_NAME: "schedule" } }) !==
+    null
+  ) {
+    throw new Error("unknown event must be null");
+  }
+  const loaded = loadCredentialBanExemptions({
+    eventKind: null,
+    exemptions: {
+      pr: TEST_PR,
+      reason: "ok",
+      files: [fileEntry(BUNGIE_SAFE, CLEAN_BLOB)],
+    },
+  });
+  if (loaded.ok) throw new Error("unknown event must fail closed on load");
+  const v = findCredentialBanViolations([BUNGIE_SAFE], {
+    eventKind: null,
+    exemptions: {
+      pr: TEST_PR,
+      reason: "ok",
+      files: [fileEntry(BUNGIE_SAFE, CLEAN_BLOB)],
+    },
+    blobByPath: { [BUNGIE_SAFE]: CLEAN_BLOB },
+    diffByPath: { [BUNGIE_SAFE]: "void safe() {}\n" },
+    base: "origin/main",
+    entries: [{ status: "M", path: BUNGIE_SAFE }],
+  });
+  if (!v.includes(BUNGIE_SAFE)) {
+    throw new Error("unknown event must apply full ban");
   }
 });
 
@@ -578,6 +739,7 @@ ok("credential ban: self-ban skip is exact path only", () => {
   const v = findCredentialBanViolations(
     [widened],
     {
+      eventKind: "pull_request",
       currentPrNumber: TEST_PR,
       exemptions: { pr: 0, reason: "none", files: [] },
       entries: [{ status: "A", path: widened }],
@@ -768,6 +930,7 @@ ok("credential ban: real-git integration (rev-parse + diff, no stubs)", () => {
     shIn('git commit -m fix');
     const blob = shIn(`git rev-parse HEAD:${rel}`);
     const vPass = findCredentialBanViolations([rel], {
+      eventKind: "pull_request",
       currentPrNumber: TEST_PR,
       exemptions: {
         pr: TEST_PR,
@@ -792,6 +955,7 @@ ok("credential ban: real-git integration (rev-parse + diff, no stubs)", () => {
     shIn('git commit -m secret');
     const blob2 = shIn(`git rev-parse HEAD:${rel}`);
     const vFail = findCredentialBanViolations([rel], {
+      eventKind: "pull_request",
       currentPrNumber: TEST_PR,
       exemptions: {
         pr: TEST_PR,

@@ -1,6 +1,20 @@
 /**
  * Shared helpers for new-UI CI guards (boundary / golden lock / credential ban).
  * Invoked from measure-size-risk.mjs (no .github edit).
+ *
+ * Credential-ban exemptions (`scripts/ci/credential-ban-exemptions.json`):
+ * - Shape: { pr, reason, files: [{ path, blob, pr }] }. reason must be
+ *   non-empty after trim; duplicate paths fail closed.
+ * - pull_request: exempt only when exact path + exact HEAD blob match, added
+ *   and removed diff lines have no AUTH_SYMBOL hit, and every entry.pr (plus
+ *   top-level pr when files non-empty) equals the current PR number from
+ *   GITHUB_REF / event payload. Unreadable PR number ⇒ full ban.
+ * - push / workflow_dispatch (post-merge on main): pr match is not required
+ *   (there is no PR). Exact path + exact HEAD blob still required; stale
+ *   blobs fail. Reason / duplicate / rename-from rules still apply.
+ * - Unknown or unset GITHUB_EVENT_NAME ⇒ full ban (fail closed).
+ * - Deleted and rename-from (old) banned paths are never exempt.
+ * - The exemptions control file path itself is skipped from /credential/i.
  */
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -65,6 +79,27 @@ export function defaultCredentialBanExemptionsPath() {
  */
 export function shellQuote(value) {
   return `'${String(value).replace(/'/g, `'\\''`)}'`;
+}
+
+/**
+ * Classify CI event for credential-ban exemption policy.
+ * @param {{ env?: NodeJS.ProcessEnv, eventKind?: string|null }} [opts]
+ * @returns {"pull_request"|"push_like"|null} null = unknown → full ban
+ */
+export function resolveCredentialBanEventKind(opts = {}) {
+  if (opts.eventKind !== undefined) {
+    const k = opts.eventKind;
+    if (k === "pull_request" || k === "push_like") return k;
+    return null;
+  }
+  const env = opts.env || process.env;
+  const name = String(env.GITHUB_EVENT_NAME || "").trim();
+  if (!name) return null;
+  if (name === "pull_request" || name === "pull_request_target") {
+    return "pull_request";
+  }
+  if (name === "push" || name === "workflow_dispatch") return "push_like";
+  return null;
 }
 
 /**
@@ -145,48 +180,64 @@ export function isValidCredentialBanExemptions(data) {
 }
 
 /**
- * Load exemptions; missing/unreadable/malformed/wrong-pr → { ok: false } (full ban).
- * When files is non-empty, every entry.pr and top-level pr must equal currentPr.
- * If the current PR number cannot be read, fail closed.
+ * Load exemptions; missing/unreadable/malformed/wrong-pr/unknown-event →
+ * { ok: false } (full ban).
+ *
+ * pull_request: when files non-empty, every entry.pr and top-level pr must
+ * equal currentPr; unread PR number ⇒ full ban.
+ * push / workflow_dispatch: pr match not required (blob pin is enough).
+ * Unknown event kind ⇒ full ban.
+ *
  * @param {{
  *   readFile?: typeof readFileSync,
  *   exemptionPath?: string,
  *   exemptions?: object | null,
  *   env?: NodeJS.ProcessEnv,
  *   currentPrNumber?: number | null,
+ *   eventKind?: string | null,
  * }} [opts]
  */
 export function loadCredentialBanExemptions(opts = {}) {
+  const eventKind = resolveCredentialBanEventKind(opts);
+  if (eventKind == null) {
+    return { ok: false, files: [], eventKind: null };
+  }
+
   const currentPr =
     opts.currentPrNumber !== undefined
       ? opts.currentPrNumber
       : resolveCurrentPrNumber(opts);
-  // Fail closed when PR number is unavailable (required for entry.pr checks).
-  if (currentPr == null || !Number.isFinite(currentPr) || currentPr <= 0) {
-    return { ok: false, files: [] };
-  }
 
   const finalize = (data) => {
-    if (!isValidCredentialBanExemptions(data)) return { ok: false, files: [] };
-    if (data.files.length > 0) {
-      if (data.pr !== currentPr) return { ok: false, files: [] };
-      for (const f of data.files) {
-        if (f.pr !== currentPr) return { ok: false, files: [] };
+    if (!isValidCredentialBanExemptions(data)) {
+      return { ok: false, files: [], eventKind };
+    }
+    if (eventKind === "pull_request") {
+      if (currentPr == null || !Number.isFinite(currentPr) || currentPr <= 0) {
+        return { ok: false, files: [], eventKind };
+      }
+      if (data.files.length > 0) {
+        if (data.pr !== currentPr) return { ok: false, files: [], eventKind };
+        for (const f of data.files) {
+          if (f.pr !== currentPr) return { ok: false, files: [], eventKind };
+        }
       }
     }
+    // push_like: skip pr equality; path+blob checked later.
     return {
       ok: true,
       pr: data.pr,
       reason: data.reason,
       files: data.files,
-      currentPr,
+      currentPr: currentPr ?? null,
+      eventKind,
     };
   };
 
   if (opts.exemptions !== undefined) {
     const data = opts.exemptions;
-    if (data === null) return { ok: false, files: [] };
-    if (data && data.ok === false) return { ok: false, files: [] };
+    if (data === null) return { ok: false, files: [], eventKind };
+    if (data && data.ok === false) return { ok: false, files: [], eventKind };
     return finalize(data);
   }
   const readFile = opts.readFile || readFileSync;
@@ -195,7 +246,7 @@ export function loadCredentialBanExemptions(opts = {}) {
     const raw = readFile(path, "utf8");
     return finalize(JSON.parse(raw));
   } catch {
-    return { ok: false, files: [] };
+    return { ok: false, files: [], eventKind };
   }
 }
 
