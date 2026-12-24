@@ -439,6 +439,22 @@ Future<BuildDetail?> updateUserBuild(
     now: ts,
   );
 
+  // DBR-BLD-009 / DAC-VAR-004a: confirmed in-place tree change wipes every
+  // variant kit to an empty legal baseline for the new tree.
+  if (changedIdentity.contains('subclass')) {
+    final emptyKitJson = subclassKitPiecesToJson(const SubclassKit());
+    final variants = await listVariants(db, buildId);
+    for (final variant in variants) {
+      await updateVariantRecord(
+        db,
+        buildId,
+        variant.id,
+        subclassKit: Value(emptyKitJson),
+        now: ts,
+      );
+    }
+  }
+
   return getBuildDetail(db, userId, buildId);
 }
 
