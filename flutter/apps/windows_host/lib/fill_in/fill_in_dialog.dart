@@ -682,7 +682,9 @@ class _FillInDialogState extends State<FillInDialog> {
             Text(
               result.exoticArmorUnknown
                   ? "Exotic armor unknown: can't confirm Solipsism/Prismatic."
-                  : 'Solipsism is flagged: subclass is not Prismatic.',
+                  : result.solipsismNeedsReview
+                      ? 'Solipsism is flagged: subclass unknown — review before use.'
+                      : 'Solipsism is flagged: subclass is not Prismatic.',
               key: const Key('fill_in_solipsism_flag'),
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),

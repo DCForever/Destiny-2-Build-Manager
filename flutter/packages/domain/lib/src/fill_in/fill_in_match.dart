@@ -55,14 +55,16 @@ FillInBuildResult _matchBuild(
   );
 }
 
-/// Fill In Solipsism gate — fail closed vs silent OK.
+/// Fill In Solipsism gate — shared [resolveSolipsismPrismatic] three-way.
 ///
-/// - [FillInSolipsismFlag.notPrismatic]: exotic name is literally Solipsism on
-///   a known non-Prismatic subclass (any guardian class).
-/// - [FillInSolipsismFlag.exoticArmorUnknown]: Warlock only — null exotic name
-///   or unknown subclass, so Solipsism/Prismatic cannot be confirmed.
-/// - Titan / Hunter: null exotic / unknown subclass → [FillInSolipsismFlag.none]
-///   (never a false Solipsism warning from missing fields).
+/// - [FillInSolipsismFlag.notPrismatic]: Solipsism on a known non-Prismatic
+///   subclass (any guardian class).
+/// - [FillInSolipsismFlag.needsReview]: Solipsism with empty/unrecognized
+///   subclass (flagged; save allowed).
+/// - [FillInSolipsismFlag.exoticArmorUnknown]: Warlock only — null/blank exotic
+///   name so Solipsism cannot be confirmed.
+/// - Titan / Hunter: null exotic → [FillInSolipsismFlag.none].
+/// - Non-Solipsism exotic → [FillInSolipsismFlag.none] (unaffected).
 FillInSolipsismFlag resolveFillInSolipsismFlag({
   required GuardianClass guardianClass,
   required String? exoticName,
@@ -70,26 +72,26 @@ FillInSolipsismFlag resolveFillInSolipsismFlag({
 }) {
   final trimmed = exoticName?.trim();
   final hasExotic = trimmed != null && trimmed.isNotEmpty;
-  final knownSubclass = isKnownWarlockSubclass(subclassKey);
 
-  if (hasExotic && knownSubclass) {
-    if (isSolipsismNotPrismatic(
+  if (hasExotic) {
+    switch (resolveSolipsismPrismatic(
       exoticName: trimmed,
       subclassKey: subclassKey,
     )) {
-      return FillInSolipsismFlag.notPrismatic;
+      case SolipsismPrismaticStatus.ok:
+        return FillInSolipsismFlag.none;
+      case SolipsismPrismaticStatus.invalid:
+        return FillInSolipsismFlag.notPrismatic;
+      case SolipsismPrismaticStatus.needsReview:
+        return FillInSolipsismFlag.needsReview;
     }
-    return FillInSolipsismFlag.none;
   }
 
-  // Fail-closed unknown only for Warlock.
+  // Fail-closed missing exotic only for Warlock.
   if (guardianClass != GuardianClass.warlock) {
     return FillInSolipsismFlag.none;
   }
-  if (!hasExotic || !knownSubclass) {
-    return FillInSolipsismFlag.exoticArmorUnknown;
-  }
-  return FillInSolipsismFlag.none;
+  return FillInSolipsismFlag.exoticArmorUnknown;
 }
 
 FillInSlotMatch _matchSlot(
