@@ -260,8 +260,25 @@ class MockBuild {
       exoticArmor.toLowerCase().contains('solipsism') ||
       slots.any((s) => s.pieceName.toLowerCase().contains('solipsism'));
 
-  bool get solipsismNotPrismatic =>
-      usesSolipsism && subclass.toLowerCase() != 'prismatic';
+  /// Shared Solipsism → Prismatic three-way (domain [resolveSolipsismPrismatic]).
+  SolipsismPrismaticStatus get solipsismPrismaticStatus {
+    if (!usesSolipsism) return SolipsismPrismaticStatus.ok;
+    final name = exoticArmor.trim().isNotEmpty
+        ? exoticArmor
+        : slots
+            .map((s) => s.pieceName)
+            .firstWhere(
+              (n) => n.toLowerCase().contains('solipsism'),
+              orElse: () => solipsismExoticName,
+            );
+    return resolveSolipsismPrismatic(
+      exoticName: name,
+      subclassKey: subclass,
+    );
+  }
+
+  /// True when Solipsism is flagged (known-wrong or unknown/empty subclass).
+  bool get solipsismNotPrismatic => solipsismPrismaticStatus.isFlagged;
 
   Set<String> get setIds => {
         for (final s in slots)

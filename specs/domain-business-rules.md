@@ -102,7 +102,7 @@ Identity is what makes two loadouts the “same build” vs a different build.
 | DBR-SUB-008 | Fragment capacity is the **sum** of capacity granted by selected aspects (when known). Zero aspects ⇒ zero fragment capacity. |
 | DBR-SUB-009 | When aspect change reduces fragment capacity, **trim excess** fragments so the kit stays legal (do not leave a silently illegal kit). |
 | DBR-SUB-010 | Abilities and aspects/fragments must match Build **class + tree**; illegal options are not selectable when known. |
-| DBR-SUB-011 | The Warlock exotic class item **Solipsism** works only on the **Prismatic** subclass. A read-only community-matrix build that pairs Solipsism with any other subclass is **flagged** in the list. The flag does not rewrite the source file, change inventory, or equip gear. |
+| DBR-SUB-011 | The Warlock exotic class item **Solipsism** works only on the **Prismatic** subclass. Three outcomes: (1) Solipsism + Prismatic = OK; (2) Solipsism + a **known** non-Prismatic subclass = **invalid** (flagged; save hard-blocked); (3) Solipsism + **unknown/empty** subclass = **flagged for review** but **saving is allowed**. Builds without Solipsism are unaffected. The matrix/list flag does not rewrite the source file, change inventory, or equip gear. |
 
 ---
 
@@ -375,6 +375,10 @@ Working copy remains the vault; this file is enforceable domain SSoT after re-sy
 ### Solipsism subclass flag 2026-10-31
 
 The read-only Warlock community matrix flags Solipsism builds whose subclass is not Prismatic (DBR-SUB-011). The list loads from a local file and does not write that file.
+
+### Solipsism three-way rule 2026-12-21
+
+Daniel (Dec 7 + Dec 21 2026): Solipsism requires Prismatic. Shared `resolveSolipsismPrismatic` — Prismatic OK; known non-Prismatic invalid (save blocked); unknown/empty flagged for review but save allowed. One rule for matrix, Fill In, Builds UI, save gates, and Optimize.
 
 ### Offline contrasting pilot 2026-11-08
 
