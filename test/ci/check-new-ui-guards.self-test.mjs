@@ -541,8 +541,17 @@ ok("credential ban: removed diff lines are scanned for AUTH_SYMBOL", () => {
 });
 
 ok("credential ban: missing base fails closed (stubbed git succeeds)", () => {
-  // Blob lookup succeeds via stub; only the missing-base gate must fire.
+  // Blob lookup succeeds via stub; git diff returns a clean patch so an
+  // unexpected sh throw cannot mask removal of the missing-base check.
   // (Real git would fail rev-parse for this fake path and mask the mutation.)
+  const cleanPatch = [
+    "diff --git a/x b/x",
+    "--- a/x",
+    "+++ b/x",
+    "@@ -1 +1,2 @@",
+    " void base() {}",
+    "+void safeFix() {}",
+  ].join("\n");
   const v = findCredentialBanViolations([BUNGIE_SAFE], {
     eventKind: "pull_request",
     currentPrNumber: TEST_PR,
@@ -555,6 +564,7 @@ ok("credential ban: missing base fails closed (stubbed git succeeds)", () => {
     // no base, no diffByPath, no blobByPath
     sh: (cmd) => {
       if (String(cmd).includes("rev-parse")) return CLEAN_BLOB;
+      if (String(cmd).includes("git diff")) return cleanPatch;
       throw new Error(`unexpected sh: ${cmd}`);
     },
   });
@@ -721,6 +731,147 @@ ok("credential ban: unknown event type gives full ban", () => {
   });
   if (!v.includes(BUNGIE_SAFE)) {
     throw new Error("unknown event must apply full ban");
+  }
+});
+
+ok("credential ban: event kind from GITHUB_EVENT_NAME (CI env path)", () => {
+  // Do not pass eventKind — resolve via env the same way CI does.
+  if (
+    resolveCredentialBanEventKind({
+      env: { GITHUB_EVENT_NAME: "pull_request" },
+    }) !== "pull_request"
+  ) {
+    throw new Error("GITHUB_EVENT_NAME=pull_request must be pr-bound");
+  }
+  if (
+    resolveCredentialBanEventKind({
+      env: { GITHUB_EVENT_NAME: "pull_request_target" },
+    }) !== "pull_request"
+  ) {
+    throw new Error("GITHUB_EVENT_NAME=pull_request_target must be pr-bound");
+  }
+  if (
+    resolveCredentialBanEventKind({ env: { GITHUB_EVENT_NAME: "push" } }) !==
+    "push_like"
+  ) {
+    throw new Error("GITHUB_EVENT_NAME=push must be blob-only");
+  }
+  if (
+    resolveCredentialBanEventKind({
+      env: { GITHUB_EVENT_NAME: "workflow_dispatch" },
+    }) !== "push_like"
+  ) {
+    throw new Error("GITHUB_EVENT_NAME=workflow_dispatch must be blob-only");
+  }
+  if (resolveCredentialBanEventKind({ env: {} }) !== null) {
+    throw new Error("unset GITHUB_EVENT_NAME must be full ban");
+  }
+  if (
+    resolveCredentialBanEventKind({
+      env: { GITHUB_EVENT_NAME: "schedule" },
+    }) !== null
+  ) {
+    throw new Error("unknown GITHUB_EVENT_NAME must be full ban");
+  }
+
+  // pr-bound via env: wrong top-level pr fails closed (load path CI uses).
+  const loadedPr = loadCredentialBanExemptions({
+    env: { GITHUB_EVENT_NAME: "pull_request" },
+    currentPrNumber: TEST_PR,
+    exemptions: {
+      pr: 999,
+      reason: "wrong top-level pr",
+      files: [fileEntry(BUNGIE_SAFE, CLEAN_BLOB, TEST_PR)],
+    },
+  });
+  if (loadedPr.ok) {
+    throw new Error(
+      "env pull_request must enforce top-level pr (pr-bound, not push-like)",
+    );
+  }
+  const loadedTarget = loadCredentialBanExemptions({
+    env: { GITHUB_EVENT_NAME: "pull_request_target" },
+    currentPrNumber: TEST_PR,
+    exemptions: {
+      pr: 999,
+      reason: "wrong top-level pr",
+      files: [fileEntry(BUNGIE_SAFE, CLEAN_BLOB, TEST_PR)],
+    },
+  });
+  if (loadedTarget.ok) {
+    throw new Error(
+      "env pull_request_target must enforce top-level pr (pr-bound)",
+    );
+  }
+
+  // blob-only via env: no currentPrNumber; wrong/old pr still passes on blob.
+  const vPush = findCredentialBanViolations([BUNGIE_SAFE], {
+    env: { GITHUB_EVENT_NAME: "push" },
+    exemptions: {
+      pr: 166,
+      reason: "merged exemption",
+      files: [fileEntry(BUNGIE_SAFE, CLEAN_BLOB, 166)],
+    },
+    blobByPath: { [BUNGIE_SAFE]: CLEAN_BLOB },
+    diffByPath: { [BUNGIE_SAFE]: "void safeFix() {}\n" },
+    base: "origin/main",
+    entries: [{ status: "M", path: BUNGIE_SAFE }],
+  });
+  if (vPush.length) {
+    throw new Error(
+      `env push must pass on matching blob, got ${JSON.stringify(vPush)}`,
+    );
+  }
+  const vDispatch = findCredentialBanViolations([BUNGIE_SAFE], {
+    env: { GITHUB_EVENT_NAME: "workflow_dispatch" },
+    exemptions: {
+      pr: 166,
+      reason: "merged exemption",
+      files: [fileEntry(BUNGIE_SAFE, CLEAN_BLOB, 166)],
+    },
+    blobByPath: { [BUNGIE_SAFE]: CLEAN_BLOB },
+    diffByPath: { [BUNGIE_SAFE]: "void safeFix() {}\n" },
+    base: "origin/main",
+    entries: [{ status: "M", path: BUNGIE_SAFE }],
+  });
+  if (vDispatch.length) {
+    throw new Error(
+      `env workflow_dispatch must pass on matching blob, got ${JSON.stringify(vDispatch)}`,
+    );
+  }
+
+  // unknown / unset via env → full ban even with matching blob.
+  const vUnset = findCredentialBanViolations([BUNGIE_SAFE], {
+    env: {},
+    currentPrNumber: TEST_PR,
+    exemptions: {
+      pr: TEST_PR,
+      reason: "ok",
+      files: [fileEntry(BUNGIE_SAFE, CLEAN_BLOB)],
+    },
+    blobByPath: { [BUNGIE_SAFE]: CLEAN_BLOB },
+    diffByPath: { [BUNGIE_SAFE]: "void safe() {}\n" },
+    base: "origin/main",
+    entries: [{ status: "M", path: BUNGIE_SAFE }],
+  });
+  if (!vUnset.includes(BUNGIE_SAFE)) {
+    throw new Error("unset GITHUB_EVENT_NAME must apply full ban");
+  }
+  const vSchedule = findCredentialBanViolations([BUNGIE_SAFE], {
+    env: { GITHUB_EVENT_NAME: "schedule" },
+    currentPrNumber: TEST_PR,
+    exemptions: {
+      pr: TEST_PR,
+      reason: "ok",
+      files: [fileEntry(BUNGIE_SAFE, CLEAN_BLOB)],
+    },
+    blobByPath: { [BUNGIE_SAFE]: CLEAN_BLOB },
+    diffByPath: { [BUNGIE_SAFE]: "void safe() {}\n" },
+    base: "origin/main",
+    entries: [{ status: "M", path: BUNGIE_SAFE }],
+  });
+  if (!vSchedule.includes(BUNGIE_SAFE)) {
+    throw new Error("unknown GITHUB_EVENT_NAME must apply full ban");
   }
 });
 
