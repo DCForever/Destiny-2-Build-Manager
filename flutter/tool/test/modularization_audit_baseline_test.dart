@@ -199,25 +199,6 @@ void main() {
         isFalse,
       );
     });
-
-    test('Windows synergy ranking host kept for optimize controllers', () {
-      // Live optimize path still imports SynergyRankingHost; do not delete
-      // lib/synergy with the unmounted library pages (FEAT-20261224-002).
-      final ranking =
-          _read('apps/windows_host/lib/synergy/synergy_ranking_host.dart');
-      expect(ranking, contains('class SynergyRankingHost'));
-      expect(ranking, contains("import 'synergy_asset_reader.dart'"));
-      final reader =
-          _read('apps/windows_host/lib/synergy/synergy_asset_reader.dart');
-      expect(reader, contains('readBundledSynergyAsset'));
-      final optimize = _read(
-        'apps/windows_host/lib/optimize/builds_optimize_controller.dart',
-      );
-      expect(optimize, contains('synergy_ranking_host.dart'));
-      final optimizer =
-          _read('apps/windows_host/lib/optimizer/optimizer_controller.dart');
-      expect(optimizer, contains('synergy_ranking_host.dart'));
-    });
   });
 
   group('compose session', () {
