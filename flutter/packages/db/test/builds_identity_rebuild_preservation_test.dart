@@ -193,8 +193,18 @@ void main() {
         stampOverride: 'REBUILDPRESERVE',
       );
       expect(prep.needsUpgrade, isTrue);
-      expect(prep.snapshotPath, isNotNull);
-      expect(File(prep.snapshotPath!).existsSync(), isTrue);
+      expect(
+        prep.snapshotPath,
+        endsWith('app.db.pre-v2-REBUILDPRESERVE'),
+        reason: 'rebuild path must write a stamped pre-v2 snapshot',
+      );
+      final snapFile = File(prep.snapshotPath!);
+      expect(snapFile.existsSync(), isTrue);
+      expect(
+        snapFile.lengthSync(),
+        greaterThan(0),
+        reason: 'pre-rebuild snapshot must be non-empty',
+      );
 
       final db = await openAppDatabaseGuarded(
         dbPath,
