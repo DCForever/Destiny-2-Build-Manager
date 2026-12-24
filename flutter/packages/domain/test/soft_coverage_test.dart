@@ -371,6 +371,38 @@ void main() {
       expect(estimate[ArmorStatName.health], 50);
     });
 
+    // BUG-20261224-010 / DBR-STAT-005: full-loadout estimate must include
+    // mods/fragments/aspects (or mark incomplete when those sources are absent).
+    test(
+      'BUG-20261224-010: armor-only estimate marks incomplete without '
+      'mod/fragment bonuses',
+      () {
+        final claims = [
+          for (final slot in EquipmentSlot.armorSlots)
+            SlotClaim(
+              slot: slot,
+              itemHash: slot.index + 1,
+              itemName: slot.wireName,
+              source: ClaimSource.set,
+              instanceId: 'i-${slot.wireName}',
+            ),
+        ];
+        final inventory = {
+          for (final slot in EquipmentSlot.armorSlots)
+            'i-${slot.wireName}': {ArmorStatName.health: 10},
+        };
+        final estimate = estimateLoadoutStats(claims, inventory);
+        expect(
+          estimate.incomplete,
+          isTrue,
+          reason:
+              'DBR-STAT-005 requires mods/fragments in the full-loadout '
+              'estimate; absent sources must mark incomplete',
+        );
+        expect(estimate[ArmorStatName.health], 50);
+      },
+    );
+
     test('evaluateCoverage attaches softStats when estimate provided', () {
       final result = evaluateCoverage(
         const CoverageEvalInput(
