@@ -8,7 +8,10 @@ enum FillInSolipsismFlag {
   /// Exotic armor is literally Solipsism on a known non-Prismatic subclass.
   notPrismatic,
 
-  /// Warlock fail-closed: exotic armor name missing or subclass unknown —
+  /// Solipsism with empty/unrecognized subclass — flagged for review; save OK.
+  needsReview,
+
+  /// Warlock fail-closed: exotic armor name missing —
   /// cannot confirm Solipsism/Prismatic. Never silent OK on Warlock.
   exoticArmorUnknown,
 }
@@ -62,11 +65,15 @@ class FillInBuildResult {
   bool get solipsismNotPrismatic =>
       solipsismFlag == FillInSolipsismFlag.notPrismatic;
 
-  /// Warlock fail-closed when exotic armor (or subclass) cannot be confirmed.
+  /// Solipsism with empty/unrecognized subclass (review flag; save allowed).
+  bool get solipsismNeedsReview =>
+      solipsismFlag == FillInSolipsismFlag.needsReview;
+
+  /// Warlock fail-closed when exotic armor name cannot be confirmed.
   bool get exoticArmorUnknown =>
       solipsismFlag == FillInSolipsismFlag.exoticArmorUnknown;
 
-  /// Any Solipsism-related warning (Prismatic mismatch or unknown exotic).
+  /// Any Solipsism-related warning (mismatch, needs review, or unknown exotic).
   bool get hasSolipsismWarning =>
       solipsismFlag != FillInSolipsismFlag.none;
 

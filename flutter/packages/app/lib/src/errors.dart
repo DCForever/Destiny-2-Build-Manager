@@ -42,6 +42,9 @@ enum UseCaseErrorCode {
   /// Required synergy link unsatisfied on default save (DBR-SYN-010a).
   requiredLinkUnsatisfied('REQUIRED_LINK_UNSATISFIED'),
 
+  /// Solipsism on a known non-Prismatic subclass (DBR-SUB-011).
+  solipsismRequiresPrismatic('SOLIPSISM_REQUIRES_PRISMATIC'),
+
   /// Optimizer materialize / apply (DART-035).
   invalidCombination('INVALID_COMBINATION'),
   instanceNotOwned('INSTANCE_NOT_OWNED'),

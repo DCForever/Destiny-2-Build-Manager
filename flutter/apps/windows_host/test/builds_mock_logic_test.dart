@@ -1,3 +1,4 @@
+import 'package:destiny2_domain/destiny2_domain.dart';
 import 'package:destiny2_windows_host/builds_mock/builds_mock_fixture.dart';
 import 'package:destiny2_windows_host/builds_mock/builds_mock_logic.dart';
 import 'package:destiny2_windows_host/builds_mock/builds_mock_models.dart';
@@ -73,6 +74,45 @@ void main() {
     expect(
       bad.every((b) => b.subclass.toLowerCase() != 'prismatic'),
       isTrue,
+    );
+  });
+
+  test('Solipsism three-way: Prismatic OK, known-wrong flagged, empty flagged',
+      () {
+    MockBuild sol(String subclass) => MockBuild(
+          id: 'sol-$subclass',
+          name: 'Solipsism synthetic',
+          subclass: subclass,
+          exoticArmor: 'Solipsism',
+          exoticWeapon: '',
+          slots: const [],
+          loop: '',
+          artifact: const MockArtifact(name: '—', season: '—'),
+          setBonuses: const [],
+          stats: const [],
+        );
+
+    expect(sol('Prismatic').solipsismPrismaticStatus, SolipsismPrismaticStatus.ok);
+    expect(sol('Prismatic').solipsismNotPrismatic, isFalse);
+    expect(
+      sol('Strand').solipsismPrismaticStatus,
+      SolipsismPrismaticStatus.invalid,
+    );
+    expect(sol('Strand').solipsismNotPrismatic, isTrue);
+    // Daniel Dec 21: unknown/empty subclass is flagged for review.
+    expect(
+      sol('').solipsismPrismaticStatus,
+      SolipsismPrismaticStatus.needsReview,
+    );
+    expect(sol('').solipsismNotPrismatic, isTrue);
+    expect(
+      sol('Not Stated').solipsismPrismaticStatus,
+      SolipsismPrismaticStatus.needsReview,
+    );
+    expect(sol('Not Stated').solipsismNotPrismatic, isTrue);
+    expect(
+      sol('Solar').copyWith(exoticArmor: 'Aeon Soul').solipsismNotPrismatic,
+      isFalse,
     );
   });
 
