@@ -1413,6 +1413,108 @@ void main() {
       expect((await store.read())!.accessToken, 'acc-public-only');
     });
 
+    test('restore logs omit membership id value (FEAT-20261224-023)', () async {
+      const membershipId = 'mem-restore-privacy-42';
+      final store = MemoryTokenStore();
+      final now = DateTime.now().toUtc();
+      await store.write(
+        BungieTokens(
+          accessToken: 'acc-privacy',
+          refreshToken: 'ref-privacy',
+          expiresAt: now.add(const Duration(minutes: 30)),
+          refreshExpiresAt: now.add(const Duration(days: 1)),
+          bungieMembershipId: membershipId,
+        ),
+      );
+
+      final logs = <String>[];
+      final session = WindowsOAuthSession(
+        clientId: clientId,
+        redirectUri: redirectUri,
+        tokenStore: store,
+        oauthClient: BungieOAuthClient(
+          clientId: clientId,
+          redirectUri: redirectUri,
+          transport: (_) async => throw StateError('must not refresh'),
+        ),
+        browserLauncher: FakeBrowserLauncher(),
+        log: logs.add,
+      );
+
+      await session.restore();
+      expect(session.isSignedIn, isTrue);
+
+      final restoreLogs =
+          logs.where((line) => line.contains('OAuth: restore')).toList();
+      expect(restoreLogs, isNotEmpty);
+      for (final line in restoreLogs) {
+        expect(line, isNot(contains(membershipId)));
+      }
+
+      final loaded =
+          restoreLogs.where((line) => line.contains('loaded')).toList();
+      expect(loaded, isNotEmpty);
+      expect(loaded.single, contains('hasMembership=true'));
+      expect(loaded.single, contains('membershipLen=${membershipId.length}'));
+    });
+
+    test(
+        'restore refresh-OK log omits membership id value (FEAT-20261224-023)',
+        () async {
+      const membershipId = 'mem-refresh-privacy-99';
+      final store = MemoryTokenStore();
+      final now = DateTime.now().toUtc();
+      await store.write(
+        BungieTokens(
+          accessToken: 'acc-old',
+          refreshToken: 'ref-live',
+          expiresAt: now.subtract(const Duration(minutes: 1)),
+          refreshExpiresAt: now.add(const Duration(days: 1)),
+          bungieMembershipId: membershipId,
+        ),
+      );
+
+      final logs = <String>[];
+      final session = WindowsOAuthSession(
+        clientId: clientId,
+        redirectUri: redirectUri,
+        tokenStore: store,
+        oauthClient: BungieOAuthClient(
+          clientId: clientId,
+          redirectUri: redirectUri,
+          transport: (_) async => BungieHttpResponse(
+            statusCode: 200,
+            body: jsonEncode(rawTokenResponse(
+              access: 'acc-new',
+              refresh: 'ref-new',
+              membershipId: membershipId,
+            )),
+          ),
+        ),
+        browserLauncher: FakeBrowserLauncher(),
+        log: logs.add,
+      );
+
+      await session.restore();
+      expect(session.isSignedIn, isTrue);
+
+      final restoreLogs =
+          logs.where((line) => line.contains('OAuth: restore')).toList();
+      expect(restoreLogs, isNotEmpty);
+      for (final line in restoreLogs) {
+        expect(line, isNot(contains(membershipId)));
+      }
+
+      final refreshOk =
+          restoreLogs.where((line) => line.contains('refresh OK')).toList();
+      expect(refreshOk, isNotEmpty);
+      expect(refreshOk.single, contains('signedIn=true'));
+      expect(
+        refreshOk.single,
+        contains('membershipLen=${membershipId.length}'),
+      );
+    });
+
     test('restore clears access-only session when access expired', () async {
       final store = MemoryTokenStore();
       final now = DateTime.now().toUtc();
