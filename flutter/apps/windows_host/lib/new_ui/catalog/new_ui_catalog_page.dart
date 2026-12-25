@@ -1,7 +1,9 @@
 import 'package:destiny2_manifest/destiny2_manifest.dart';
+import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/new_ui_tokens.dart';
+import '../widgets/new_ui_empty_state.dart';
 import 'new_ui_catalog_chips.dart';
 import 'new_ui_catalog_models.dart';
 import 'new_ui_catalog_rail.dart';
@@ -33,6 +35,12 @@ class NewUiCatalogPage extends StatefulWidget {
     this.loading = false,
     this.error,
     this.actionMessage,
+    this.emptyKind = CatalogEmptyKind.generic,
+    this.emptyMessage = 'Nothing to show in Catalog.',
+    this.onClearFilters,
+    this.onReload,
+    this.onSync,
+    this.onOpenSettings,
   });
 
   final List<NewUiCatalogOwnedRow> rows;
@@ -55,6 +63,17 @@ class NewUiCatalogPage extends StatefulWidget {
 
   /// Host Catalog action toast (sign-in / save / apply errors).
   final String? actionMessage;
+
+  /// Empty reason when [rows] (or the filtered view) is empty.
+  final CatalogEmptyKind emptyKind;
+
+  /// Plain-language empty copy from the host (no exception text).
+  final String emptyMessage;
+
+  final VoidCallback? onClearFilters;
+  final VoidCallback? onReload;
+  final VoidCallback? onSync;
+  final VoidCallback? onOpenSettings;
 
   @override
   State<NewUiCatalogPage> createState() => _NewUiCatalogPageState();
@@ -201,7 +220,9 @@ class _NewUiCatalogPageState extends State<NewUiCatalogPage> {
                                   style: TextStyle(color: tokens.muted),
                                 ),
                               )
-                            : NewUiCatalogTable(rows: filtered),
+                            : filtered.isEmpty
+                                ? _emptyBody(filteredEmpty: true)
+                                : NewUiCatalogTable(rows: filtered),
                   ),
                 ],
               ),
@@ -209,6 +230,33 @@ class _NewUiCatalogPageState extends State<NewUiCatalogPage> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _emptyBody({required bool filteredEmpty}) {
+    final filterDriven = filteredEmpty &&
+        (widget.rows.isNotEmpty ||
+            widget.queryController.text.trim().isNotEmpty ||
+            !isFacetEmpty(_facet) ||
+            !isFacetEmpty(widget.slots) ||
+            !isFacetEmpty(widget.elements) ||
+            !isFacetEmpty(widget.classNames) ||
+            !isFacetEmpty(widget.synergies) ||
+            widget.exotic != null);
+    final kind =
+        filterDriven ? CatalogEmptyKind.zeroMatch : widget.emptyKind;
+    final message = filterDriven
+        ? 'No items match the current filters.'
+        : widget.emptyMessage;
+    return NewUiEmptyState.catalog(
+      kind: kind,
+      message: message,
+      onClearFilters: kind == CatalogEmptyKind.zeroMatch
+          ? widget.onClearFilters
+          : null,
+      onReload: widget.onReload,
+      onSync: widget.onSync,
+      onOpenSettings: widget.onOpenSettings,
     );
   }
 }

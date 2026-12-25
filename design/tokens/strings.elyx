@@ -19,7 +19,11 @@ export catalog = tokens {
   colSlot: "SLOT",
   colSet: "SET",
   colTopStat: "TOP STAT",
-  colOwned: "OWNED"
+  colOwned: "OWNED",
+  emptyZeroMatch: "No items match the current filters.",
+  emptyClearFilters: "Clear filters",
+  emptySignedOut: "Sign in to see your owned armor.",
+  emptyMissingManifest: "Manifest data is missing. Open Settings and refresh the manifest."
 }
 
 export builds = tokens {
@@ -33,7 +37,9 @@ export builds = tokens {
   exoticWeapon: "EXOTIC WEAPON",
   recentApplies: "Recent applies",
   noApplies: "No applies yet",
-  showingCount: "8 of 1,745"
+  showingCount: "8 of 1,745",
+  emptyZeroMatch: "No builds match the current filters.",
+  emptyClearFilters: "Clear filters"
 }
 
 export detail = tokens {
