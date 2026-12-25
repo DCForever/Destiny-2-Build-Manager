@@ -7,7 +7,18 @@ Shared **neutral readable** design tokens and **FlapBoard layout contracts** for
 | Pub name | `destiny2_ui_tokens` |
 | Path | `packages/ui_tokens` |
 | Runtime deps | **SDK only** (no Flutter / Jaspr / IO) |
-| Source of truth (product design) | repo root [`DESIGN.md`](../../DESIGN.md) (palette values live here) |
+| Source of truth (New UI) | repo [`design/tokens/*.elyx`](../../design/tokens/) — **not** this package |
+| This package | **Legacy Neutral** palette for non–New-UI surfaces |
+
+## Token SSOT split (FEAT-20261224-037)
+
+| Layer | Palette | Used by |
+| ----- | ------- | ------- |
+| [`design/tokens/*.elyx`](../../design/tokens/) | New UI dark `#0e141b` / signal `#4cc9e0` (+ light overrides) | Windows New UI (`NewUiTokens` in `windows_host`) |
+| This package (`FlapColorTokens`) | **Neutral** charcoal `#121212` / stage `#f5f5f5` | Legacy Flap screens: Sets/Synergy/Builds (toggle off), Catalog (old), Settings chrome via `buildFlapTheme`, `ui_flutter` catalog widgets, Jaspr `web_host` CSS vars |
+| [`DESIGN.md`](../../DESIGN.md) Neon void `#05050f` / `#00e5ff` | **Superseded** for product UI | Historical Open Design export; not consumed by New UI or Neutral |
+
+New UI values must not be copied into this package. Drift between `design/tokens/` and `NewUiTokens` is enforced by `windows_host` `new_ui_tokens_elyx_ssot_test.dart`.
 
 ## Why pure Dart?
 
@@ -15,7 +26,7 @@ Port architecture ([docs/multiplatform-dart-port-decisions.md](../../docs/multip
 
 ## Colors
 
-**Dual face (Flutter product choice):**
+**Dual face (legacy Neutral — Flutter product choice for non–New-UI):**
 
 | Face | Mode | Character |
 | ---- | ---- | --------- |
