@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 
 import '../app_database.dart';
+import '../open_app_database.dart';
 import '../schema_notes.dart';
 
 /// Core tables used for product-shape detection and row-count reporting.
@@ -129,8 +130,11 @@ class LegacyDbImportException implements Exception {
 /// Pure-Dart importer: Next `.cache/app.db` → platform StorageRoot `app.db`.
 ///
 /// **Dry-run** opens source read-only, validates product shape, reports counts.
-/// **Apply** backups target (if any), copies source → target, opens with
-/// [AppDatabase.file] so DART-014 ensure* upgrades heal schema, then closes.
+/// **Apply** backups target (if any), copies source → target, opens so
+/// DART-014 ensure* upgrades heal schema, then closes.
+///
+/// File opens after copy must use [openAppDatabaseGuarded] so a mid-migration
+/// failure restores the pre-vN snapshot (BUG-20261224-003).
 ///
 /// Import mode is **full replace** (not merge). Hosts should restart after apply
 /// so a single lifetime DB connection rebinds to the new file.
@@ -246,10 +250,14 @@ class LegacyDbImporter {
   /// Apply import after validation. Refuses when dry-run would set canApply false.
   ///
   /// [priorPlan] is re-validated; if null, dry-run runs first.
+  ///
+  /// [upgradeHook] / [stampOverride] are test-only (BUG-20261224-003).
   Future<LegacyDbImportResult> apply({
     required String sourcePath,
     required String targetPath,
     LegacyDbImportPlan? priorPlan,
+    AppDatabaseUpgradeHook? upgradeHook,
+    String? stampOverride,
   }) async {
     final plan = priorPlan ??
         await dryRun(sourcePath: sourcePath, targetPath: targetPath);
@@ -298,8 +306,13 @@ class LegacyDbImporter {
       throw LegacyDbImportException('Failed to write target: $e');
     }
 
-    // Open with Drift so ensure* upgrades heal late columns, then close.
-    final db = AppDatabase.file(target.path);
+    // Open via openAppDatabaseGuarded so ensure* upgrades heal late columns
+    // and a mid-migration failure restores the pre-vN snapshot, then close.
+    final db = await openAppDatabaseGuarded(
+      target.path,
+      upgradeHook: upgradeHook,
+      stampOverride: stampOverride,
+    );
     try {
       await db.customSelect('SELECT 1').get();
       final counts = await _countTables(db);

@@ -30,6 +30,8 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  # Seed v1 fixtures for migration restore proofs (BUG-20261224-003).
+  sqlite3: ^3.5.0
 
 flutter:
   uses-material-design: true
