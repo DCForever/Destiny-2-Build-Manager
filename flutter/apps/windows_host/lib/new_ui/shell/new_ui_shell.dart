@@ -50,34 +50,38 @@ class NewUiShell extends StatelessWidget {
         children: [
           ColoredBox(
             color: tokens.panel,
-            child: NavigationRail(
+            child: SizedBox(
               key: const Key('new_ui_nav_rail'),
-              selectedIndex: selectedIndex,
-              onDestinationSelected: onDestinationSelected,
-              labelType: NavigationRailLabelType.all,
-              backgroundColor: Colors.transparent,
-              destinations: const [
-                NavigationRailDestination(
-                  icon: Icon(Icons.inventory_2_outlined),
-                  selectedIcon: Icon(Icons.inventory_2),
-                  label: Text('Catalog'),
-                ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.dashboard_customize_outlined),
-                  selectedIcon: Icon(Icons.dashboard_customize),
-                  label: Text('Sets'),
-                ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.construction_outlined),
-                  selectedIcon: Icon(Icons.construction),
-                  label: Text('Builds'),
-                ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.settings_outlined),
-                  selectedIcon: Icon(Icons.settings),
-                  label: Text('Settings'),
-                ),
-              ],
+              width: NewUiTokens.railWidth,
+              child: NavigationRail(
+                selectedIndex: selectedIndex,
+                onDestinationSelected: onDestinationSelected,
+                labelType: NavigationRailLabelType.all,
+                minWidth: NewUiTokens.railWidth,
+                backgroundColor: Colors.transparent,
+                destinations: const [
+                  NavigationRailDestination(
+                    icon: Icon(Icons.inventory_2_outlined),
+                    selectedIcon: Icon(Icons.inventory_2),
+                    label: Text('Catalog'),
+                  ),
+                  NavigationRailDestination(
+                    icon: Icon(Icons.dashboard_customize_outlined),
+                    selectedIcon: Icon(Icons.dashboard_customize),
+                    label: Text('Sets'),
+                  ),
+                  NavigationRailDestination(
+                    icon: Icon(Icons.construction_outlined),
+                    selectedIcon: Icon(Icons.construction),
+                    label: Text('Builds'),
+                  ),
+                  NavigationRailDestination(
+                    icon: Icon(Icons.settings_outlined),
+                    selectedIcon: Icon(Icons.settings),
+                    label: Text('Settings'),
+                  ),
+                ],
+              ),
             ),
           ),
           ColoredBox(

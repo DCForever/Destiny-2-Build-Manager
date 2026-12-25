@@ -1639,17 +1639,21 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
     return Scaffold(
       key: const Key('builds_mock_page'),
       backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        title: const Text('Builds'),
-        toolbarHeight: newUi ? 40 : kToolbarHeight,
-        actions: [
-          // Bulk Optimize is always shown (Daniel BUG-023; not behind Bulk Fill In).
-          if (!newUi) _bulkOptimizeAction(context),
-          // Bulk Fill In lives on the new-UI browse toolbar when gated on.
-          if (widget.bulkFillInEnabled && !newUi) _bulkFillInAction(context),
-          _CapControl(controller: _controller),
-        ],
-      ),
+      // New UI browse already owns the Builds title; design/screens/builds_list*
+      // has no AppBar and no Cap. Keep legacy AppBar + Cap when toggle is off.
+      // Follow-up: _CapControl / inventoryCap appear unused outside this AppBar.
+      appBar: newUi
+          ? null
+          : AppBar(
+              title: const Text('Builds'),
+              actions: [
+                // Bulk Optimize is always shown (Daniel BUG-023; not behind Bulk Fill In).
+                _bulkOptimizeAction(context),
+                // Bulk Fill In lives on the new-UI browse toolbar when gated on.
+                if (widget.bulkFillInEnabled) _bulkFillInAction(context),
+                _CapControl(controller: _controller),
+              ],
+            ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

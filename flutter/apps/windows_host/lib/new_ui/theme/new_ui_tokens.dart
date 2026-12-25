@@ -62,11 +62,20 @@ class NewUiTokens extends ThemeExtension<NewUiTokens> {
   /// Builds library filter rail width (mockup ~25% on desktop).
   static const double buildsRailWidth = 280;
 
+  /// Shell left nav rail width (`design/tokens/lengths.elyx` railWidth).
+  static const double railWidth = 80;
+
   /// Sidebar build row target height.
   static const double sidebarRowHeight = 28;
 
   /// Browse card grid fixed extent (`design/tokens/lengths.elyx` cardGridExtent).
   static const double cardGridExtent = 228;
+
+  /// Catalog check-column outline size (`design/tokens/lengths.elyx` checkboxSize).
+  static const double checkboxSize = 14;
+
+  /// Hairline stroke width (`design/tokens/lengths.elyx` hairline).
+  static const double hairlineWidth = 1;
 
   final Color signal;
   final Color signalStrong;

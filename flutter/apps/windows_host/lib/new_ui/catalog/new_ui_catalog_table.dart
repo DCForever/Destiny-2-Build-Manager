@@ -65,7 +65,7 @@ class _Header extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const SizedBox(width: 22),
+          _CheckColumn(tokens: tokens, outlined: false),
           _cell('ITEM', flex: 3, tokens: tokens, header: true),
           _cell('SLOT', flex: 1, tokens: tokens, header: true),
           _cell('SET', flex: 1, tokens: tokens, header: true),
@@ -96,14 +96,7 @@ class _Row extends StatelessWidget {
       ),
       child: Row(
         children: [
-          SizedBox(
-            width: 22,
-            child: Icon(
-              Icons.check_box_outline_blank,
-              size: 14,
-              color: tokens.muted,
-            ),
-          ),
+          _CheckColumn(tokens: tokens, outlined: true),
           _cell(row.itemName, flex: 3, tokens: tokens, emph: true),
           _cell(row.slot, flex: 1, tokens: tokens),
           _cell(row.setName, flex: 1, tokens: tokens),
@@ -115,6 +108,47 @@ class _Row extends StatelessWidget {
             alignEnd: true,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Design `catalog.elyx` check column: 14×14 frame in a 22px grid slot.
+/// Header (`hCheck`) is empty; rows (`c1`) are a muted outlined rect.
+class _CheckColumn extends StatelessWidget {
+  const _CheckColumn({
+    required this.tokens,
+    required this.outlined,
+  });
+
+  final NewUiTokens tokens;
+  final bool outlined;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 22,
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: outlined
+            ? DecoratedBox(
+                key: const Key('new_ui_catalog_check_outline'),
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: tokens.muted,
+                    width: NewUiTokens.hairlineWidth,
+                  ),
+                ),
+                child: const SizedBox(
+                  width: NewUiTokens.checkboxSize,
+                  height: NewUiTokens.checkboxSize,
+                ),
+              )
+            : const SizedBox(
+                key: Key('new_ui_catalog_check_header'),
+                width: NewUiTokens.checkboxSize,
+                height: NewUiTokens.checkboxSize,
+              ),
       ),
     );
   }
