@@ -65,6 +65,29 @@ class NewUiEmptyState extends StatelessWidget {
     );
   }
 
+  /// Catalog load failure — fixed plain copy; never surfaces [error.toString()].
+  factory NewUiEmptyState.catalogLoadError({
+    Key? key,
+    VoidCallback? onReload,
+    VoidCallback? onOpenSettings,
+  }) {
+    return NewUiEmptyState(
+      key: key ?? const Key('new_ui_catalog_error'),
+      message: kNewUiCatalogLoadErrorMessage,
+      messageKey: const Key('new_ui_catalog_error_message'),
+      primaryLabel: onReload == null ? null : 'Reload catalog',
+      primaryKey: const Key('new_ui_catalog_error_reload'),
+      onPrimary: onReload,
+      secondaryLabel: onOpenSettings == null ? null : 'Settings',
+      secondaryKey: const Key('new_ui_catalog_error_settings'),
+      onSecondary: onOpenSettings,
+    );
+  }
+
+  /// Plain-language Catalog load failure (FEAT-20261224-044).
+  static const String kNewUiCatalogLoadErrorMessage =
+      'Catalog failed to load. Try again.';
+
   final String message;
   final Key messageKey;
   final String? primaryLabel;
@@ -139,6 +162,73 @@ class NewUiEmptyState extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Debug-log sanitizer for Catalog load failures (and stack traces).
+///
+/// Redacts JSON token fields (same approach as Bungie OAuth `_snippet`),
+/// Authorization / X-API-Key headers, colon and `key=value` secret shapes,
+/// and URL query strings (case-insensitive scheme). Safe for [debugPrint].
+String sanitizeCatalogLoadErrorForDebug(Object error) {
+  var text = error.toString();
+
+  // JSON string values — mirrors bungie_oauth_client._snippet.
+  text = text.replaceAllMapped(
+    RegExp(
+      r'"(access_token|refresh_token|client_secret|api_key|membershipId|'
+      r'membership_id|code|token)"\s*:\s*"[^"]*"',
+      caseSensitive: false,
+    ),
+    (m) => '"${m[1]}":"[redacted]"',
+  );
+
+  // Authorization: Bearer … / Basic …
+  text = text.replaceAllMapped(
+    RegExp(
+      r'(Authorization:\s*)(Bearer|Basic)\s+\S+',
+      caseSensitive: false,
+    ),
+    (m) => '${m[1]}${m[2]} [redacted]',
+  );
+
+  // X-API-Key: …
+  text = text.replaceAllMapped(
+    RegExp(r'(X-API-Key:\s*)\S+', caseSensitive: false),
+    (m) => '${m[1]}[redacted]',
+  );
+
+  // Colon forms: access_token: …, membershipId: …, client_secret: …
+  text = text.replaceAllMapped(
+    RegExp(
+      r'\b(access_token|refresh_token|client_secret|api_key|membershipId|'
+      r'membership_id|token)\s*:\s*\S+',
+      caseSensitive: false,
+    ),
+    (m) => '${m[1]}: [redacted]',
+  );
+
+  // URLs (case-insensitive scheme); strip query strings.
+  text = text.replaceAllMapped(
+    RegExp(r'https?://[^\s<>\"]+', caseSensitive: false),
+    (match) {
+      final url = match[0]!;
+      final queryAt = url.indexOf('?');
+      if (queryAt < 0) return url;
+      return '${url.substring(0, queryAt)}?[redacted]';
+    },
+  );
+
+  // Form / query key=value secret shapes (incl. api_key=).
+  text = text.replaceAllMapped(
+    RegExp(
+      r'(membershipId|membership_id|access_token|refresh_token|client_secret|'
+      r'api_key|code|token)=([^\s&\"<>]+)',
+      caseSensitive: false,
+    ),
+    (match) => '${match[1]}=[redacted]',
+  );
+
+  return text;
 }
 
 class _CatalogActionPair {
