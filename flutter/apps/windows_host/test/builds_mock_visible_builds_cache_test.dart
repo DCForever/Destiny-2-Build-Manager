@@ -46,12 +46,16 @@ void main() {
     );
     final first = controller.visibleBuilds;
     final second = controller.visibleBuilds;
-    expect(identical(first, second), isTrue);
-    expect(controller.visibleBuildsEpoch, 0);
+    expect(
+      (controller.visibleBuildsEpoch, identical(first, second)),
+      (0, true),
+    );
 
     controller.selectBuild('b');
-    expect(identical(controller.visibleBuilds, first), isTrue);
-    expect(controller.visibleBuildsEpoch, 0);
+    expect(
+      (controller.visibleBuildsEpoch, identical(controller.visibleBuilds, first)),
+      (0, true),
+    );
 
     controller.setQuery('Alpha');
     final filtered = controller.visibleBuilds;
@@ -83,26 +87,20 @@ void main() {
     }
 
     final first = readDupes();
-    expect(cache.computeCount, 1);
-    expect(first['a'], 1);
-    expect(first['b'], 2);
+    expect((cache.computeCount, first['a'], first['b']), (1, 1, 2));
 
     // Rebuild / selection must not recompute.
     controller.selectBuild('b');
     final second = readDupes();
-    expect(cache.computeCount, 1);
-    expect(identical(first, second), isTrue);
+    expect((cache.computeCount, identical(first, second)), (1, true));
 
     controller.setQuery('no-match-zzzz');
     final empty = readDupes();
-    expect(cache.computeCount, 2);
-    expect(empty, isEmpty);
+    expect((cache.computeCount, empty.isEmpty), (2, true));
 
     controller.setQuery('');
     final restored = readDupes();
-    expect(cache.computeCount, 3);
-    expect(restored['a'], 1);
-    expect(restored['b'], 2);
+    expect((cache.computeCount, restored['a'], restored['b']), (3, 1, 2));
   });
 
   test('adoptDimLoadouts bumps dim epoch so dupe map recomputes', () {

@@ -126,8 +126,7 @@ void main() {
       builds: builds,
       enrich: identity,
     );
-    expect(cache.computeCount, 1);
-    expect(first[build.id], 1);
+    expect((cache.computeCount, first[build.id]), (1, 1));
 
     final second = cache.indicesFor(
       visibleBuildsEpoch: 1,
@@ -137,8 +136,7 @@ void main() {
       builds: builds,
       enrich: identity,
     );
-    expect(cache.computeCount, 1);
-    expect(identical(first, second), isTrue);
+    expect((cache.computeCount, identical(first, second)), (1, true));
 
     cache.indicesFor(
       visibleBuildsEpoch: 2,
