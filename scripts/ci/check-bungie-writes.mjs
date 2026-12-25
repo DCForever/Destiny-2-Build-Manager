@@ -6,6 +6,8 @@
  * - Path tokens include `.` `-` `%` `\`; exact allowlist (not prefix);
  *   any `.` segment after percent-decode is rejected.
  * - Also matches no-leading-slash / backslash / double-slash forms.
+ * - Comments blanked; adjacent / `+` string literals joined before scan.
+ * - Unterminated `/*` fails closed.
  * - Identifier bans: paid InsertSocketPlug (not Free), dismantleItem, deleteItem.
  * Self-tests: test/ci/check-bungie-writes.self-test.mjs
  */
@@ -100,10 +102,21 @@ export function isAllowedDestiny2ActionsPath(path) {
   return ALLOWED_DESTINY2_ACTIONS_PATHS.has(normalizeActionsPath(path));
 }
 
+/** Thrown when a `/*` block comment is never closed. */
+export class UnterminatedBlockCommentError extends Error {
+  constructor() {
+    super(
+      "Bungie write-surface scan: unterminated /* block comment",
+    );
+    this.name = "UnterminatedBlockCommentError";
+  }
+}
+
 /**
  * Blank Dart/JS comments to spaces (preserve length + newlines) while keeping
  * string / template literal contents intact so Actions paths in comments are
  * ignored and paths in string literals are still scanned.
+ * Throws [UnterminatedBlockCommentError] on an unclosed `/*`.
  */
 export function blankOutComments(text) {
   const src = String(text || "");
@@ -171,7 +184,7 @@ export function blankOutComments(text) {
       continue;
     }
 
-    // Line comments: // and /// 
+    // Line comments: // and ///
     if (peek("//")) {
       out += "  ";
       i += 2;
@@ -190,16 +203,97 @@ export function blankOutComments(text) {
         out += src[i] === "\n" ? "\n" : " ";
         i += 1;
       }
-      if (peek("*/")) {
-        out += "  ";
-        i += 2;
+      if (!peek("*/")) {
+        throw new UnterminatedBlockCommentError();
       }
+      out += "  ";
+      i += 2;
       continue;
     }
 
     copy(1);
   }
   return out;
+}
+
+/**
+ * Join string literals that are adjacent or linked by `+`, skipping whitespace
+ * (comments already blanked to spaces). Turns
+ * `'/TransferItem/' + '/../Pull...'` into one literal so the Actions scanner
+ * sees the full path. Prefer this over a heuristic flag-on-`+` so joined paths
+ * normalize (incl. `..` / `%2e`) and hit the exact allowlist.
+ */
+export function joinAdjacentStringLiterals(text) {
+  const src = String(text || "");
+  const n = src.length;
+  let out = "";
+  let i = 0;
+
+  const skipWs = (from) => {
+    let j = from;
+    while (j < n && /\s/.test(src[j])) j += 1;
+    return j;
+  };
+
+  const readString = (from) => {
+    if (from >= n) return null;
+    const q = src[from];
+    if (q !== "'" && q !== '"') return null;
+    let j = from + 1;
+    let content = "";
+    while (j < n && src[j] !== q) {
+      if (src[j] === "\n") return null;
+      if (src[j] === "\\" && j + 1 < n) {
+        content += src.slice(j, j + 2);
+        j += 2;
+        continue;
+      }
+      content += src[j];
+      j += 1;
+    }
+    if (j >= n || src[j] !== q) return null;
+    return { content, end: j + 1, quote: q };
+  };
+
+  while (i < n) {
+    const first = readString(i);
+    if (!first) {
+      out += src[i];
+      i += 1;
+      continue;
+    }
+    let content = first.content;
+    let end = first.end;
+    for (;;) {
+      let j = skipWs(end);
+      if (j < n && src[j] === "+") {
+        j = skipWs(j + 1);
+        const next = readString(j);
+        if (!next) break;
+        content += next.content;
+        end = next.end;
+        continue;
+      }
+      const next = readString(j);
+      if (!next) break;
+      content += next.content;
+      end = next.end;
+    }
+    out += first.quote + content + first.quote;
+    i = end;
+  }
+  return out;
+}
+
+/**
+ * Comment-blank + optional string-literal join before Actions-path matching.
+ * @param {{ joinStrings?: boolean }} [opts] — set joinStrings:false to disable
+ *   join (mutation / self-test only).
+ */
+export function prepareActionsScanText(text, opts = {}) {
+  const blanked = blankOutComments(text);
+  if (opts.joinStrings === false) return blanked;
+  return joinAdjacentStringLiterals(blanked);
 }
 
 /**
@@ -226,10 +320,15 @@ export function isScannedDartPath(path) {
   return !(n.includes("/test/") || n.endsWith("_test.dart"));
 }
 
-export function findViolationsInText(text, filePath = "") {
+/**
+ * @param {string} text
+ * @param {string} [filePath]
+ * @param {{ joinStrings?: boolean }} [opts]
+ */
+export function findViolationsInText(text, filePath = "", opts = {}) {
   const out = [];
-  // Actions-path allowlist scan ignores comments; string literals stay visible.
-  const codeText = blankOutComments(text);
+  // Actions-path allowlist scan ignores comments; joins split string literals.
+  const codeText = prepareActionsScanText(text, opts);
   for (const { raw, end } of extractActionsPathMatches(codeText)) {
     const next = end < codeText.length ? codeText[end] : "";
     const badTerminator = next !== "" && !PATH_TERMINATOR.test(next);
@@ -282,7 +381,17 @@ const isMain = process.argv[1] &&
   fileURLToPath(import.meta.url) === process.argv[1];
 if (isMain) {
   const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-  const { findings, scanned } = scanBungieWrites(repoRoot);
+  let findings;
+  let scanned;
+  try {
+    ({ findings, scanned } = scanBungieWrites(repoRoot));
+  } catch (err) {
+    if (err instanceof UnterminatedBlockCommentError) {
+      console.error(`::error::${err.message}`);
+      process.exit(1);
+    }
+    throw err;
+  }
   const text = [
     "## Bungie write-surface scan",
     "",

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import {
   ALLOWED_DESTINY2_ACTIONS_PATHS,
   BANNED_INSERT,
+  UnterminatedBlockCommentError,
   findViolationsInText,
   hasDotSegment,
   isAllowedDestiny2ActionsPath,
@@ -269,6 +270,86 @@ ok("string-literal Actions path still flagged", () => {
   }
   if (mixed.some((x) => String(x.matched).includes("PullFromPostmaster"))) {
     throw new Error(`comment PullFromPostmaster must stay ignored: ${JSON.stringify(mixed)}`);
+  }
+});
+
+const CONCAT_TRAVERSAL_SAMPLES = [
+  {
+    label: "plus-concat",
+    text:
+      "'/Destiny2/Actions/Items/TransferItem/' + '/../Items/PullFromPostmaster/'",
+  },
+  {
+    label: "adjacent-literals",
+    text:
+      "'/Destiny2/Actions/Items/TransferItem/' '/../Items/PullFromPostmaster/'",
+  },
+  {
+    label: "multi-line-plus",
+    text:
+      "'/Destiny2/Actions/Items/TransferItem/'\n  + '/../Items/PullFromPostmaster/'",
+  },
+  {
+    label: "plus-with-comment-between",
+    text:
+      "'/Destiny2/Actions/Items/TransferItem/' /* skip */ + '/../Items/PullFromPostmaster/'",
+  },
+];
+
+ok("string concat + / adjacent traversal must fail allowlist", () => {
+  for (const { label, text } of CONCAT_TRAVERSAL_SAMPLES) {
+    expectAllowlistMiss(label, text);
+  }
+});
+
+ok("concat join step required (disable join → red)", () => {
+  for (const { label, text } of CONCAT_TRAVERSAL_SAMPLES) {
+    const withJoin = findViolationsInText(text).filter(
+      (x) => x.rule === "actions-path-not-allowlisted",
+    );
+    const withoutJoin = findViolationsInText(text, "", { joinStrings: false }).filter(
+      (x) => x.rule === "actions-path-not-allowlisted",
+    );
+    if (!withJoin.length) {
+      throw new Error(`${label}: join must flag traversal concat`);
+    }
+    if (withoutJoin.length) {
+      throw new Error(
+        `${label}: without join must stay unflagged (got ${JSON.stringify(withoutJoin)})`,
+      );
+    }
+  }
+});
+
+ok("full bungie.net Platform Actions URL still scanned", () => {
+  expectAllowlistMiss(
+    "https Platform URL",
+    "'https://www.bungie.net/Platform/Destiny2/Actions/Items/PullFromPostmaster/'",
+  );
+  const okUrl = findViolationsInText(
+    "'https://www.bungie.net/Platform/Destiny2/Actions/Items/TransferItem/'",
+  ).filter((x) => x.rule === "actions-path-not-allowlisted");
+  if (okUrl.length) {
+    throw new Error(`allowlisted Platform URL must pass: ${JSON.stringify(okUrl)}`);
+  }
+});
+
+ok("unterminated block comment fails closed", () => {
+  let threw = null;
+  try {
+    findViolationsInText(
+      "var x = 1; /* /Destiny2/Actions/Items/TransferItem/\ncode();",
+    );
+  } catch (err) {
+    threw = err;
+  }
+  if (!(threw instanceof UnterminatedBlockCommentError)) {
+    throw new Error(
+      `expected UnterminatedBlockCommentError, got ${threw && threw.name}`,
+    );
+  }
+  if (!/unterminated \/\*/i.test(threw.message)) {
+    throw new Error(`unclear error message: ${threw.message}`);
   }
 });
 
