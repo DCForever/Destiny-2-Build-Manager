@@ -572,11 +572,20 @@ void main() {
         2,
         reason: 'failed load must be retried on the next Optimize',
       );
-      expect(optimize.armorPoolPlugResolver, isNotNull);
       expect(
         optimize.armorItems.first.statValues[ArmorStatName.weapons],
         20,
         reason: 'retry must install resolver and re-sync adjusted stats',
+      );
+      // Behavioral proof (replaces padding isNotNull): known plug hash resolves.
+      final retryPlug = optimize.armorPoolPlugResolver?.call(1);
+      expect(
+        retryPlug?.investmentStats
+            .where((s) => s.statTypeHash == _weaponsHash)
+            .map((s) => s.value)
+            .firstOrNull,
+        20,
+        reason: 'retry resolver must resolve armor_stats plug 1 → Weapons 20',
       );
     },
   );
