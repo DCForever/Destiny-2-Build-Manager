@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import '../host_bootstrap.dart';
 import '../new_ui/catalog/new_ui_catalog_models.dart';
 import '../new_ui/catalog/new_ui_catalog_page.dart';
+import '../new_ui/widgets/new_ui_empty_state.dart';
 import '../widgets/entity_icon.dart';
 import 'armor_detail_projection.dart';
 import 'owned_catalog_bridge.dart';
@@ -350,11 +351,16 @@ class _CatalogPageState extends State<CatalogPage> {
       });
       await _reloadFilterCollections();
       await _syncSelection();
-    } catch (e) {
+    } catch (e, stackTrace) {
       if (!mounted) return;
+      debugPrint(
+        'Catalog load failed: ${sanitizeCatalogLoadErrorForDebug(e)}',
+      );
+      debugPrint('$stackTrace');
       setState(() {
         _loading = false;
-        _error = e.toString();
+        // Presence-only marker for UI; New UI never renders this string.
+        _error = 'load_failed';
         _results = const [];
         _families = const [];
         _instances = const [];
@@ -1930,12 +1936,16 @@ class _CatalogPageState extends State<CatalogPage> {
         onApplyCollection: _applyFilterCollection,
         onSaveFilters: _newUiSaveFilters,
         loading: _loading,
-        error: _error == null ? null : 'Catalog failed to load. Try again.',
+        // Non-null triggers the New UI load-error surface; copy is fixed in
+        // NewUiEmptyState.catalogLoadError (never error.toString()).
+        error: _error == null
+            ? null
+            : NewUiEmptyState.kNewUiCatalogLoadErrorMessage,
         actionMessage: _actionMessage,
         emptyKind: empty.kind,
         emptyMessage: empty.message,
         onClearFilters: _clearAllFilters,
-        onReload: entityEmpty || invEmpty ? _load : null,
+        onReload: _error != null || entityEmpty || invEmpty ? _load : null,
         onSync: invEmpty && signedIn ? _syncInventory : null,
         onOpenSettings: widget.onOpenSettings,
       );

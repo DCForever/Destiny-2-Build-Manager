@@ -65,6 +65,29 @@ class NewUiEmptyState extends StatelessWidget {
     );
   }
 
+  /// Catalog load failure — fixed plain copy; never surfaces [error.toString()].
+  factory NewUiEmptyState.catalogLoadError({
+    Key? key,
+    VoidCallback? onReload,
+    VoidCallback? onOpenSettings,
+  }) {
+    return NewUiEmptyState(
+      key: key ?? const Key('new_ui_catalog_error'),
+      message: kNewUiCatalogLoadErrorMessage,
+      messageKey: const Key('new_ui_catalog_error_message'),
+      primaryLabel: onReload == null ? null : 'Reload catalog',
+      primaryKey: const Key('new_ui_catalog_error_reload'),
+      onPrimary: onReload,
+      secondaryLabel: onOpenSettings == null ? null : 'Settings',
+      secondaryKey: const Key('new_ui_catalog_error_settings'),
+      onSecondary: onOpenSettings,
+    );
+  }
+
+  /// Plain-language Catalog load failure (FEAT-20261224-044).
+  static const String kNewUiCatalogLoadErrorMessage =
+      'Catalog failed to load. Try again.';
+
   final String message;
   final Key messageKey;
   final String? primaryLabel;
@@ -139,6 +162,29 @@ class NewUiEmptyState extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Debug-log sanitizer for Catalog load failures.
+///
+/// Strips query strings from URLs and redacts common token / membership
+/// parameter shapes so raw detail can go to [debugPrint] without leaking
+/// secrets into logs.
+String sanitizeCatalogLoadErrorForDebug(Object error) {
+  var text = error.toString();
+  text = text.replaceAllMapped(RegExp(r'https?://[^\s<>\"]+'), (match) {
+    final url = match[0]!;
+    final queryAt = url.indexOf('?');
+    if (queryAt < 0) return url;
+    return '${url.substring(0, queryAt)}?[redacted]';
+  });
+  text = text.replaceAllMapped(
+    RegExp(
+      r'(membershipId|membership_id|access_token|refresh_token|code|token)=([^\s&\"<>]+)',
+      caseSensitive: false,
+    ),
+    (match) => '${match[1]}=[redacted]',
+  );
+  return text;
 }
 
 class _CatalogActionPair {
