@@ -690,22 +690,101 @@ export function testQuotesDeletedProductionPath(cleanSrc, deletedProd) {
   return textQuotesDeletedProductionPath(cleanSrc, deletedProd);
 }
 
-/** Named `reason: '…'` / `reason: "…"` args never grant string-path credit. */
+/**
+ * Consume one Dart string literal at `i` (optional r/R, ' "/ ''' / """, escapes).
+ * @returns {number} index after the literal, or -1
+ */
+export function consumeDartStringLiteral(src, i) {
+  if (i < 0 || i >= src.length) return -1;
+  let j = i;
+  let raw = false;
+  if ((src[j] === "r" || src[j] === "R") && (src[j + 1] === "'" || src[j + 1] === '"')) {
+    raw = true;
+    j += 1;
+  }
+  const q = src[j];
+  if (q !== "'" && q !== '"') return -1;
+  const triple = src[j + 1] === q && src[j + 2] === q;
+  if (triple) {
+    j += 3;
+    while (j < src.length) {
+      if (src[j] === q && src[j + 1] === q && src[j + 2] === q) return j + 3;
+      j += 1;
+    }
+    return -1;
+  }
+  j += 1;
+  while (j < src.length) {
+    if (!raw && src[j] === "\\") {
+      j += 2;
+      continue;
+    }
+    if (src[j] === q) return j + 1;
+    j += 1;
+  }
+  return -1;
+}
+
+/**
+ * Consume a Dart string expression: one or more adjacent string literals
+ * (whitespace-separated), e.g. `'x' 'path'` or `r'''a''' """b"""`.
+ * @returns {number} index after the expression, or -1
+ */
+export function consumeDartStringExpression(src, i) {
+  let end = consumeDartStringLiteral(src, i);
+  if (end < 0) return -1;
+  for (;;) {
+    let k = end;
+    while (k < src.length && /\s/.test(src[k])) k += 1;
+    const next = consumeDartStringLiteral(src, k);
+    if (next < 0) return end;
+    end = next;
+  }
+}
+
+/**
+ * Strip named args that are not the assert actual/matcher — at least
+ * `reason:` and `skip:` — including r-prefixed, triple-quoted, and adjacent
+ * string values. Paths in those args must not grant string-path credit.
+ */
+export function stripNonValueMatcherNamedArgs(src) {
+  const s = String(src || "");
+  const re = /\b(reason|skip)\s*:/gi;
+  let out = "";
+  let last = 0;
+  let m;
+  while ((m = re.exec(s))) {
+    out += s.slice(last, m.index);
+    let i = m.index + m[0].length;
+    while (i < s.length && /\s/.test(s[i])) i += 1;
+    const end = consumeDartStringExpression(s, i);
+    if (end < 0) {
+      out += s.slice(m.index, m.index + m[0].length);
+      last = m.index + m[0].length;
+      re.lastIndex = last;
+      continue;
+    }
+    last = end;
+    re.lastIndex = end;
+  }
+  out += s.slice(last);
+  return out;
+}
+
+/** @deprecated use stripNonValueMatcherNamedArgs */
 export function stripReasonNamedArgs(src) {
-  return String(src || "").replace(
-    /\breason\s*:\s*(['"])(?:\\.|(?!\1).)*\1/g,
-    "",
-  );
+  return stripNonValueMatcherNamedArgs(src);
 }
 
 /**
  * Assert-line source for string-path credit: value / matcher expressions only.
- * Drops `reason:` args and lines that are only a quoted string (optional comma).
+ * Drops non-value/matcher named args (`reason:`, `skip:`, …) and lines that
+ * are only a quoted string (optional comma).
  */
 export function assertLineSourceForStringPathCredit(src) {
-  let s = stripReasonNamedArgs(stripComments(src || ""));
+  let s = stripNonValueMatcherNamedArgs(stripComments(src || ""));
   // Lone string lines inside a multi-line expect are not value/matcher exprs.
-  s = s.replace(/^[ \t]*(['"])((?:\\.|(?!\1).)*)\1[ \t]*,?[ \t]*$/gm, "");
+  s = s.replace(/^[ \t]*(?:r|R)?(['"])((?:\\.|(?!\1).)*)\1[ \t]*,?[ \t]*$/gm, "");
   return s;
 }
 
@@ -758,7 +837,8 @@ export function findEnclosingTestBodyForLine(baseSrc, lineText) {
  * String-path retirement credit for one removed assert line:
  * (1) the assert's value/matcher expressions exact-quote a deleted path, or
  * (2) the enclosing `test`/`testWidgets` body in BASE exact-quotes one
- *     (including `_read('…')` / setup) after stripping `reason:` args.
+ *     (including `_read('…')` / setup) after stripping non-value named args
+ *     (`reason:`, `skip:`, including r/triple/adjacent string forms).
  * Top-level constants and sibling tests do not count.
  *
  * KNOWN LIMIT: a deleted path named once in a setup line inside the
@@ -774,7 +854,7 @@ export function removedAssertCoveredByStringPath(
   const deleted =
     deletedProd instanceof Set ? deletedProd : new Set(deletedProd || []);
   if (!deleted.size) return false;
-  // Assert-line route: value/matcher only — reason: / lone string lines earn nothing.
+  // Assert-line route: value/matcher only — reason:/skip:/lone strings earn nothing.
   if (
     textQuotesDeletedProductionPath(
       assertLineSourceForStringPathCredit(removedLine),
@@ -786,7 +866,10 @@ export function removedAssertCoveredByStringPath(
   // Body route (known limit: setup path credits sibling asserts in that body).
   const body = findEnclosingTestBodyForLine(baseSrc, removedLine);
   if (!body) return false;
-  return textQuotesDeletedProductionPath(stripReasonNamedArgs(body), deleted);
+  return textQuotesDeletedProductionPath(
+    stripNonValueMatcherNamedArgs(body),
+    deleted,
+  );
 }
 
 /**
