@@ -288,7 +288,9 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
     // BUG-022: prefer local synced inventory over DIM Armor CSV when present.
     // Also wire StorageRoot onto injected controllers so refreshArmorCsv can
     // see the sync (tests inject optimizeController without a loader).
+    // FEAT-033: reuse the host AppDatabase (never open a second connection).
     _optimize.storageRoot ??= widget.storageRoot;
+    _optimize.appDatabase ??= widget.services?.db;
     _optimize.addListener(_onOptimize);
     _search = TextEditingController(text: _controller.query);
     _buildsGridScroll = ScrollController();
