@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../builds_mock/builds_mock_derived_name.dart';
 import '../../builds_mock/builds_mock_models.dart';
 import '../theme/new_ui_tokens.dart';
+import '../widgets/new_ui_empty_state.dart';
 import 'new_ui_build_card.dart';
 
 /// New-UI builds browse pane: compact toolbar + full-width card grid.
@@ -19,6 +20,7 @@ class NewUiBuildsBrowse extends StatelessWidget {
     this.recentApplies,
     this.cleanupBanner,
     this.gridScrollController,
+    this.onClearFilters,
   });
 
   final List<MockBuild> builds;
@@ -35,6 +37,9 @@ class NewUiBuildsBrowse extends StatelessWidget {
 
   /// Preserves grid/list scroll when returning from build detail.
   final ScrollController? gridScrollController;
+
+  /// Clears search + facet filters when the browse list is empty.
+  final VoidCallback? onClearFilters;
 
   static const double _kGridTwoColBreakpoint = 900;
 
@@ -100,6 +105,9 @@ class NewUiBuildsBrowse extends StatelessWidget {
   }
 
   Widget _body() {
+    if (builds.isEmpty) {
+      return NewUiEmptyState.buildsNoMatch(onClearFilters: onClearFilters);
+    }
     switch (cardLayout) {
       case BuildsMockCardLayout.grid:
         return LayoutBuilder(

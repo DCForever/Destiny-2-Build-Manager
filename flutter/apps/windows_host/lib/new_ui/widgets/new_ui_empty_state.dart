@@ -1,0 +1,207 @@
+import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
+import 'package:flutter/material.dart';
+
+import '../theme/new_ui_tokens.dart';
+
+/// New-UI empty surface: plain-language copy + optional CTAs.
+///
+/// Mirrors [CatalogEmptyState] action kinds for Catalog, styled with
+/// [NewUiTokens] so it matches the Windows New UI board (not Flap/neon).
+class NewUiEmptyState extends StatelessWidget {
+  const NewUiEmptyState({
+    super.key,
+    required this.message,
+    this.messageKey = const Key('new_ui_empty_message'),
+    this.primaryLabel,
+    this.primaryKey,
+    this.onPrimary,
+    this.secondaryLabel,
+    this.secondaryKey,
+    this.onSecondary,
+  });
+
+  /// Catalog zero-match / missing-manifest / signed-out / owned-empty helper.
+  factory NewUiEmptyState.catalog({
+    Key? key,
+    required CatalogEmptyKind kind,
+    required String message,
+    VoidCallback? onClearFilters,
+    VoidCallback? onReload,
+    VoidCallback? onSync,
+    VoidCallback? onOpenSettings,
+  }) {
+    final actions = _catalogActions(
+      kind: kind,
+      onClearFilters: onClearFilters,
+      onReload: onReload,
+      onSync: onSync,
+      onOpenSettings: onOpenSettings,
+    );
+    return NewUiEmptyState(
+      key: key ?? const Key('new_ui_catalog_empty'),
+      message: message,
+      messageKey: const Key('new_ui_catalog_empty_message'),
+      primaryLabel: actions.primaryLabel,
+      primaryKey: actions.primaryKey,
+      onPrimary: actions.onPrimary,
+      secondaryLabel: actions.secondaryLabel,
+      secondaryKey: actions.secondaryKey,
+      onSecondary: actions.onSecondary,
+    );
+  }
+
+  /// Builds library zero-match helper.
+  factory NewUiEmptyState.buildsNoMatch({
+    Key? key,
+    VoidCallback? onClearFilters,
+  }) {
+    return NewUiEmptyState(
+      key: key ?? const Key('new_ui_builds_empty'),
+      message: 'No builds match the current filters.',
+      messageKey: const Key('new_ui_builds_empty_message'),
+      primaryLabel: onClearFilters == null ? null : 'Clear filters',
+      primaryKey: const Key('new_ui_builds_empty_clear_filters'),
+      onPrimary: onClearFilters,
+    );
+  }
+
+  final String message;
+  final Key messageKey;
+  final String? primaryLabel;
+  final Key? primaryKey;
+  final VoidCallback? onPrimary;
+  final String? secondaryLabel;
+  final Key? secondaryKey;
+  final VoidCallback? onSecondary;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NewUiTokens.of(context);
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(NewUiTokens.spaceLg),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                message,
+                key: messageKey,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: tokens.foreground,
+                  fontSize: 13.5,
+                  height: 1.35,
+                ),
+              ),
+              if (onPrimary != null || onSecondary != null) ...[
+                const SizedBox(height: NewUiTokens.spaceLg),
+                Wrap(
+                  spacing: NewUiTokens.spaceMd,
+                  runSpacing: NewUiTokens.spaceMd,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    if (onPrimary != null && primaryLabel != null)
+                      FilledButton(
+                        key: primaryKey,
+                        onPressed: onPrimary,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: tokens.signal,
+                          foregroundColor: tokens.panel,
+                          visualDensity: VisualDensity.compact,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                        child: Text(primaryLabel!),
+                      ),
+                    if (onSecondary != null && secondaryLabel != null)
+                      OutlinedButton(
+                        key: secondaryKey,
+                        onPressed: onSecondary,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: tokens.foreground,
+                          side: BorderSide(color: tokens.hairlineStrong),
+                          visualDensity: VisualDensity.compact,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                        child: Text(secondaryLabel!),
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CatalogActionPair {
+  const _CatalogActionPair({
+    this.primaryLabel,
+    this.primaryKey,
+    this.onPrimary,
+    this.secondaryLabel,
+    this.secondaryKey,
+    this.onSecondary,
+  });
+
+  final String? primaryLabel;
+  final Key? primaryKey;
+  final VoidCallback? onPrimary;
+  final String? secondaryLabel;
+  final Key? secondaryKey;
+  final VoidCallback? onSecondary;
+}
+
+_CatalogActionPair _catalogActions({
+  required CatalogEmptyKind kind,
+  VoidCallback? onClearFilters,
+  VoidCallback? onReload,
+  VoidCallback? onSync,
+  VoidCallback? onOpenSettings,
+}) {
+  switch (kind) {
+    case CatalogEmptyKind.zeroMatch:
+      return _CatalogActionPair(
+        primaryLabel: onClearFilters == null ? null : 'Clear filters',
+        primaryKey: const Key('new_ui_catalog_empty_clear_filters'),
+        onPrimary: onClearFilters,
+      );
+    case CatalogEmptyKind.ownedEmpty:
+      return _CatalogActionPair(
+        primaryLabel: onSync == null ? null : 'Sync inventory',
+        primaryKey: const Key('new_ui_catalog_empty_sync'),
+        onPrimary: onSync,
+        secondaryLabel: onOpenSettings == null ? null : 'Settings',
+        secondaryKey: const Key('new_ui_catalog_empty_settings'),
+        onSecondary: onOpenSettings,
+      );
+    case CatalogEmptyKind.missingManifest:
+      return _CatalogActionPair(
+        primaryLabel: onReload == null ? null : 'Reload catalog',
+        primaryKey: const Key('new_ui_catalog_empty_reload'),
+        onPrimary: onReload,
+        secondaryLabel: onOpenSettings == null ? null : 'Settings',
+        secondaryKey: const Key('new_ui_catalog_empty_settings'),
+        onSecondary: onOpenSettings,
+      );
+    case CatalogEmptyKind.ownedSignedOut:
+      return _CatalogActionPair(
+        primaryLabel: onOpenSettings == null ? null : 'Sign in · Settings',
+        primaryKey: const Key('new_ui_catalog_empty_settings'),
+        onPrimary: onOpenSettings,
+      );
+    case CatalogEmptyKind.generic:
+      return _CatalogActionPair(
+        primaryLabel: onReload == null ? null : 'Reload catalog',
+        primaryKey: const Key('new_ui_catalog_empty_reload'),
+        onPrimary: onReload,
+      );
+  }
+}
