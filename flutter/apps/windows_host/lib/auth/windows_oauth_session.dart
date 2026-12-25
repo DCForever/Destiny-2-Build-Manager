@@ -684,7 +684,8 @@ class WindowsOAuthSession extends ChangeNotifier {
       _log(
         'OAuth: token exchange OK accessLen=${tokens.accessToken.length} '
         'refreshLen=${tokens.refreshToken.length} '
-        'membership=${tokens.bungieMembershipId} '
+        'hasMembership=${tokens.bungieMembershipId.isNotEmpty} '
+        'membershipLen=${tokens.bungieMembershipId.length} '
         'confidential=${_confidentialMode ? 'on' : 'off'}; '
         'writing secure storage…',
       );
@@ -732,7 +733,9 @@ class WindowsOAuthSession extends ChangeNotifier {
       _errorMessage = null;
       _lastFailureKind = null;
       _log(
-        'OAuth: signed in membership=${tokens.bungieMembershipId} '
+        'OAuth: signed in '
+        'hasMembership=${tokens.bungieMembershipId.isNotEmpty} '
+        'membershipLen=${tokens.bungieMembershipId.length} '
         'stored refreshLen=${verified.refreshToken.length}',
       );
     } catch (e, _) {
