@@ -6,7 +6,7 @@
 
 - Resolves **StorageRoot** via path_provider application-support (not repo `.cache`)
 - Opens a **single** Drift `AppDatabase` at `app.db`
-- **Shell (UX rebuild):** **Catalog** + **Settings** in the nav. Loadouts, Build, Synergy, and Sets return area-by-area via the redesign workflows (`area-ux-redesign` → `area-implement`). See monorepo `docs/ux-redesign/README.md`.
+- **Shell (UX rebuild):** nav destinations match `Destiny2WindowsApp.navLabels` in `lib/app.dart`: **Catalog · Sets · Builds · Settings**. In-game Loadouts shell retired; Synergy returns via the redesign workflows (`area-ux-redesign` → `area-implement`). See monorepo `docs/ux-redesign/README.md`.
 - **Settings** (active production surface):
   - Public+PKCE **OAuth** (loopback; tokens in secure storage — not SQLite)
   - **Inventory sync** card: Sync now → full-replace into Drift; busy/error UX; 60s freshness label

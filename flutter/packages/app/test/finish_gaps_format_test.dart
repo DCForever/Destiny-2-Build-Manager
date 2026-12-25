@@ -45,6 +45,21 @@ void main() {
         formatFinishGapRowSummary(r.gaps.first),
         contains('Needs covering set'),
       );
+      // Ported from web_host finish_gaps_format_test before deleting the
+      // host duplicate suite (FEAT-20261224-047): every gap row formats.
+      for (final g in r.gaps) {
+        final line = formatFinishGapRowSummary(g);
+        expect(line, isNotEmpty);
+        expect(
+          line,
+          anyOf(
+            contains('Needs covering set'),
+            contains('Needs fill'),
+            contains('Complete'),
+            contains('Capture'),
+          ),
+        );
+      }
     });
 
     test('satisfied categories format complete row', () {

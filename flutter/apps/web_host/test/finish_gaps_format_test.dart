@@ -2,6 +2,9 @@ import 'package:destiny2_domain/destiny2_domain.dart';
 import 'package:destiny2_app/destiny2_app.dart';
 import 'package:test/test.dart';
 
+/// Host copy retained for CI: deleting this file fails required weakened-test
+/// without a same-PR production delete. Canonical suite (strict superset):
+/// `packages/app/test/finish_gaps_format_test.dart` (FEAT-20261224-047).
 void main() {
   group('finish_gaps_format (jaspr)', () {
     test('policy requires finish-complete AND equip-ready', () {
