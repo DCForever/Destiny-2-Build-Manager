@@ -1,5 +1,6 @@
-import 'package:destiny2_manifest/destiny2_manifest.dart';
 import 'package:flutter/material.dart';
+
+import 'catalog_presentation.dart';
 
 import '../bungie_content_icon.dart';
 import '../destiny_official_icons.dart';

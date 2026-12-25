@@ -11,8 +11,6 @@
 /// host maps (DART-071) live here; later slices land next.
 library;
 
-export 'src/smoke.dart';
-
 // Models (DART-002 + soft input DTOs + optimizer candidates + DIM shapes)
 export 'src/models/constraints.dart';
 export 'src/models/coverage.dart';
@@ -39,6 +37,9 @@ export 'src/evaluators/destiny_build_constraints.dart';
 
 // Set composition hard constraints (BR-SLOT-008/009 / DBR-CMP-007 kit hygiene)
 export 'src/evaluators/destiny_set_constraints.dart';
+
+// Catalog bucket ↔ set slot mapping + display labels (Sets UI, shared hosts)
+export 'src/evaluators/set_slot_mapping.dart';
 
 // Set package minimum occupancy (DBR-CMP-008–010 / BR-SLOT-011–014)
 export 'src/evaluators/set_minimum_occupancy.dart';
@@ -115,6 +116,7 @@ export 'src/warlock_matrix/warlock_matrix_build.dart';
 
 // Read-only compiled DIM loadouts cache (parse + display-only stat rank)
 export 'src/dim_loadouts/cached_dim_loadout.dart';
+export 'src/dim_loadouts/dim_share_url.dart';
 export 'src/dim_loadouts/match_cached_dim_loadout.dart';
 export 'src/dim_loadouts/parse_cached_dim_loadouts.dart';
 export 'src/dim_loadouts/rank_dim_loadout_stats.dart';
@@ -138,19 +140,8 @@ export 'src/fill_in/recommend_weapons_from_spec.dart';
 export 'src/fill_in/recommend_plugs_from_spec.dart';
 export 'src/fill_in/weapon_optimize.dart';
 
-// Offline contrasting-build pilot (local fixture, synthetic proposals)
-export 'src/pilot_review/pilot_board.dart';
-export 'src/pilot_review/pilot_catalog.dart';
-export 'src/pilot_review/pilot_csv.dart';
-export 'src/pilot_review/pilot_dim_gate.dart';
-export 'src/pilot_review/pilot_identity.dart';
-export 'src/pilot_review/pilot_matrix.dart';
-export 'src/pilot_review/pilot_perk_requirement.dart';
-export 'src/pilot_review/pilot_proposals.dart';
-export 'src/pilot_review/pilot_reasons.dart';
-export 'src/pilot_review/pilot_review.dart';
-export 'src/pilot_review/pilot_source_record.dart';
-export 'src/pilot_review/pilot_text.dart';
+// Shared RFC-style CSV table parser (Fill In + synergy coverage)
+export 'src/csv/csv_table.dart';
 
 // Read-only bundled synergy assets (coverage CSV + build-loops JSON)
 export 'src/synergy_assets/build_loops.dart';

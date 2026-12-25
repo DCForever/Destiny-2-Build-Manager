@@ -1,0 +1,97 @@
+use "flutter/apps/windows_host/assets/google_fonts/Inter-Medium.ttf"
+
+import "design/tokens/colors.elyx" as colors
+import "design/tokens/lengths.elyx" as lengths
+import "design/tokens/numbers.elyx" as numbers
+import "design/tokens/strings.elyx" as strings
+import "design/components/nav_rail.elyx" as nav
+import "design/components/buttons.elyx" as buttons
+
+// Catalog load-error state — plain copy + Reload / Settings (no exception text).
+export catalogErrorScreen = frame {
+  doc: "Catalog load error — plain-language copy with Reload catalog and Settings CTAs (New UI).",
+  meta: {
+    code: "flutter/apps/windows_host/lib/new_ui/widgets/new_ui_empty_state.dart#NewUiEmptyState.catalogLoadError"
+  },
+  left: 0px,
+  top: 0px,
+  width: lengths.lengths.screenWidth,
+  height: lengths.lengths.screenHeight,
+  layout: {stack: {align-items: .stretch}},
+  fill: colors.colors.background,
+  overflow: .clip,
+  children: [rail, splitter, body],
+
+  rail = frame : nav.navRailCatalog {
+    width: lengths.lengths.railWidth,
+    height: 100%
+  }
+
+  splitter = frame {
+    width: lengths.lengths.hairline,
+    height: 100%,
+    fill: colors.colors.hairlineStrong
+  }
+
+  body = frame {
+    width: 100%,
+    height: 100%,
+    layout: {
+      stack: {
+        direction: .column,
+        justify-content: .center,
+        align-items: .center,
+        item-gap: lengths.lengths.spaceLg
+      }
+    },
+    fill: colors.colors.panel,
+    padding: lengths.lengths.spaceLg,
+    children: [title, msg, actions],
+
+    title = text {
+      fill: colors.colors.foreground,
+      contents: strings.catalog.title,
+      font-size: numbers.fontSize.titleLg,
+      font-style: "SemiBold"
+    }
+
+    msg = text {
+      width: 420px,
+      fill: colors.colors.foreground,
+      contents: strings.catalog.loadError,
+      font-size: numbers.fontSize.bodyLg,
+      align: .center
+    }
+
+    actions = frame {
+      width: .auto,
+      layout: {
+        stack: {
+          direction: .row,
+          justify-content: .center,
+          align-items: .center,
+          item-gap: lengths.lengths.spaceMd
+        }
+      },
+      children: [reloadBtn, settingsBtn],
+
+      reloadBtn = frame : buttons.btnPrimary {
+        width: .auto,
+        height: .auto,
+
+        btnLabel {
+          contents: strings.catalog.loadErrorReload
+        }
+      }
+
+      settingsBtn = frame : buttons.btnSecondary {
+        width: .auto,
+        height: .auto,
+
+        btnLabel {
+          contents: strings.catalog.loadErrorSettings
+        }
+      }
+    }
+  }
+}

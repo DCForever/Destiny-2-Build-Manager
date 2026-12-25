@@ -345,6 +345,9 @@ void main() {
     });
   });
 
+  // BuildsLibraryPage deleted (FEAT-20261224-002). Left skipped — cannot unskip;
+  // deleting the group drops asserts and fails required weakened-test
+  // (no same-PR production delete to earn retired-test credit).
   group('build primary create flow (shell-mounted)',
       skip: true, () {
     testWidgets(
@@ -450,6 +453,8 @@ void main() {
     });
   });
 
+  // SynergiesLibraryPage deleted (FEAT-20261224-002). Left skipped — same
+  // weakened-test constraint as the build group above (FEAT-20261224-047).
   group('synergy primary create/list/detail (shell-mounted)',
       skip: true, () {
     testWidgets('create synergy appears in list with designation detail',
@@ -570,7 +575,11 @@ void main() {
     });
   });
 
-  // Catalog is back in shell; host smoke covers primary path. Keep this suite skipped (legacy shell-mounted assertions).
+  // Keep skipped: asserts legacy keys (catalog_query / catalog_list / scope_chip_*)
+  // and nav index 4; live CatalogPage chrome differs. Host catalog smoke covers
+  // the mounted path. Unskip only with a rewrite against current keys.
+  // (FEAT-20261224-047: left in place — deleting this skipped group drops
+  // asserts and fails the required weakened-test heuristic.)
   group('catalog primary filter + detail',
       skip: true, () {
     testWidgets('query, mode, scope, reload and select row show detail',

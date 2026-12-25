@@ -162,7 +162,9 @@ class WindowsOAuthSession extends ChangeNotifier {
       }
 
       _log(
-        'OAuth: restore — loaded membership=${existing.bungieMembershipId} '
+        'OAuth: restore — loaded '
+        'hasMembership=${existing.bungieMembershipId.isNotEmpty} '
+        'membershipLen=${existing.bungieMembershipId.length} '
         'accessLen=${existing.accessToken.length} '
         'refreshLen=${existing.refreshToken.length} '
         'needsRefresh=${needsRefresh(existing)} '
@@ -214,7 +216,8 @@ class WindowsOAuthSession extends ChangeNotifier {
           _errorMessage = null;
           _log(
             'OAuth: restore — refresh OK '
-            'membership=${_tokens!.bungieMembershipId}',
+            'signedIn=true '
+            'membershipLen=${_tokens!.bungieMembershipId.length}',
           );
         }
       } on BungieOAuthException catch (e) {
@@ -681,7 +684,8 @@ class WindowsOAuthSession extends ChangeNotifier {
       _log(
         'OAuth: token exchange OK accessLen=${tokens.accessToken.length} '
         'refreshLen=${tokens.refreshToken.length} '
-        'membership=${tokens.bungieMembershipId} '
+        'hasMembership=${tokens.bungieMembershipId.isNotEmpty} '
+        'membershipLen=${tokens.bungieMembershipId.length} '
         'confidential=${_confidentialMode ? 'on' : 'off'}; '
         'writing secure storage…',
       );
@@ -729,7 +733,9 @@ class WindowsOAuthSession extends ChangeNotifier {
       _errorMessage = null;
       _lastFailureKind = null;
       _log(
-        'OAuth: signed in membership=${tokens.bungieMembershipId} '
+        'OAuth: signed in '
+        'hasMembership=${tokens.bungieMembershipId.isNotEmpty} '
+        'membershipLen=${tokens.bungieMembershipId.length} '
         'stored refreshLen=${verified.refreshToken.length}',
       );
     } catch (e, _) {

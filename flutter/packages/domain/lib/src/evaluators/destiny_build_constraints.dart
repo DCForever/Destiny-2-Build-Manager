@@ -7,6 +7,7 @@ library;
 import '../models/constraints.dart';
 import '../models/failure_codes.dart';
 import '../models/kit.dart';
+import '../warlock_matrix/solipsism_flag.dart';
 
 /// DBR-CMP-007 / DAC-DST-001: at most one exotic weapon and one exotic armor.
 ConstraintEvaluation evaluateExoticLimits(ExoticComposition composition) {
@@ -211,6 +212,47 @@ ConstraintEvaluation evaluateExoticAbilityMatch({
     hardBlocks: hardBlocks,
     softWarnings: softWarnings,
   );
+}
+
+/// DBR-SUB-011 / DAC-DST-016: Solipsism requires Prismatic.
+///
+/// - Known non-Prismatic → hard block ([DomainFailureCodes.solipsismRequiresPrismatic]).
+/// - Empty/unknown subclass → soft warning only (save allowed).
+/// - Prismatic or non-Solipsism → empty.
+ConstraintEvaluation evaluateSolipsismPrismatic({
+  String? exoticName,
+  required String subclassKey,
+}) {
+  final trimmed = exoticName?.trim() ?? '';
+  if (trimmed.isEmpty) return ConstraintEvaluation.empty;
+
+  final status = resolveSolipsismPrismatic(
+    exoticName: trimmed,
+    subclassKey: subclassKey,
+  );
+  switch (status) {
+    case SolipsismPrismaticStatus.ok:
+      return ConstraintEvaluation.empty;
+    case SolipsismPrismaticStatus.invalid:
+      return const ConstraintEvaluation(
+        hardBlocks: [
+          HardBlock(
+            code: DomainFailureCodes.solipsismRequiresPrismatic,
+            message: 'Solipsism only works with Prismatic',
+          ),
+        ],
+      );
+    case SolipsismPrismaticStatus.needsReview:
+      return const ConstraintEvaluation(
+        softWarnings: [
+          SoftWarning(
+            code: DomainFailureCodes.solipsismSubclassUnstated,
+            message:
+                'Solipsism build has an unknown subclass; review before use',
+          ),
+        ],
+      );
+  }
 }
 
 /// Flatten multiple evaluation envelopes into one (TS `mergeConstraintEvaluations`).

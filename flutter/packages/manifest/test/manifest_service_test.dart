@@ -69,7 +69,7 @@ void main() {
   });
 
   group('BungieManifestService ensureCurrent', () {
-    test('downloads all tables and writes version file', () async {
+    test('downloads all tables and returns version without stamping', () async {
       final urls = <String>[];
       final service = BungieManifestService(
         storageRoot: root,
@@ -89,10 +89,8 @@ void main() {
         expect(jsonDecode(await file.readAsString()), tableFixture);
       }
 
-      final versionFile = jsonDecode(
-        await File(root.currentVersionPath).readAsString(),
-      ) as Map;
-      expect(versionFile['version'], testVersion);
+      // Version is stamped by refresh after a successful rebuild, not here.
+      expect(await File(root.currentVersionPath).exists(), isFalse);
     });
 
     test('partial skips tables already on disk', () async {

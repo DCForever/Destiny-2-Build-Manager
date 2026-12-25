@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:destiny2_app/destiny2_app.dart';
@@ -26,6 +27,7 @@ import '../optimize/builds_weapon_optimize_results_panel.dart';
 import '../optimize/weapon_optimize_apply.dart';
 import '../sets/armor_base_roll_provider.dart';
 import '../sets/set_bonus_families.dart';
+import 'apply_character_picker_dialog.dart';
 import 'apply_sign_in_dialog.dart';
 import 'bulk_fill_in_dialog.dart';
 import 'bulk_optimize_dialog.dart';
@@ -203,6 +205,8 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
   late final TextEditingController _search;
   late final ScrollController _buildsGridScroll;
   final BuildsMockEnrichmentCache _enrichmentCache = BuildsMockEnrichmentCache();
+  final BuildsMockDerivedNameDuplicateIndexCache _derivedNameDupeCache =
+      BuildsMockDerivedNameDuplicateIndexCache();
   Map<String, FillInSavedBuildPlan> _savedFillInPlans =
       const <String, FillInSavedBuildPlan>{};
   /// Pre-Apply build snapshots for drawer Undo (dialog-style exact restore).
@@ -214,6 +218,8 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
   BuildsMockApplyTarget? _applyTarget;
   String? _applyTargetLabel;
   String? _applyDisabledReason;
+  /// Class-matching candidates when DBR-EQP-005 requires a picker (length ≥ 2).
+  List<BuildsMockApplyTarget> _applyCandidates = const [];
   /// Visible when optimize_by_build.json is corrupt (never overwritten).
   String? _optimizeStoreError;
   /// Visible when missing_by_build.json is corrupt (never overwritten).
@@ -235,6 +241,9 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
   /// for combat armor/weapon slots (New UI Apply same-build fingerprint).
   final SharedRetryableLoad<Map<int, int>> _manifestBucketLoad =
       SharedRetryableLoad<Map<int, int>>(isSuccess: (m) => m.isNotEmpty);
+
+  /// In-flight DestinyInventoryItemDefinition plug-resolver load (Optimize path).
+  Future<void>? _armorPoolPlugResolverLoad;
 
   /// Offline catalog base rows (shared in-flight; retry when empty/failed).
   final SharedRetryableLoad<List<CatalogItem>> _catalogBaseLoad =
@@ -283,7 +292,9 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
     // BUG-022: prefer local synced inventory over DIM Armor CSV when present.
     // Also wire StorageRoot onto injected controllers so refreshArmorCsv can
     // see the sync (tests inject optimizeController without a loader).
+    // FEAT-033: reuse the host AppDatabase (never open a second connection).
     _optimize.storageRoot ??= widget.storageRoot;
+    _optimize.appDatabase ??= widget.services?.db;
     _optimize.addListener(_onOptimize);
     _search = TextEditingController(text: _controller.query);
     _buildsGridScroll = ScrollController();
@@ -326,12 +337,37 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
     _refreshApplyTarget();
     _ensureCatalogIcons();
     _ensureModSlotCategories();
-    _ensureArmorPoolPlugResolver();
+    // FEAT-20261224-029: do not load DestinyInventoryItemDefinition (~190MB)
+    // on Builds list open. Load on build-detail (option a) / Optimize via
+    // [_ensureArmorPoolPlugResolver].
   }
 
   /// Local DestinyInventoryItemDefinition → plug resolver for base+tuning pool
   /// stats (BUG-022). No Bungie network — reads the already-downloaded manifest.
+  ///
+  /// FEAT-20261224-029: not from `_activate` (list open). Call from build-detail
+  /// first show (option a — stats must match main once detail is visible) and
+  /// from Optimize / Fill-In Optimize / Bulk Optimize. Shared in-flight Future;
+  /// failed loads leave the resolver unset so the next caller retries.
   Future<void> _ensureArmorPoolPlugResolver() async {
+    if (_optimize.armorPoolPlugResolver != null) return;
+    final pending = _armorPoolPlugResolverLoad;
+    if (pending != null) {
+      await pending;
+      return;
+    }
+    final future = _loadArmorPoolPlugResolver();
+    _armorPoolPlugResolverLoad = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_armorPoolPlugResolverLoad, future)) {
+        _armorPoolPlugResolverLoad = null;
+      }
+    }
+  }
+
+  Future<void> _loadArmorPoolPlugResolver() async {
     final services = widget.services;
     if (services == null) return;
     final refresh = services.manifestRefresh;
@@ -587,23 +623,36 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
   bool get _isApplyButtonEnabled {
     if (_applyingBuildId != null) return false;
     if (_applyTarget != null) return true;
+    if (_applyCandidates.length > 1) return true;
     return _canOpenApplySignIn;
   }
 
   Future<void> _refreshApplyTarget() async {
     final resolution = await resolveBuildsMockApplyTarget(_applyPorts);
     if (!mounted) return;
-    final target = resolution.target;
     setState(() {
-      _applyTarget = target;
-      _applyTargetLabel = target == null
-          ? null
-          : formatBuildsMockApplyTargetLabel(target.character);
-      // When Apply can open the sign-in dialog, do not show the old
-      // "Sign in from Settings" disable reason beside an enabled button.
-      _applyDisabledReason = target == null && !_canOpenApplySignIn
-          ? resolution.reason
-          : null;
+      if (resolution.hasTarget) {
+        final target = resolution.target!;
+        _applyTarget = target;
+        _applyTargetLabel =
+            formatBuildsMockApplyTargetLabel(target.character);
+        _applyCandidates = const [];
+        _applyDisabledReason = null;
+      } else if (resolution.needsChoice) {
+        // No preselected character — Apply stays enabled and shows a picker.
+        _applyTarget = null;
+        _applyTargetLabel = null;
+        _applyCandidates = resolution.candidates;
+        _applyDisabledReason = null;
+      } else {
+        _applyTarget = null;
+        _applyTargetLabel = null;
+        _applyCandidates = const [];
+        // When Apply can open the sign-in dialog, do not show the old
+        // "Sign in from Settings" disable reason beside an enabled button.
+        _applyDisabledReason =
+            !_canOpenApplySignIn ? resolution.reason : null;
+      }
     });
   }
 
@@ -979,7 +1028,22 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
         if (!mounted) return;
       }
 
-      final target = _applyTarget;
+      // DBR-EQP-005: multiple class-matching characters → picker before writes.
+      var target = _applyTarget;
+      if (target == null && _applyCandidates.length > 1) {
+        final picked = await showApplyCharacterPickerDialog(
+          context: context,
+          candidates: _applyCandidates,
+        );
+        if (!mounted) return;
+        if (picked == null) return;
+        setState(() {
+          _applyTarget = picked;
+          _applyTargetLabel =
+              formatBuildsMockApplyTargetLabel(picked.character);
+        });
+        target = picked;
+      }
       if (target == null) return;
 
       // Confirm highlighted Optimize result (same as Use this result) so Undo
@@ -1001,17 +1065,16 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
         if (!mounted) return;
       }
 
-      _NewUiApplyBackupGateContinue? gateContinue;
-      if (widget.newUiEnabled) {
-        final gate = await _runNewUiApplyBackupGate(
-          applyBuild: applyBuild,
-          ports: ports,
-          target: target,
-        );
-        if (!mounted) return;
-        if (gate == null) return; // cancelled, read failed, or store error
-        gateContinue = gate;
-      }
+      // BUG-20261224-013: worn-gear backup gate runs on default Apply too
+      // (New UI OFF). Toast + apply log stay New-UI-only below.
+      final gate = await _runNewUiApplyBackupGate(
+        applyBuild: applyBuild,
+        ports: ports,
+        target: target,
+      );
+      if (!mounted) return;
+      if (gate == null) return; // cancelled, read failed, or store error
+      final gateContinue = gate;
 
       final outcome = await runBuildsMockApplyToCharacter(
         build: applyBuild,
@@ -1036,7 +1099,6 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
         }
       });
       if (widget.newUiEnabled &&
-          gateContinue != null &&
           outcome.error == null &&
           outcome.progress != null &&
           !outcome.progress!.running) {
@@ -1045,7 +1107,7 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
           suffix: gateContinue.toastSuffix,
         );
       }
-      if (widget.newUiEnabled && gateContinue != null) {
+      if (widget.newUiEnabled) {
         await _tryAppendApplyLog(
           applyBuild: applyBuild,
           outcome: outcome,
@@ -1359,7 +1421,21 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
     if (_activated) {
       _rebuildSynergyCorporaIfNeeded();
     }
+    // FEAT-20261224-029 option (a): when build-detail stats are first shown,
+    // load item defs via the shared Future and re-sync armor pool stats so
+    // displayed numbers match main. List open alone still does not load.
+    if (_controller.showingBuildDetail) {
+      _scheduleArmorPoolPlugResolverForDetail();
+    }
     if (mounted) setState(() {});
+  }
+
+  /// Fire-and-forget ensure for option (a); guarded so build()/listener
+  /// storms cannot start overlapping loads beyond the shared Future.
+  void _scheduleArmorPoolPlugResolverForDetail() {
+    if (_optimize.armorPoolPlugResolver != null) return;
+    if (_armorPoolPlugResolverLoad != null) return;
+    unawaited(_ensureArmorPoolPlugResolver());
   }
 
   bool _sameSynergyLoadouts(List<CachedDimLoadout?> next) {
@@ -1500,6 +1576,9 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
   }
 
   Future<void> _openBulkOptimize(BuildContext context) async {
+    if (!context.mounted) return;
+    // FEAT-20261224-029: load item defs only when Optimize needs plug stats.
+    await _ensureArmorPoolPlugResolver();
     if (!context.mounted) return;
     await showBulkOptimizeDialog(
       context: context,

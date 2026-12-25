@@ -3,11 +3,9 @@ import 'dart:async';
 import 'package:destiny2_app/destiny2_app.dart';
 import 'package:destiny2_db/destiny2_db.dart'
     show
-        ArmorSetStatTotals,
         InventoryItemRecord,
         SetItemRecord,
         SetRecord,
-        armorBaseStatKeys,
         listInventoryItems;
 import 'package:destiny2_domain/destiny2_domain.dart';
 import 'package:destiny2_manifest/destiny2_manifest.dart'
@@ -21,12 +19,10 @@ import '../host_bootstrap.dart';
 import '../labels/product_labels.dart';
 import '../optimizer/optimizer_candidate_map.dart';
 import '../optimizer/optimizer_controller.dart';
-import '../widgets/entity_icon.dart';
 import 'set_bonus_families.dart';
 import 'set_catalog_picker.dart';
 import 'set_item_enrichment.dart';
 import 'set_owned_compare_bridge.dart';
-import 'set_slot_mapping.dart';
 import 'sets_library_controller.dart';
 import 'sets_lifecycle_controller.dart';
 
@@ -1452,14 +1448,6 @@ class _SetsLibraryPageState extends State<SetsLibraryPage> {
     });
   }
 
-  Future<void> _clearSlot(String slot) async {
-    final err = await _controller.clearSlot(slot);
-    if (!mounted) return;
-    setState(() {
-      _statusMessage = err ?? 'Cleared ${setSlotDisplayLabel(slot)}';
-    });
-  }
-
   List<SetsArmorLibraryRowData> _mapLibraryRows() {
     final selectedId = _controller.selected?.set.id;
     return [
@@ -1919,272 +1907,6 @@ class _SetsLibraryPageState extends State<SetsLibraryPage> {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildArmorTotalsBoard(BuildContext context, ArmorSetStatTotals totals) {
-    return Container(
-      key: const Key('sets_armor_stat_board'),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        border: Border.all(color: Theme.of(context).dividerColor),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Armor base-roll totals'
-            '${totals.incomplete ? ' (incomplete)' : ''}',
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              for (final key in armorBaseStatKeys)
-                Chip(
-                  key: Key('sets_armor_total_$key'),
-                  label: Text(
-                    '$key ${totals.statValues[key] ?? '—'}',
-                  ),
-                ),
-              Chip(
-                key: const Key('sets_armor_grand_total'),
-                label: Text('Total ${totals.grandTotal}'),
-              ),
-            ],
-          ),
-          if (totals.piecesWithStats == 0)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                'No pinned armor rolls yet — pin owned instances for base stats.',
-                key: const Key('sets_armor_stats_empty_hint'),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSlotRow(
-    SetDetail detail,
-    String slot,
-    SetItemRowPresentation? row,
-  ) {
-    final items = detail.activeItems
-        .where(
-          (i) => i.slot == slot || i.slot.startsWith('$slot:'),
-        )
-        .toList();
-    final filled = items.isNotEmpty;
-    final item = filled ? items.first : null;
-
-    return Container(
-      key: Key('sets_slot_row_$slot'),
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            color: Theme.of(context).dividerColor,
-            width: kFlapRuleThickness,
-          ),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 100,
-                child: Text(
-                  setSlotDisplayLabel(slot),
-                  style: Theme.of(context).textTheme.labelLarge,
-                ),
-              ),
-              Expanded(
-                child: filled
-                    ? _buildFilledBody(slot, item!, row)
-                    : Text(
-                        'Empty',
-                        key: Key('sets_slot_empty_$slot'),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: Theme.of(context).hintColor,
-                            ),
-                      ),
-              ),
-              TextButton(
-                key: Key('sets_slot_fill_$slot'),
-                onPressed: () => _fillSlot(slot),
-                child: Text(filled ? 'Replace' : 'Fill'),
-              ),
-              if (filled)
-                TextButton(
-                  key: Key('sets_slot_clear_$slot'),
-                  onPressed: () => _clearSlot(slot),
-                  child: const Text('Clear'),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFilledBody(
-    String slot,
-    SetItemRecord item,
-    SetItemRowPresentation? row,
-  ) {
-    final name = row?.itemName ?? item.itemName;
-    final hash = row?.itemHash ?? item.itemHash;
-    final hasInstance =
-        (row?.instanceId ?? item.instanceId) != null &&
-        (row?.instanceId ?? item.instanceId)!.isNotEmpty;
-    final meta = row?.metaChips ??
-        buildSetItemMetaChips(hasInstance: hasInstance);
-    final traits = row?.traitPerks ?? const [];
-    final synergies = row?.linkedSynergies ?? const [];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      key: Key('sets_slot_filled_$slot'),
-      children: [
-        Row(
-          children: [
-            EntityIcon(
-              key: Key('sets_slot_icon_$slot'),
-              icon: row?.icon,
-              size: 32,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                '$name ($hash)',
-                key: Key('sets_slot_name_$slot'),
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        Wrap(
-          spacing: 4,
-          runSpacing: 2,
-          children: [
-            for (final m in meta)
-              Chip(
-                visualDensity: VisualDensity.compact,
-                label: Text(m, style: const TextStyle(fontSize: 11)),
-                key: m == 'Instance' || m == 'Wishlist'
-                    ? Key('sets_slot_pin_kind_$slot')
-                    : null,
-              ),
-          ],
-        ),
-        if (traits.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          Wrap(
-            spacing: 4,
-            runSpacing: 2,
-            children: [
-              for (final t in traits)
-                Chip(
-                  key: Key('sets_slot_trait_${slot}_${t.hash}'),
-                  visualDensity: VisualDensity.compact,
-                  label: Text(
-                    t.name,
-                    style: const TextStyle(fontSize: 11),
-                  ),
-                ),
-            ],
-          ),
-        ],
-        if (synergies.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          Text(
-            'LINKED SYNERGIES',
-            style: Theme.of(context).textTheme.labelSmall,
-          ),
-          Wrap(
-            spacing: 4,
-            children: [
-              for (final s in synergies)
-                Chip(
-                  key: Key('sets_slot_synergy_${slot}_${s.id}'),
-                  visualDensity: VisualDensity.compact,
-                  label: Text(s.label, style: const TextStyle(fontSize: 11)),
-                ),
-            ],
-          ),
-        ],
-        if (row?.armorStats != null || traits.isNotEmpty)
-          Theme(
-            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              key: Key('sets_slot_richness_$slot'),
-              tilePadding: EdgeInsets.zero,
-              childrenPadding: const EdgeInsets.only(bottom: 4),
-              title: Text(
-                'Roll details',
-                style: Theme.of(context).textTheme.labelMedium,
-              ),
-              subtitle: Text(
-                [
-                  if (row?.armorStats != null) 'stats',
-                  if (traits.isNotEmpty) '${traits.length} traits',
-                ].join(' · '),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              children: [
-                if (row?.armorStats != null)
-                  Wrap(
-                    spacing: 4,
-                    runSpacing: 2,
-                    children: [
-                      for (final key in armorBaseStatKeys)
-                        if (row!.armorStats!.stats[key] != null)
-                          Chip(
-                            key: Key('sets_slot_stat_${slot}_$key'),
-                            visualDensity: VisualDensity.compact,
-                            label: Text(
-                              '$key ${row.armorStats!.stats[key]}',
-                              style: const TextStyle(fontSize: 11),
-                            ),
-                          ),
-                      if (row!.armorStats!.total != null)
-                        Chip(
-                          visualDensity: VisualDensity.compact,
-                          label: Text(
-                            'Total ${row.armorStats!.total}',
-                            style: const TextStyle(fontSize: 11),
-                          ),
-                        ),
-                    ],
-                  ),
-              ],
-            ),
-          )
-        else if (row?.statsUnknown == true) ...[
-          const SizedBox(height: 4),
-          Text(
-            hasInstance
-                ? 'No armor stats on this copy — re-sync inventory.'
-                : 'Wishlist — no instance rolls.',
-            key: Key('sets_slot_stats_unknown_$slot'),
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).hintColor,
-                ),
-          ),
-        ],
-      ],
     );
   }
 }

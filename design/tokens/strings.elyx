@@ -19,7 +19,14 @@ export catalog = tokens {
   colSlot: "SLOT",
   colSet: "SET",
   colTopStat: "TOP STAT",
-  colOwned: "OWNED"
+  colOwned: "OWNED",
+  emptyZeroMatch: "No items match the current filters.",
+  emptyClearFilters: "Clear filters",
+  emptySignedOut: "Sign in to see your owned armor.",
+  emptyMissingManifest: "Manifest data is missing. Open Settings and refresh the manifest.",
+  loadError: "Catalog failed to load. Try again.",
+  loadErrorReload: "Reload catalog",
+  loadErrorSettings: "Settings"
 }
 
 export builds = tokens {
@@ -29,11 +36,18 @@ export builds = tokens {
   searchHint: "Search name, exotic, set, creator.",
   grid: "Grid",
   list: "List",
+  sort: "Sort",
+  sortDefault: "Default",
+  sortNameAsc: "Name A–Z",
+  sortNameDesc: "Name Z–A",
+  sortSubclass: "Subclass",
   exoticArmor: "EXOTIC ARMOR",
   exoticWeapon: "EXOTIC WEAPON",
   recentApplies: "Recent applies",
   noApplies: "No applies yet",
-  showingCount: "8 of 1,745"
+  showingCount: "8 of 1,745",
+  emptyZeroMatch: "No builds match the current filters.",
+  emptyClearFilters: "Clear filters"
 }
 
 export detail = tokens {

@@ -21,6 +21,7 @@ extension _BuildsMockDetail on _BuildsMockPageState {
       cardLayout: _controller.cardLayout,
       onCardLayoutChanged: _controller.setCardLayout,
       gridScrollController: _buildsGridScroll,
+      onClearFilters: builds.isEmpty ? _clearBuildsBrowseFilters : null,
       bulkFillInAction: widget.bulkFillInEnabled
           ? _bulkFillInAction(context, newUiStyle: true)
           : null,
@@ -45,6 +46,18 @@ extension _BuildsMockDetail on _BuildsMockPageState {
         return _newUiBrowseCardFor(build, compact: compact);
       },
     );
+  }
+
+  void _clearBuildsBrowseFilters() {
+    // Stay inside New UI boundary allowlist: use existing setters only
+    // (do not add helpers on builds_mock_controller.dart).
+    _search.clear();
+    _controller.setQuery('');
+    _controller.setFilterExoticArmor(null);
+    _controller.setFilterExoticWeapon(null);
+    _controller.setFilterSubclass(null);
+    _controller.setFilterSetId(null);
+    _controller.setFilterReadiness(null);
   }
 
   Widget _newUiBrowseCardFor(MockBuild build, {required bool compact}) {
@@ -250,7 +263,11 @@ extension _BuildsMockDetail on _BuildsMockPageState {
   }
 
   Map<String, int> _derivedNameDupes(List<MockBuild> builds) {
-    return buildsMockDerivedNameDuplicateIndices(
+    return _derivedNameDupeCache.indicesFor(
+      visibleBuildsEpoch: _controller.visibleBuildsEpoch,
+      dimLoadoutsEpoch: _controller.dimLoadoutsEpoch,
+      catalogSlotCount: _catalogSlotByHash.length,
+      manifestBucketCount: _manifestBucketByHash.length,
       builds: builds,
       enrich: _enrichBuild,
       loadoutFor: _controller.dimLoadoutFor,

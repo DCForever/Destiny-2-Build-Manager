@@ -1,7 +1,9 @@
-import 'package:destiny2_manifest/destiny2_manifest.dart';
 import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
+import 'package:destiny2_ui_flutter/catalog_presentation.dart';
 import 'package:flutter/material.dart';
 import 'package:widgetbook_annotation/widgetbook_annotation.dart' as widgetbook;
+
+import '../../fixtures/catalog_family_helpers.dart';
 
 List<CatalogFilterCollectionItem> _fixtures(int count) {
   if (count <= 0) return const [];

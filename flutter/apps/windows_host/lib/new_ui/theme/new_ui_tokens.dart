@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 /// New-UI-only design tokens (preview shell). Scoped via [NewUiTokens]
 /// ThemeExtension — never mutates shared `ui_tokens` / old Flap accents.
 ///
-/// Signal cyan and gold 100+ hatch values match the approved mockup palette
-/// (`#4cc9e0` / `#006d7e`, gold hatch for tier 100+). Panel / hairline values
-/// follow the mockup head sheet (dark rail board).
+/// **SSOT:** repo `design/tokens/*.elyx` (Daniel Dec 17 / FEAT-20261224-037).
+/// Signal cyan / gold 100+ / panel / hairline / spacing mirror those files.
+/// Drift is guarded by `test/new_ui_tokens_elyx_ssot_test.dart`.
 @immutable
 class NewUiTokens extends ThemeExtension<NewUiTokens> {
   const NewUiTokens({
@@ -65,8 +65,8 @@ class NewUiTokens extends ThemeExtension<NewUiTokens> {
   /// Sidebar build row target height.
   static const double sidebarRowHeight = 28;
 
-  /// Browse card grid fixed extent (dense mockup pack, no mid-card Spacer).
-  static const double cardGridExtent = 204;
+  /// Browse card grid fixed extent (`design/tokens/lengths.elyx` cardGridExtent).
+  static const double cardGridExtent = 228;
 
   final Color signal;
   final Color signalStrong;

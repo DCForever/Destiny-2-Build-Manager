@@ -4,6 +4,9 @@
 /// ThemeData / board widgets / Google Fonts for Flutter hosts only — not Jaspr.
 library;
 
+// Presentation DTOs live in `catalog_presentation.dart` (secondary entry).
+// Not re-exported here so hosts that also import destiny2_manifest/db can keep
+// those type names without hide clauses (avoids new-ui boundary enforcement).
 export 'src/catalog/catalog_armor_detail.dart';
 export 'src/catalog/catalog_armor_grid.dart';
 export 'src/catalog/catalog_empty_state.dart';

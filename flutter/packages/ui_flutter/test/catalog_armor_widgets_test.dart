@@ -1,5 +1,5 @@
-import 'package:destiny2_manifest/destiny2_manifest.dart';
 import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
+import 'package:destiny2_ui_flutter/catalog_presentation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -8,6 +8,24 @@ Widget _wrap(Widget child) {
     theme: buildFlapThemeBase(),
     home: Scaffold(body: child),
   );
+}
+
+/// Left-to-right (then top-to-bottom) order of catalog_item_* keys on screen.
+List<int> _paintedCatalogItemHashOrder(
+  WidgetTester tester,
+  List<int> hashes,
+) {
+  final entries = <({int hash, double dx, double dy})>[];
+  for (final hash in hashes) {
+    final box = tester.getRect(find.byKey(Key('catalog_item_$hash')));
+    entries.add((hash: hash, dx: box.left, dy: box.top));
+  }
+  entries.sort((a, b) {
+    final byY = a.dy.compareTo(b.dy);
+    if (byY != 0) return byY;
+    return a.dx.compareTo(b.dx);
+  });
+  return [for (final e in entries) e.hash];
 }
 
 const _helm = CatalogItem(
@@ -112,9 +130,13 @@ void main() {
   });
 
   group('CatalogArmorGrid', () {
-    testWidgets('selection; one card per hash; sort fixture order',
+    testWidgets('selection; one card per hash; paints items in list order',
         (tester) async {
-      final sorted = sortCatalogArmor([_legs, _helm, _chest]);
+      // Grid does not sort — it paints [items] order. Hosts call
+      // sortCatalogArmor before mapping (covered in windows_host).
+      // Use unsorted input and assert *painted* left-to-right hashes so this
+      // is not a tautology on a const list.
+      const items = [_legs, _helm, _chest];
       int? selected;
       await tester.pumpWidget(
         StatefulBuilder(
@@ -124,7 +146,7 @@ void main() {
                 width: 800,
                 height: 600,
                 child: CatalogArmorGrid(
-                  items: sorted,
+                  items: items,
                   selectedHash: selected,
                   showOwned: true,
                   onSelect: (i) => setState(() => selected = i.hash),
@@ -135,12 +157,12 @@ void main() {
         ),
       );
 
-      // Grid keys present for each hash.
       expect(find.byKey(const Key('catalog_item_101')), findsOneWidget);
       expect(find.byKey(const Key('catalog_item_102')), findsOneWidget);
       expect(find.byKey(const Key('catalog_item_103')), findsOneWidget);
-      // Sort: Gauntlets exotic (101) before Chest (102) before Legs (103).
-      expect(sorted.map((i) => i.hash).toList(), [101, 102, 103]);
+
+      final painted = _paintedCatalogItemHashOrder(tester, [101, 102, 103]);
+      expect(painted, [103, 101, 102]);
 
       await tester.tap(find.byKey(const Key('catalog_item_102')));
       await tester.pump();

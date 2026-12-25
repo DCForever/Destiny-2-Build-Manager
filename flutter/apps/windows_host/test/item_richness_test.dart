@@ -1,6 +1,5 @@
-import 'package:destiny2_db/destiny2_db.dart';
-import 'package:destiny2_manifest/destiny2_manifest.dart';
-import 'package:destiny2_windows_host/widgets/item_richness.dart';
+import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
+import 'package:destiny2_ui_flutter/catalog_presentation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'test_material_theme.dart';

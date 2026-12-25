@@ -1,9 +1,8 @@
 name: destiny2_mobile_host
 description: >
   Destiny 2 Build Creator — Flutter mobile host (DART-040/041).
-  Android+iOS shell: bottom nav, Focus Swap, reduced-density compose
-  (create → attach sheets → soft guidance). Soft never auto-applies.
-  No CLIENT_SECRET.
+  Android+iOS shell: Settings-only UX rebuild baseline (no CLIENT_SECRET).
+  Builds/Catalog/Sets remount via docs/ux-redesign when ready.
 publish_to: none
 version: 0.0.1+1
 resolution: workspace
@@ -14,12 +13,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  destiny2_app:
-    path: ../../packages/app
   destiny2_db:
     path: ../../packages/db
-  destiny2_domain:
-    path: ../../packages/domain
   destiny2_manifest:
     path: ../../packages/manifest
   destiny2_storage:
@@ -28,7 +23,6 @@ dependencies:
     path: ../../packages/ui_tokens
   destiny2_ui_flutter:
     path: ../../packages/ui_flutter
-  path: ^1.9.0
   path_provider: ^2.1.5
   # sqlite3 3.x bundles native SQLite via build hooks — no sqlite3_flutter_libs.
 
@@ -36,6 +30,8 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  # Seed v1 fixtures for migration restore proofs (BUG-20261224-003).
+  sqlite3: ^3.5.0
 
 flutter:
   uses-material-design: true

@@ -6,7 +6,7 @@
 
 - Resolves **StorageRoot** via path_provider application-support (not repo `.cache`)
 - Opens a **single** Drift `AppDatabase` at `app.db`
-- **Shell (UX rebuild):** **Catalog** + **Settings** in the nav. Loadouts, Build, Synergy, and Sets return area-by-area via the redesign workflows (`area-ux-redesign` → `area-implement`). See monorepo `docs/ux-redesign/README.md`.
+- **Shell (UX rebuild):** nav destinations match `Destiny2WindowsApp.navLabels` in `lib/app.dart`: **Catalog · Sets · Builds · Settings**. In-game Loadouts shell retired; Synergy returns via the redesign workflows (`area-ux-redesign` → `area-implement`). See monorepo `docs/ux-redesign/README.md`.
 - **Settings** (active production surface):
   - Public+PKCE **OAuth** (loopback; tokens in secure storage — not SQLite)
   - **Inventory sync** card: Sync now → full-replace into Drift; busy/error UX; 60s freshness label
@@ -100,14 +100,12 @@ flutter run -d windows `
 ```powershell
 flutter test
 # Sets library slice:
-flutter test test/set_slot_mapping_test.dart test/sets_library_page_test.dart
-# Synergy library slice:
-flutter test test/synergy_designation_test.dart test/synergies_library_page_test.dart
-# Builds identity + variant compose + soft guidance:
-flutter test test/build_identity_format_test.dart test/builds_library_page_test.dart
-flutter test test/variant_compose_format_test.dart test/variant_compose_page_test.dart
-flutter test test/soft_guidance_format_test.dart test/soft_guidance_page_test.dart
-# Armor optimizer workspace (DART-036):
+# set slot mapping lives in destiny2_domain (from flutter/ Melos root):
+#   dart test packages/domain/test/set_slot_mapping_test.dart
+flutter test test/sets_library_page_test.dart
+# Live Builds path is BuildsMockPage (legacy BuildsLibraryPage / SynergiesLibraryPage deleted):
+flutter test test/builds_mock_page_test.dart test/shell_nav_loadouts_test.dart
+# Armor optimizer controller + format (DART-036; OptimizerWorkspace deleted):
 flutter test test/optimizer_format_test.dart test/optimizer_workspace_test.dart
 # Apply-to-character lives on Builds mock (Equip panel / Copy DIM JSON panel retired).
 ```

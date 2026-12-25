@@ -53,6 +53,10 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  # Declared for windows_host tests that import these packages directly
+  # (depend_on_referenced_packages). Versions pinned to flutter/pubspec.lock.
+  flutter_secure_storage_platform_interface: 2.0.2
+  google_fonts: 8.2.1
 
 flutter:
   uses-material-design: true
@@ -64,5 +68,5 @@ flutter:
     # docs/synergy/; CI/domain tests assert byte-identical sync.
     - assets/synergy/coverage-table.csv
     - assets/synergy/build-loops.json
-    # assets/pilot/*.json|csv kept on disk for domain pilot unit tests only;
-    # not bundled — Offline pilot UI removed (Builds supersedes Warlocks).
+    # assets/pilot/contrast_matrix.json kept on disk for weapon_recommend_benchmark
+    # corpus fallback only; not bundled — Offline pilot UI/domain stack removed.

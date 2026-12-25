@@ -260,8 +260,25 @@ class MockBuild {
       exoticArmor.toLowerCase().contains('solipsism') ||
       slots.any((s) => s.pieceName.toLowerCase().contains('solipsism'));
 
-  bool get solipsismNotPrismatic =>
-      usesSolipsism && subclass.toLowerCase() != 'prismatic';
+  /// Shared Solipsism → Prismatic three-way (domain [resolveSolipsismPrismatic]).
+  SolipsismPrismaticStatus get solipsismPrismaticStatus {
+    if (!usesSolipsism) return SolipsismPrismaticStatus.ok;
+    final name = exoticArmor.trim().isNotEmpty
+        ? exoticArmor
+        : slots
+            .map((s) => s.pieceName)
+            .firstWhere(
+              (n) => n.toLowerCase().contains('solipsism'),
+              orElse: () => solipsismExoticName,
+            );
+    return resolveSolipsismPrismatic(
+      exoticName: name,
+      subclassKey: subclass,
+    );
+  }
+
+  /// True when Solipsism is flagged (known-wrong or unknown/empty subclass).
+  bool get solipsismNotPrismatic => solipsismPrismaticStatus.isFlagged;
 
   Set<String> get setIds => {
         for (final s in slots)
@@ -373,6 +390,12 @@ enum MockReadiness { ready, notReady, filledIn, optimized }
 
 /// Browse layout for the Builds main pane (Detail is a separate screen).
 enum BuildsMockCardLayout { grid, list }
+
+/// In-memory browse sort for the New UI Builds library (after filters).
+///
+/// [defaultOrder] keeps filter/fixture order so nothing changes until chosen.
+/// [subclass] groups by existing [MockBuild.subclass] (no new fields).
+enum BuildsMockSort { defaultOrder, nameAsc, nameDesc, subclass }
 
 /// One display-only stat priority row for compact browse cards / list rows.
 class BuildsMockStatPriority {

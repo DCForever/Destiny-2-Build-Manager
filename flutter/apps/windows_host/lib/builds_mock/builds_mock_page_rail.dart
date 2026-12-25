@@ -162,11 +162,7 @@ extension _BuildsMockRail on _BuildsMockPageState {
 
   Widget _sidebarBuildList(BuildContext context) {
     final builds = _controller.visibleBuilds;
-    final dupes = buildsMockDerivedNameDuplicateIndices(
-      builds: builds,
-      enrich: _enrichBuild,
-      loadoutFor: _controller.dimLoadoutFor,
-    );
+    final dupes = _derivedNameDupes(builds);
     final palette = FlapPalette.of(context);
     return ListView.builder(
       key: const Key('builds_mock_sidebar_list'),

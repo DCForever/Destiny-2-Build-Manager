@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+import 'package:meta/meta.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
 
 import 'migration_version_table.dart';
@@ -141,6 +142,15 @@ class SqliteEnsureUpgradeExecutor implements EnsureUpgradeExecutor {
     }
   }
 }
+
+/// Test-only: invoked immediately after `DROP TABLE builds` inside the
+/// identity-rebuild transaction (before rename/commit). Throw to abort and
+/// prove ROLLBACK leaves builds + children unchanged.
+///
+/// Not re-exported from `destiny2_db.dart` — import `src/ensure_upgrades.dart`
+/// from package tests only.
+@visibleForTesting
+Future<void> Function()? failAfterBuildsIdentityDropForTest;
 
 /// Apply all product-mirroring ensure* upgrades (idempotent).
 ///
@@ -296,10 +306,9 @@ Future<void> _ensureVariantSubclassKitColumn(EnsureUpgradeExecutor ex) async {
       "ALTER TABLE build_variants ADD COLUMN subclass_kit TEXT NOT NULL DEFAULT '{}'",
     );
   }
-  // Seed empty / missing kits from builds.subclass (legacy shared kit blob).
-  // Safe to re-run: only fills empty '{}' rows so intentional empties after
-  // first seed are not re-overwritten once the user clears pieces — but on
-  // first ensure after upgrade, all rows still hold default '{}'.
+  // Seed only when the column was just added. Re-seeding every open would
+  // overwrite intentional empty '{}' kits from builds.subclass.
+  if (hadColumn) return;
   if (!await ex.tableExists('builds')) return;
   await ex.exec('''
 UPDATE build_variants
@@ -316,6 +325,26 @@ WHERE (subclass_kit IS NULL OR subclass_kit = '' OR subclass_kit = '{}')
   )
 ''');
 }
+
+/// Extra `builds` columns copied during identity rebuild when already present.
+///
+/// Hardcoded CREATE columns (id, user_id, …, pinned_super, created_at,
+/// updated_at) are always rewritten into `builds_identity_mig`; this map is
+/// only the late / ensure-added user-data columns that would otherwise be
+/// dropped by `DROP TABLE builds`.
+///
+/// Exposed for the sync test that pins this list against Drift + [lateColumnsByTable].
+@visibleForTesting
+const buildsIdentityRebuildKeepIfPresent = <String, String>{
+  'soft_stat_targets': 'soft_stat_targets TEXT',
+  'origin': "origin TEXT NOT NULL DEFAULT 'user'",
+  'backup_id': 'backup_id TEXT',
+  'backup_created_at': 'backup_created_at TEXT',
+  'source_character_id': 'source_character_id TEXT',
+  'worn_loadout_json': 'worn_loadout_json TEXT',
+  'original_backup_name': 'original_backup_name TEXT',
+  'notes': 'notes TEXT',
+};
 
 Future<void> _ensureBuildsIdentityColumns(EnsureUpgradeExecutor ex) async {
   if (!await ex.tableExists('builds')) return;
@@ -335,9 +364,32 @@ Future<void> _ensureBuildsIdentityColumns(EnsureUpgradeExecutor ex) async {
 
   final armorNotNull = await ex.columnIsNotNull('builds', 'exotic_armor_hash');
   if (armorNotNull == true) {
-    // Product rebuild: drop NOT NULL on exotic_armor_hash (and ship identity cols).
-    // Note: product mig table omits soft_stat_targets; later ensure re-adds it.
-    await ex.exec('''
+    // Drop NOT NULL on exotic_armor_hash via SQLite's documented 12-step ALTER:
+    // foreign_keys OFF outside the transaction, copy, drop, rename,
+    // foreign_key_check, commit, foreign_keys back ON. Copy any already-
+    // present user-data columns (soft_stat_targets, auto-backup fields) so
+    // the rebuild never wipes them.
+    final extraDefs = <String>[];
+    final extraNames = <String>[];
+    void keepIfPresent(String name, String def) {
+      if (!cols.contains(name)) return;
+      extraDefs.add('  $def');
+      extraNames.add(name);
+    }
+
+    for (final entry in buildsIdentityRebuildKeepIfPresent.entries) {
+      keepIfPresent(entry.key, entry.value);
+    }
+
+    final extraDefSql =
+        extraDefs.isEmpty ? '' : '\n${extraDefs.join(',\n')},';
+    final extraListSql =
+        extraNames.isEmpty ? '' : ',\n  ${extraNames.join(',\n  ')}';
+
+    await ex.exec('PRAGMA foreign_keys = OFF');
+    try {
+      await ex.exec('''
+BEGIN TRANSACTION;
 CREATE TABLE builds_identity_mig (
   id TEXT PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -348,25 +400,43 @@ CREATE TABLE builds_identity_mig (
   exotic_armor_name TEXT,
   exotic_weapon_hash INTEGER,
   exotic_weapon_name TEXT,
-  pinned_super TEXT,
+  pinned_super TEXT,$extraDefSql
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
 INSERT INTO builds_identity_mig (
   id, user_id, name, class_name, subclass,
   exotic_armor_hash, exotic_armor_name,
-  exotic_weapon_hash, exotic_weapon_name, pinned_super,
+  exotic_weapon_hash, exotic_weapon_name, pinned_super$extraListSql,
   created_at, updated_at
 )
 SELECT
   id, user_id, name, class_name, subclass,
   exotic_armor_hash, exotic_armor_name,
-  exotic_weapon_hash, exotic_weapon_name, pinned_super,
+  exotic_weapon_hash, exotic_weapon_name, pinned_super$extraListSql,
   created_at, updated_at
 FROM builds;
-DROP TABLE builds;
-ALTER TABLE builds_identity_mig RENAME TO builds;
 ''');
+      await ex.exec('DROP TABLE builds');
+      final failAfterDrop = failAfterBuildsIdentityDropForTest;
+      if (failAfterDrop != null) {
+        await failAfterDrop();
+      }
+      await ex.exec('''
+ALTER TABLE builds_identity_mig RENAME TO builds;
+PRAGMA foreign_key_check;
+COMMIT;
+''');
+    } catch (_) {
+      // Abort mid-rebuild must not leave a half-applied txn (DROP without
+      // rename). ROLLBACK restores builds + cascaded children.
+      try {
+        await ex.exec('ROLLBACK');
+      } catch (_) {}
+      rethrow;
+    } finally {
+      await ex.exec('PRAGMA foreign_keys = ON');
+    }
   }
 }
 

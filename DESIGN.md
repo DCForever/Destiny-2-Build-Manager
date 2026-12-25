@@ -153,6 +153,14 @@ components:
 > **Keeps** FlapBoard layout contracts (rail width, row gap 0, fixed library columns).  
 > **Source package:** Open Design `user:neon-network-design-system` (Neon Network / Vex Network Interface).
 
+## Token SSOT (FEAT-20261224-037)
+
+| Layer | Role |
+| ----- | ---- |
+| [`design/tokens/*.elyx`](design/tokens/) | **Authoritative** for Windows New UI (panels `#0e141b`, signal `#4cc9e0`, lengths, strings). Flutter `NewUiTokens` consumes these; drift test: `new_ui_tokens_elyx_ssot_test.dart`. |
+| [`flutter/packages/ui_tokens`](flutter/packages/ui_tokens/) | **Legacy Neutral** (`#121212` / `#f5f5f5`) for non–New-UI Flap screens and Jaspr CSS. Do not restyle those screens to match Neon or New UI in token-sync PRs. |
+| This file (Neon void `#05050f` / accent `#00e5ff`) | **Superseded** as a product palette SSOT. Retained as Open Design history and North Star prose. Production New UI does **not** use these hexes — use `design/tokens/` instead. |
+
 ## Overview
 
 **Creative North Star: "Neon Network"**
@@ -175,9 +183,16 @@ Hard anti-references: cyan wireframe cages on every module; permanent dim-neon r
 
 ## Colors
 
-Flutter product dual-face: **Neon void** dark default + **cool technical** light. Board language (square, gap-0, element ink) is unchanged—atmosphere and signal lamp follow Neon Network.
+> **Superseded palette note:** The Neon void / cool-technical hexes in this section
+> (`#05050f`, `#00e5ff`, …) are **not** the Windows New UI runtime tokens.
+> Authoritative New UI colors live in [`design/tokens/colors.elyx`](design/tokens/colors.elyx)
+> and [`colors.light.elyx`](design/tokens/colors.light.elyx). Legacy Neutral
+> charcoal/stage lives in `destiny2_ui_tokens`. Keep the prose below for design
+> intent; do not treat these hexes as SSOT for Flutter.
 
-### Dark face — Neon void (default)
+Flutter product dual-face (historical Open Design): **Neon void** dark default + **cool technical** light. Board language (square, gap-0, element ink) is unchanged—atmosphere and signal lamp follow Neon Network.
+
+### Dark face — Neon void (default) — historical
 Palette character: deep void, elevated modular zones, cyan-neon signal accent.
 
 #### Primary (signal)

@@ -102,6 +102,26 @@ void main() {
       expect(t[ArmorStatName.grenade], 50);
     });
 
+    // Ported from web_host soft_guidance_format_test (GAP-UI-01) before
+    // deleting the host duplicate suite (FEAT-20261224-047).
+    test('softStatTargetsFromFieldMap all ArmorStatName (GAP-UI-01)', () {
+      final fields = <String, String>{
+        for (final s in ArmorStatName.all) s.wireName: '100',
+      };
+      final t = softStatTargetsFromFieldMap(fields);
+      for (final s in ArmorStatName.all) {
+        expect(t[s], 100, reason: s.wireName);
+      }
+      final summary = formatSoftStatTargetsSummary(t);
+      for (final s in ArmorStatName.all) {
+        expect(summary, contains(s.wireName));
+      }
+    });
+
+    test('parseSoftStatTargetField rejects non-numeric', () {
+      expect(parseSoftStatTargetField('nope').error, isNotNull);
+    });
+
     test('softStatTargetsFromFieldMap rejects invalid', () {
       expect(
         () => softStatTargetsFromFieldMap({'Health': 'nope'}),

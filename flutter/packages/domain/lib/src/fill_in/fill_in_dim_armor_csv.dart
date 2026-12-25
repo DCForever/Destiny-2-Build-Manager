@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import '../models/equipment.dart';
 import '../models/soft_stats.dart';
-import '../pilot_review/pilot_csv.dart' show parseCsvTable;
+import '../csv/csv_table.dart' show parseCsvTable;
 import 'armor_pool_set_coverage.dart' show armorLocationFromDimOwner;
 import 'fill_in_inventory.dart';
 

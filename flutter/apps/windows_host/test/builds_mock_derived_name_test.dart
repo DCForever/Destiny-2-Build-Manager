@@ -113,6 +113,52 @@ void main() {
     expect(name.text, 'Warlock · Strand · Swarmers · Barrow-Dyad');
   });
 
+  test('duplicate index cache skips rebuild when epochs are unchanged', () {
+    MockBuild identity(MockBuild b) => b;
+    final builds = <MockBuild>[build];
+    final cache = BuildsMockDerivedNameDuplicateIndexCache();
+
+    final first = cache.indicesFor(
+      visibleBuildsEpoch: 1,
+      dimLoadoutsEpoch: 0,
+      catalogSlotCount: 0,
+      manifestBucketCount: 0,
+      builds: builds,
+      enrich: identity,
+    );
+    expect((cache.computeCount, first[build.id]), (1, 1));
+
+    final second = cache.indicesFor(
+      visibleBuildsEpoch: 1,
+      dimLoadoutsEpoch: 0,
+      catalogSlotCount: 0,
+      manifestBucketCount: 0,
+      builds: builds,
+      enrich: identity,
+    );
+    expect((cache.computeCount, identical(first, second)), (1, true));
+
+    cache.indicesFor(
+      visibleBuildsEpoch: 2,
+      dimLoadoutsEpoch: 0,
+      catalogSlotCount: 0,
+      manifestBucketCount: 0,
+      builds: builds,
+      enrich: identity,
+    );
+    expect(cache.computeCount, 2);
+
+    cache.indicesFor(
+      visibleBuildsEpoch: 2,
+      dimLoadoutsEpoch: 1,
+      catalogSlotCount: 0,
+      manifestBucketCount: 0,
+      builds: builds,
+      enrich: identity,
+    );
+    expect(cache.computeCount, 3);
+  });
+
   test('combineBuildsMockSetBonuses merges 2pc+4pc into one box', () {
     final combined = combineBuildsMockSetBonuses(const [
       MockSetBonus(

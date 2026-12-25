@@ -45,6 +45,44 @@ int readSqliteUserVersion(String dbPath) {
   }
 }
 
+/// True when `builds.exotic_armor_hash` is NOT NULL — the ensure* identity
+/// rebuild path will DROP/recreate `builds` on open.
+bool needsBuildsIdentityRebuild(String dbPath) {
+  final file = File(dbPath);
+  if (!file.existsSync()) return false;
+  final db = sqlite3.open(dbPath);
+  try {
+    final tables = db.select(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'builds'",
+    );
+    if (tables.isEmpty) return false;
+    for (final row in db.select('PRAGMA table_info(builds)')) {
+      if (row['name'] == 'exotic_armor_hash') {
+        return (row['notnull'] as int? ?? 0) == 1;
+      }
+    }
+    return false;
+  } finally {
+    db.close();
+  }
+}
+
+/// Rejects [stampOverride] values that could escape the DB directory.
+///
+/// Test-only stamps must stay basename-safe: no `/`, `\`, or `..`.
+void _assertSafeStampOverride(String? stampOverride) {
+  if (stampOverride == null) return;
+  if (stampOverride.contains('/') ||
+      stampOverride.contains(r'\') ||
+      stampOverride.contains('..')) {
+    throw ArgumentError.value(
+      stampOverride,
+      'stampOverride',
+      'must not contain path separators or ".."',
+    );
+  }
+}
+
 /// Builds `app.db.pre-v<N>-<UTC stamp>` beside [dbPath].
 String preMigrationSnapshotPath({
   required String dbPath,
@@ -52,6 +90,7 @@ String preMigrationSnapshotPath({
   DateTime? utcNow,
   String? stampOverride,
 }) {
+  _assertSafeStampOverride(stampOverride);
   final stamp = stampOverride ??
       (utcNow ?? DateTime.now().toUtc())
           .toIso8601String()
@@ -131,7 +170,8 @@ String createPreMigrationSnapshot({
 }
 
 /// Before Drift opens [dbPath]: if an upgrade to [driftSchemaVersionCurrent]
-/// is needed, write a pre-vN snapshot. Snapshot failure aborts (no Drift open).
+/// is needed, or the builds identity rebuild will run, write a pre-vN snapshot.
+/// Snapshot failure aborts (no Drift open).
 ///
 /// Brand-new paths (missing file) skip the snapshot — Drift will create vN.
 AppDbOpenPrep prepareAppDbFileForOpen(
@@ -150,7 +190,9 @@ AppDbOpenPrep prepareAppDbFileForOpen(
     );
   }
   final from = readSqliteUserVersion(dbPath);
-  if (from >= targetVersion) {
+  final versionUpgrade = from < targetVersion;
+  final identityRebuild = needsBuildsIdentityRebuild(dbPath);
+  if (!versionUpgrade && !identityRebuild) {
     return AppDbOpenPrep(
       dbPath: dbPath,
       fromVersion: from,

@@ -6,7 +6,7 @@ description: >
   Prebuilt entity bundles + offline catalog facets (DART-044).
   Browser Public+PKCE OAuth + origin-scoped token storage (DART-045).
   Compose spine: builds / sets / synergies + hard/soft parity (DART-046).
-  Equip-ready + DIM jsonOnly + optional equip (DART-047).
+  Equip-ready status in compose; Equip Apply + Copy DIM panels retired (DART-047).
   No Node web runtime dependency; no confidential secrets.
 publish_to: none
 version: 0.0.1+1

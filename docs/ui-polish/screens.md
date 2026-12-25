@@ -62,9 +62,9 @@ Rail order (product): **Catalog · Sets · Builds · Settings**. Loadouts / Syne
 
 | ID | Widget | Status |
 | --- | --- | --- |
-| `builds_library_legacy` | `BuildsLibraryPage` | Compose / variant library (tests + future shell) |
-| `synergies_library` | `SynergiesLibraryPage` | Synergy dual-pane (nav stub) |
-| `optimizer_workspace` | `OptimizerWorkspace` | Armor kit find/confirm (Sets / Finish path) |
+| ~~`optimizer_workspace`~~ | ~~`OptimizerWorkspace`~~ | Deleted FEAT-20261224-003 (was Finish-embed only; Sets uses `SetsOptimizeConfirmShell`) |
+| ~~`builds_library_legacy`~~ | ~~`BuildsLibraryPage`~~ | Deleted FEAT-20261224-002 (was unmounted) |
+| ~~`synergies_library`~~ | ~~`SynergiesLibraryPage`~~ | Deleted FEAT-20261224-002 (was unmounted) |
 
 ## Other hosts
 

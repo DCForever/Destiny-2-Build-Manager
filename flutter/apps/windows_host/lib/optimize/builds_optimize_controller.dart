@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:destiny2_app/destiny2_app.dart';
 import 'package:destiny2_bungie/destiny2_bungie.dart';
+import 'package:destiny2_db/destiny2_db.dart';
 import 'package:destiny2_domain/destiny2_domain.dart';
 import 'package:destiny2_manifest/destiny2_manifest.dart';
 import 'package:destiny2_storage/destiny2_storage.dart';
@@ -93,6 +94,12 @@ class BuildsOptimizeController extends ChangeNotifier {
   /// Set by BuildsMockPage when [storageRoot] is available (including for
   /// injected controllers). Null → CSV-only path (tests without a sync).
   StorageRoot? storageRoot;
+
+  /// Host [AppDatabase] for live inventory pool reads (FEAT-20261224-033).
+  ///
+  /// Set by BuildsMockPage from [AppServices.db] (or tests). Lifetime stays
+  /// with the host — this controller never closes it. Null → CSV-only path.
+  AppDatabase? appDatabase;
 
   /// Optional offline catalog by item hash for class / name / exotic annotate.
   Map<int, CatalogItem>? armorPoolCatalogByHash;
@@ -272,11 +279,12 @@ class BuildsOptimizeController extends ChangeNotifier {
     _error = null;
 
     // BUG-022: when a local inventory sync has armor rows, they replace the CSV.
-    final root = storageRoot;
-    if (root != null) {
+    // FEAT-033: reuse the host AppDatabase — never open a second connection.
+    final db = appDatabase;
+    if (db != null) {
       try {
         final live = await loadSyncedArmorPoolItems(
-          root: root,
+          db: db,
           catalogByHash: armorPoolCatalogByHash,
           keepClass: guardianClass,
           resolvePlug: armorPoolPlugResolver,
@@ -420,7 +428,8 @@ class BuildsOptimizeController extends ChangeNotifier {
     _error = null;
     _response = null;
     _panelOpen = mode == BuildsOptimizeMode.panel;
-    _solipsismFlagged = build.solipsismNotPrismatic;
+    // Shared Solipsism → Prismatic rule (invalid or needsReview → flag).
+    _solipsismFlagged = build.solipsismPrismaticStatus.isFlagged;
     notifyListeners();
 
     try {

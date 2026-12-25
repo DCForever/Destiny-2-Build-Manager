@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_driver/driver_extension.dart';
 
 import 'catalog/armor_capture_fixtures.dart';
+import 'catalog/catalog_ui_map.dart';
 import 'theme/flap_theme.dart';
 
 /// Catalog Armor dual-truth Capture entrypoint (`drive: host-fixture`).
@@ -235,7 +236,7 @@ class _ArmorCaptureHomeState extends State<ArmorCaptureHome> {
         CatalogFacetGroup(
           id: 'class',
           values: catalogClassNames,
-          facet: _classFacet,
+          facet: toUiFacet(_classFacet),
           onCycle: (v) {
             setState(() {
               _classFacet = cycleFacetValue(_classFacet, v);
@@ -245,7 +246,7 @@ class _ArmorCaptureHomeState extends State<ArmorCaptureHome> {
         CatalogFacetGroup(
           id: 'slot',
           values: catalogArmorSlots,
-          facet: _slotFacet,
+          facet: toUiFacet(_slotFacet),
           onCycle: (v) {
             setState(() {
               _slotFacet = cycleFacetValue(_slotFacet, v);
@@ -303,7 +304,7 @@ class _ArmorCaptureHomeState extends State<ArmorCaptureHome> {
         Expanded(
           child: CatalogWeaponsWorkspace(
             main: CatalogArmorGrid(
-              items: kArmorCaptureItems,
+              items: toUiCatalogItems(kArmorCaptureItems),
               selectedHash:
                   selectSynthoceps ? kArmorSynthoceps.hash : null,
               showOwned: showOwned,
@@ -311,7 +312,7 @@ class _ArmorCaptureHomeState extends State<ArmorCaptureHome> {
             ),
             detail: selectSynthoceps
                 ? CatalogArmorDetail(
-                    item: kArmorSynthoceps,
+                    item: toUiCatalogItem(kArmorSynthoceps),
                     instances: armorOwnedStripItems(),
                     selectedInstanceId: _selectedInstanceId,
                     onSelectInstance: (c) {
@@ -340,13 +341,13 @@ class _ArmorCaptureHomeState extends State<ArmorCaptureHome> {
         Expanded(
           child: CatalogWeaponsWorkspace(
             main: CatalogArmorGrid(
-              items: kArmorCaptureItems,
+              items: toUiCatalogItems(kArmorCaptureItems),
               selectedHash: kArmorSynthoceps.hash,
               showOwned: true,
               onSelect: (_) {},
             ),
             detail: CatalogArmorDetail(
-              item: kArmorSynthoceps,
+              item: toUiCatalogItem(kArmorSynthoceps),
               instances: instances,
               selectedInstanceId: _selectedInstanceId,
               onSelectInstance: (c) {
@@ -370,13 +371,13 @@ class _ArmorCaptureHomeState extends State<ArmorCaptureHome> {
         Expanded(
           child: CatalogWeaponsWorkspace(
             main: CatalogArmorGrid(
-              items: kArmorCaptureItems,
+              items: toUiCatalogItems(kArmorCaptureItems),
               selectedHash: kArmorFieldPlate.hash,
               showOwned: true,
               onSelect: (_) {},
             ),
-            detail: const CatalogArmorDetail(
-              item: kArmorFieldPlate,
+            detail: CatalogArmorDetail(
+              item: toUiCatalogItem(kArmorFieldPlate),
               instances: [],
               showOwnedMeta: true,
             ),
