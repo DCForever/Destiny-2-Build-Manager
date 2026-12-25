@@ -95,7 +95,6 @@ void main() {
     transport: createBrowserBungieHttpTransport(),
   );
   final profileClient = HttpBungieProfileClient(http: platformHttp);
-  final writeClient = HttpBungieWriteClient(http: platformHttp);
 
   runApp(
     App(
@@ -103,7 +102,6 @@ void main() {
       entityLoader: entityLoader,
       oauthSession: oauthSession,
       profileClient: profileClient,
-      writeClient: writeClient,
     ),
   );
 }
