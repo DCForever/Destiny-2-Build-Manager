@@ -291,6 +291,161 @@ ok("padding-assert: identical asserts differing only by reason", () => {
   }
 });
 
+ok("padding-assert: identical asserts in different testWidgets bodies are not padding", () => {
+  // Mirrors PR #179 false positive: same two expects once each in two bodies.
+  const headSrc = [
+    "void main() {",
+    "  testWidgets('shows picker', (tester) async {",
+    "    expect(find.byKey(const Key('apply_character_picker')), findsNothing);",
+    "    expect(find.byKey(const Key('apply_character_picker')), findsOneWidget);",
+    "  });",
+    "  testWidgets('cancel hides picker', (tester) async {",
+    "    expect(find.byKey(const Key('apply_character_picker')), findsOneWidget);",
+    "    expect(find.byKey(const Key('apply_character_picker')), findsNothing);",
+    "  });",
+    "}",
+    "",
+  ].join("\n");
+  const lines = headSrc.split("\n");
+  const added = lines
+    .map((text, i) => ({ text, line: i + 1 }))
+    .filter((l) => l.text.includes("expect(find.byKey"));
+  const hunks = added.map(
+    (a) =>
+      [
+        `@@ -${a.line} +${a.line} @@`,
+        `-${a.text}`,
+        `+${a.text}`,
+      ].join("\n"),
+  );
+  const diff = [
+    "diff --git a/flutter/apps/windows_host/test/builds_mock_apply_character_picker_page_test.dart b/flutter/apps/windows_host/test/builds_mock_apply_character_picker_page_test.dart",
+    "--- a/flutter/apps/windows_host/test/builds_mock_apply_character_picker_page_test.dart",
+    "+++ b/flutter/apps/windows_host/test/builds_mock_apply_character_picker_page_test.dart",
+    ...hunks,
+  ].join("\n");
+  const f = analyzeWeakenedDiff(diff, [], { readHeadFile: () => headSrc });
+  if (
+    f.some(
+      (x) =>
+        x.kind === "padding-assert" && x.detail.includes("identical-assert"),
+    )
+  ) {
+    throw new Error(
+      `cross-testWidgets identical asserts must not pad: ${JSON.stringify(f)}`,
+    );
+  }
+});
+
+ok("padding-assert: identical assert repeated inside one test body is padding", () => {
+  const headSrc = [
+    "void main() {",
+    "  testWidgets('pads', (tester) async {",
+    "    expect(find.byKey(const Key('apply_character_picker')), findsNothing);",
+    "    expect(find.byKey(const Key('apply_character_picker')), findsNothing);",
+    "  });",
+    "}",
+    "",
+  ].join("\n");
+  const expectLines = headSrc
+    .split("\n")
+    .map((text, i) => ({ text, line: i + 1 }))
+    .filter((l) => l.text.includes("expect(find.byKey"));
+  const hunks = expectLines.map(
+    (a) =>
+      [
+        `@@ -${a.line} +${a.line} @@`,
+        `-${a.text}`,
+        `+${a.text}`,
+      ].join("\n"),
+  );
+  const diff = [
+    "diff --git a/test/pad_same_body_test.dart b/test/pad_same_body_test.dart",
+    "--- a/test/pad_same_body_test.dart",
+    "+++ b/test/pad_same_body_test.dart",
+    ...hunks,
+  ].join("\n");
+  const f = analyzeWeakenedDiff(diff, [], { readHeadFile: () => headSrc });
+  if (
+    !f.some(
+      (x) =>
+        x.kind === "padding-assert" &&
+        x.detail.includes("identical-assert-x2") &&
+        x.detail.includes("apply_character_picker"),
+    )
+  ) {
+    throw new Error(
+      `expected same-body identical-assert-x2, got ${JSON.stringify(f)}`,
+    );
+  }
+});
+
+ok("padding-assert: nested braces do not split one test body for identical-assert", () => {
+  // Nested closure braces inside one testWidgets + a sibling group/test that
+  // also repeats — brace matching must keep the nested pair in one body.
+  const headSrc = [
+    "void main() {",
+    "  group('outer', () {",
+    "    testWidgets('nested braces', (tester) async {",
+    "      expect(find.byKey(const Key('apply_character_picker')), findsNothing);",
+    "      await tester.runAsync(() async {",
+    "        final map = <String, int>{'a': 1};",
+    "        expect(map.length, 1);",
+    "      });",
+    "      expect(find.byKey(const Key('apply_character_picker')), findsNothing);",
+    "    });",
+    "    testWidgets('sibling clean', (tester) async {",
+    "      expect(find.byKey(const Key('other')), findsOneWidget);",
+    "    });",
+    "    test('group sibling repeats', () {",
+    "      expect(File('pad.dart').existsSync(), isFalse, reason: 'a');",
+    "      expect(File('pad.dart').existsSync(), isFalse, reason: 'b');",
+    "    });",
+    "  });",
+    "}",
+    "",
+  ].join("\n");
+  const added = headSrc
+    .split("\n")
+    .map((text, i) => ({ text, line: i + 1 }))
+    .filter(
+      (l) =>
+        l.text.includes("apply_character_picker") ||
+        l.text.includes("File('pad.dart')"),
+    );
+  const hunks = added.map(
+    (a) =>
+      [
+        `@@ -${a.line} +${a.line} @@`,
+        `-${a.text}`,
+        `+${a.text}`,
+      ].join("\n"),
+  );
+  const diff = [
+    "diff --git a/test/nested_brace_pad_test.dart b/test/nested_brace_pad_test.dart",
+    "--- a/test/nested_brace_pad_test.dart",
+    "+++ b/test/nested_brace_pad_test.dart",
+    ...hunks,
+  ].join("\n");
+  const f = analyzeWeakenedDiff(diff, [], { readHeadFile: () => headSrc });
+  const identical = f.filter(
+    (x) =>
+      x.kind === "padding-assert" && x.detail.includes("identical-assert"),
+  );
+  if (
+    !identical.some((x) => x.detail.includes("apply_character_picker"))
+  ) {
+    throw new Error(
+      `nested-brace same-body repeat must pad: ${JSON.stringify(f)}`,
+    );
+  }
+  if (!identical.some((x) => x.detail.includes("pad.dart"))) {
+    throw new Error(
+      `group sibling same-body repeat must pad: ${JSON.stringify(f)}`,
+    );
+  }
+});
+
 ok("distinct legitimate asserts are not padding", () => {
   const diff = [
     "diff --git a/test/a_test.dart b/test/a_test.dart",
