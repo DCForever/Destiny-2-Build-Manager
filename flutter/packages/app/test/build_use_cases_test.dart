@@ -181,6 +181,77 @@ void main() {
       expect(updated.domain.softStatTargets[ArmorStatName.melee], 100);
     });
 
+    // BUG-20261224-011 / AUDIT-BUG-011: create/update must normalize soft
+    // targets before persist (same boundary as compose). Melee:201 is over
+    // armorStatMax and must throw SoftStatTargetsException with no write.
+    test('create rejects Melee:201 softStatTargets and writes nothing',
+        () async {
+      final userId = await seedUser();
+      await expectLater(
+        () => createUserBuild(
+          db,
+          userId,
+          const CreateBuildCommand(
+            id: 'build-soft-out-of-range',
+            name: 'Over Cap',
+            className: GuardianClass.hunter,
+            synergyTypes: [meleeDesig],
+            softStatTargets: SoftStatTargets({ArmorStatName.melee: 201}),
+          ),
+          now: clock,
+          newId: ids,
+        ),
+        throwsA(
+          isA<SoftStatTargetsException>().having(
+            (e) => e.message,
+            'message',
+            contains('Melee'),
+          ),
+        ),
+      );
+      expect(await listUserBuilds(db, userId), isEmpty);
+    });
+
+    test('update rejects Melee:201 softStatTargets and leaves prior intact',
+        () async {
+      final userId = await seedUser();
+      await createUserBuild(
+        db,
+        userId,
+        const CreateBuildCommand(
+          id: 'build-soft-prior',
+          name: 'Prior Soft',
+          className: GuardianClass.hunter,
+          synergyTypes: [meleeDesig],
+          softStatTargets: SoftStatTargets({ArmorStatName.melee: 100}),
+        ),
+        now: clock,
+        newId: ids,
+      );
+
+      await expectLater(
+        () => updateUserBuild(
+          db,
+          userId,
+          'build-soft-prior',
+          const UpdateBuildCommand(
+            softStatTargets: SoftStatTargets({ArmorStatName.melee: 201}),
+          ),
+          now: clock,
+        ),
+        throwsA(
+          isA<SoftStatTargetsException>().having(
+            (e) => e.message,
+            'message',
+            contains('Melee'),
+          ),
+        ),
+      );
+
+      final detail = await getBuildDetail(db, userId, 'build-soft-prior');
+      expect(detail!.build.softStatTargets['Melee'], 100);
+    });
+
     test('update clearing synergies hard-blocks NO_SYNERGY', () async {
       final userId = await seedUser();
       await createUserBuild(
@@ -377,6 +448,203 @@ void main() {
         now: clock,
       );
       expect(updated!.build.softStatTargets['Super'], 80);
+    });
+
+    // DAC-VAR-004a / DBR-BLD-009 — BUG-20261224-002
+    test('confirm tree change wipes every variant kit to empty legal baseline',
+        () async {
+      final userId = await seedUser();
+      final created = await createUserBuild(
+        db,
+        userId,
+        const CreateBuildCommand(
+          id: 'build-tree-wipe',
+          name: 'Tree Wipe',
+          className: GuardianClass.hunter,
+          subclass: SubclassKit(name: 'Arcstrider'),
+          synergyTypes: [meleeDesig],
+        ),
+        now: clock,
+        newId: ids,
+      );
+      final defaultId = created.variants.single.id;
+
+      const filledDefault = SubclassKit(
+        aspects: ['Flow State', 'Tempest Strike'],
+        fragments: ['Spark of Focus', 'Spark of Beacons'],
+        superAbility: 'Arc Staff',
+        melee: 'Combination Blow',
+        grenade: 'Skip Grenade',
+      );
+      await updateUserVariant(
+        db,
+        userId,
+        'build-tree-wipe',
+        defaultId,
+        const UpdateVariantCommand(
+          setSubclassKit: true,
+          subclassKit: filledDefault,
+        ),
+        now: clock,
+      );
+
+      const filledAlt = SubclassKit(
+        aspects: ['Lethal Current'],
+        fragments: ['Spark of Impulse'],
+        superAbility: "Storm's Edge",
+        melee: 'Disorienting Blow',
+        grenade: 'Flux Grenade',
+      );
+      final alt = await createUserVariant(
+        db,
+        userId,
+        'build-tree-wipe',
+        const CreateVariantCommand(
+          id: 'v-tree-alt',
+          name: 'Alt kit',
+          subclassKit: filledAlt,
+        ),
+        now: clock,
+      );
+      expect(alt!.id, 'v-tree-alt');
+
+      // Precondition: kits are filled before the tree change.
+      expect(
+        subclassKitPiecesEmpty(
+          subclassKitFromJson(
+            (await getVariant(db, 'build-tree-wipe', defaultId))!.subclassKit,
+          ),
+        ),
+        isFalse,
+      );
+      expect(
+        subclassKitPiecesEmpty(
+          subclassKitFromJson(
+            (await getVariant(db, 'build-tree-wipe', 'v-tree-alt'))!.subclassKit,
+          ),
+        ),
+        isFalse,
+      );
+
+      final updated = await updateUserBuild(
+        db,
+        userId,
+        'build-tree-wipe',
+        const UpdateBuildCommand(
+          subclass: SubclassKit(name: 'Gunslinger'),
+          identityAction: IdentityAction.confirm,
+        ),
+        now: clock,
+      );
+      expect(updated?.build.id, 'build-tree-wipe');
+      expect(subclassKitFromJson(updated!.build.subclass).name, 'Gunslinger');
+      expect(updated.variants, hasLength(2));
+
+      for (final variant in updated.variants) {
+        final pieces = subclassKitFromJson(variant.subclassKit);
+        expect(
+          subclassKitPiecesEmpty(pieces),
+          isTrue,
+          reason: 'variant ${variant.id} kit must be wiped (DAC-VAR-004a)',
+        );
+        expect(pieces.aspects, isEmpty);
+        expect(pieces.fragments, isEmpty);
+        expect(pieces.superAbility, isNull);
+        expect(pieces.melee, isNull);
+        expect(pieces.grenade, isNull);
+        expect(pieces.classAbility, isNull);
+      }
+
+      // Default save stays blocked until the kit is refilled (DBR-BLD-009).
+      await createUserSet(
+        db,
+        userId,
+        const CreateSetCommand(
+          id: 'w-tree-wipe',
+          name: 'w-tree-wipe',
+          type: SetType.weapon,
+        ),
+        now: clock,
+      );
+      await upsertUserSetItem(
+        db,
+        userId,
+        'w-tree-wipe',
+        const UpsertSetItemCommand(
+          id: 'w-tree-wipe-1',
+          slot: 'primary',
+          itemHash: 111,
+          itemName: 'Primary',
+        ),
+        now: clock,
+      );
+      await upsertUserSetItem(
+        db,
+        userId,
+        'w-tree-wipe',
+        const UpsertSetItemCommand(
+          id: 'w-tree-wipe-2',
+          slot: 'special',
+          itemHash: 222,
+          itemName: 'Special',
+        ),
+        now: clock,
+      );
+
+      await expectLater(
+        () => updateUserVariant(
+          db,
+          userId,
+          'build-tree-wipe',
+          defaultId,
+          const UpdateVariantCommand(
+            attachments: [
+              SetAttachmentInput(
+                setId: 'w-tree-wipe',
+                mode: AttachmentMode.live,
+              ),
+            ],
+          ),
+          now: clock,
+        ),
+        throwsA(
+          isA<UseCaseException>().having(
+            (e) => e.code,
+            'code',
+            UseCaseErrorCode.defaultVariantIncomplete,
+          ),
+        ),
+      );
+
+      // Refill kit pieces for the new tree — empty-kit hard block clears.
+      const refilled = SubclassKit(
+        aspects: ['Knock \'Em Down', 'On Your Mark'],
+        fragments: [
+          'Ember of Torches',
+          'Ember of Ashes',
+          'Ember of Beams',
+          'Ember of Char',
+        ],
+        superAbility: 'Golden Gun',
+        melee: 'Knife Trick',
+        grenade: 'Tripmine Grenade',
+      );
+      await updateUserVariant(
+        db,
+        userId,
+        'build-tree-wipe',
+        defaultId,
+        const UpdateVariantCommand(
+          setSubclassKit: true,
+          subclassKit: refilled,
+        ),
+        now: clock,
+      );
+      final afterRefill = subclassKitFromJson(
+        (await getVariant(db, 'build-tree-wipe', defaultId))!.subclassKit,
+      );
+      expect(subclassKitPiecesEmpty(afterRefill), isFalse);
+      expect(afterRefill.aspects, refilled.aspects);
     });
   });
 }

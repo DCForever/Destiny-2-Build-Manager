@@ -21,6 +21,12 @@ abstract final class DomainFailureCodes {
   /// Soft-path code used alongside exotic ability hard blocks in TS (not a hard save block alone).
   static const exoticAbilityPinProposed = 'EXOTIC_ABILITY_PIN_PROPOSED';
 
+  /// Solipsism on a known non-Prismatic subclass (DBR-SUB-011 / DAC-DST-016).
+  static const solipsismRequiresPrismatic = 'SOLIPSISM_REQUIRES_PRISMATIC';
+
+  /// Solipsism with empty/unknown subclass — soft review flag; save allowed.
+  static const solipsismSubclassUnstated = 'SOLIPSISM_SUBCLASS_UNSTATED';
+
   /// Weapon/Armor set save/attach below ≥2 filled items (DBR-CMP-008 / BR-SLOT-011).
   static const setMinItems = 'SET_MIN_ITEMS';
 

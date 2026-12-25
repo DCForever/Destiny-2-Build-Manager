@@ -26,6 +26,7 @@ import '../optimize/builds_weapon_optimize_results_panel.dart';
 import '../optimize/weapon_optimize_apply.dart';
 import '../sets/armor_base_roll_provider.dart';
 import '../sets/set_bonus_families.dart';
+import 'apply_character_picker_dialog.dart';
 import 'apply_sign_in_dialog.dart';
 import 'bulk_fill_in_dialog.dart';
 import 'bulk_optimize_dialog.dart';
@@ -214,6 +215,8 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
   BuildsMockApplyTarget? _applyTarget;
   String? _applyTargetLabel;
   String? _applyDisabledReason;
+  /// Class-matching candidates when DBR-EQP-005 requires a picker (length ≥ 2).
+  List<BuildsMockApplyTarget> _applyCandidates = const [];
   /// Visible when optimize_by_build.json is corrupt (never overwritten).
   String? _optimizeStoreError;
   /// Visible when missing_by_build.json is corrupt (never overwritten).
@@ -587,23 +590,36 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
   bool get _isApplyButtonEnabled {
     if (_applyingBuildId != null) return false;
     if (_applyTarget != null) return true;
+    if (_applyCandidates.length > 1) return true;
     return _canOpenApplySignIn;
   }
 
   Future<void> _refreshApplyTarget() async {
     final resolution = await resolveBuildsMockApplyTarget(_applyPorts);
     if (!mounted) return;
-    final target = resolution.target;
     setState(() {
-      _applyTarget = target;
-      _applyTargetLabel = target == null
-          ? null
-          : formatBuildsMockApplyTargetLabel(target.character);
-      // When Apply can open the sign-in dialog, do not show the old
-      // "Sign in from Settings" disable reason beside an enabled button.
-      _applyDisabledReason = target == null && !_canOpenApplySignIn
-          ? resolution.reason
-          : null;
+      if (resolution.hasTarget) {
+        final target = resolution.target!;
+        _applyTarget = target;
+        _applyTargetLabel =
+            formatBuildsMockApplyTargetLabel(target.character);
+        _applyCandidates = const [];
+        _applyDisabledReason = null;
+      } else if (resolution.needsChoice) {
+        // No preselected character — Apply stays enabled and shows a picker.
+        _applyTarget = null;
+        _applyTargetLabel = null;
+        _applyCandidates = resolution.candidates;
+        _applyDisabledReason = null;
+      } else {
+        _applyTarget = null;
+        _applyTargetLabel = null;
+        _applyCandidates = const [];
+        // When Apply can open the sign-in dialog, do not show the old
+        // "Sign in from Settings" disable reason beside an enabled button.
+        _applyDisabledReason =
+            !_canOpenApplySignIn ? resolution.reason : null;
+      }
     });
   }
 
@@ -979,7 +995,22 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
         if (!mounted) return;
       }
 
-      final target = _applyTarget;
+      // DBR-EQP-005: multiple class-matching characters → picker before writes.
+      var target = _applyTarget;
+      if (target == null && _applyCandidates.length > 1) {
+        final picked = await showApplyCharacterPickerDialog(
+          context: context,
+          candidates: _applyCandidates,
+        );
+        if (!mounted) return;
+        if (picked == null) return;
+        setState(() {
+          _applyTarget = picked;
+          _applyTargetLabel =
+              formatBuildsMockApplyTargetLabel(picked.character);
+        });
+        target = picked;
+      }
       if (target == null) return;
 
       // Confirm highlighted Optimize result (same as Use this result) so Undo
@@ -1001,17 +1032,16 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
         if (!mounted) return;
       }
 
-      _NewUiApplyBackupGateContinue? gateContinue;
-      if (widget.newUiEnabled) {
-        final gate = await _runNewUiApplyBackupGate(
-          applyBuild: applyBuild,
-          ports: ports,
-          target: target,
-        );
-        if (!mounted) return;
-        if (gate == null) return; // cancelled, read failed, or store error
-        gateContinue = gate;
-      }
+      // BUG-20261224-013: worn-gear backup gate runs on default Apply too
+      // (New UI OFF). Toast + apply log stay New-UI-only below.
+      final gate = await _runNewUiApplyBackupGate(
+        applyBuild: applyBuild,
+        ports: ports,
+        target: target,
+      );
+      if (!mounted) return;
+      if (gate == null) return; // cancelled, read failed, or store error
+      final gateContinue = gate;
 
       final outcome = await runBuildsMockApplyToCharacter(
         build: applyBuild,
@@ -1036,7 +1066,6 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
         }
       });
       if (widget.newUiEnabled &&
-          gateContinue != null &&
           outcome.error == null &&
           outcome.progress != null &&
           !outcome.progress!.running) {
@@ -1045,7 +1074,7 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
           suffix: gateContinue.toastSuffix,
         );
       }
-      if (widget.newUiEnabled && gateContinue != null) {
+      if (widget.newUiEnabled) {
         await _tryAppendApplyLog(
           applyBuild: applyBuild,
           outcome: outcome,
