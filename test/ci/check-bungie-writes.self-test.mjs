@@ -502,6 +502,56 @@ ok("dotdot-literal rule required (disable → red)", () => {
   }
 });
 
+const ACTIONS_FILE_GATE_SAMPLES = [
+  {
+    label: "pieces-join-gate",
+    text:
+      "const p = '/Destiny2/' + 'Actions/Items/TransferItem/';\n" +
+      "final x = '/../Items/PullFromPostmaster/';\n",
+    disable: { actionsFileJoin: false },
+  },
+  {
+    label: "no-leading-slash-gate",
+    text:
+      "const p = 'Destiny2/Actions/Items/TransferItem/';\n" +
+      "final x = '..';\n",
+    disable: { actionsRefRequireLeadingSlash: true },
+  },
+  {
+    label: "backslash-gate",
+    // Source-escaped Destiny2\\Actions\\… (Dart/JS string body uses \\).
+    text:
+      "const p = 'Destiny2\\\\Actions\\\\Items\\\\TransferItem\\\\';\n" +
+      "final x = '..';\n",
+    disable: { actionsRefAllowBackslash: false },
+  },
+];
+
+ok("Actions-file gate: pieces / no-slash / backslash flag dotdot", () => {
+  for (const { label, text } of ACTIONS_FILE_GATE_SAMPLES) {
+    expectDotDot(label, text);
+  }
+});
+
+ok("Actions-file gate fixes required (disable → red)", () => {
+  for (const { label, text, disable } of ACTIONS_FILE_GATE_SAMPLES) {
+    const on = findViolationsInText(text).filter(
+      (x) => x.rule === "actions-file-dotdot-literal",
+    );
+    const off = findViolationsInText(text, "", disable).filter(
+      (x) => x.rule === "actions-file-dotdot-literal",
+    );
+    if (!on.length) {
+      throw new Error(`${label}: must flag with gate fix enabled`);
+    }
+    if (off.length) {
+      throw new Error(
+        `${label}: disable ${JSON.stringify(disable)} must stay unflagged (got ${JSON.stringify(off)})`,
+      );
+    }
+  }
+});
+
 ok("isScannedDartPath skips tests, includes apps lib", () => {
   if (isScannedDartPath("flutter/packages/app/test/foo_test.dart")) {
     throw new Error("test skipped");

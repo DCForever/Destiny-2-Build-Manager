@@ -355,9 +355,38 @@ export const DOTDOT_LITERAL_EXEMPTIONS = [
   },
 ];
 
-/** True when blanked source references `/Destiny2/Actions/`. */
-export function blankedReferencesDestiny2Actions(blanked) {
-  return /\/Destiny2\/Actions\//i.test(String(blanked || ""));
+/**
+ * True when text references Destiny2/Actions (forward or backslash separators;
+ * leading slash optional). Used as the Actions-file gate for the blunt
+ * dotdot rule — callers should pass *joined* text after comment blanking.
+ *
+ * @param {string} text
+ * @param {{
+ *   actionsRefRequireLeadingSlash?: boolean,
+ *   actionsRefAllowBackslash?: boolean,
+ * }} [opts] Mutation hooks for self-tests.
+ */
+export function textReferencesDestiny2Actions(text, opts = {}) {
+  const s = String(text || "");
+  const requireSlash = opts.actionsRefRequireLeadingSlash === true;
+  const allowBackslash = opts.actionsRefAllowBackslash !== false;
+
+  if (requireSlash) {
+    if (/\/Destiny2\/Actions\//i.test(s)) return true;
+  } else if (/\/?Destiny2\/Actions\//i.test(s)) {
+    return true;
+  }
+
+  // Source may use `Destiny2\Actions\` or escaped `Destiny2\\Actions\\`.
+  if (allowBackslash && /\/?Destiny2\\+Actions\\+/i.test(s)) {
+    return true;
+  }
+  return false;
+}
+
+/** @deprecated Use textReferencesDestiny2Actions on joined text. */
+export function blankedReferencesDestiny2Actions(blanked, opts = {}) {
+  return textReferencesDestiny2Actions(blanked, opts);
 }
 
 /**
@@ -425,8 +454,19 @@ function isDotDotExempt(filePath, literal) {
 }
 
 /**
- * Blunt rule (Skeptic option b): in a file that references /Destiny2/Actions/
- * after comment blanking, flag every non-exempt string literal with `..` / %2e.
+ * Blunt rule (Skeptic option b): in a file that references Destiny2/Actions
+ * (after comment blanking + string-literal join), flag every non-exempt string
+ * literal with `..` / %2e. Literals are still read from blanked (unjoined) text
+ * so piece-wise `'/../…'` stays visible; only the Actions-file gate uses join.
+ *
+ * @param {{
+ *   dotdotLiteral?: boolean,
+ *   actionsFileJoin?: boolean,
+ *   actionsRefRequireLeadingSlash?: boolean,
+ *   actionsRefAllowBackslash?: boolean,
+ *   skipParens?: boolean,
+ *   allowRaw?: boolean,
+ * }} [opts]
  */
 export function findDotDotLiteralViolations(text, filePath = "", opts = {}) {
   if (opts.dotdotLiteral === false) return [];
@@ -436,7 +476,12 @@ export function findDotDotLiteralViolations(text, filePath = "", opts = {}) {
   } catch (err) {
     throw err;
   }
-  if (!blankedReferencesDestiny2Actions(blanked)) return [];
+  // Gate on joined text so '/Destiny2/' + 'Actions/…' still marks the file.
+  const forGate =
+    opts.actionsFileJoin === false
+      ? blanked
+      : joinAdjacentStringLiterals(blanked, opts);
+  if (!textReferencesDestiny2Actions(forGate, opts)) return [];
   const out = [];
   for (const { content } of extractStringLiterals(blanked)) {
     if (!isDotDotRiskyLiteral(content)) continue;
@@ -482,6 +527,9 @@ export function isScannedDartPath(path) {
  *   skipParens?: boolean,
  *   allowRaw?: boolean,
  *   dotdotLiteral?: boolean,
+ *   actionsFileJoin?: boolean,
+ *   actionsRefRequireLeadingSlash?: boolean,
+ *   actionsRefAllowBackslash?: boolean,
  * }} [opts]
  */
 export function findViolationsInText(text, filePath = "", opts = {}) {
