@@ -2,18 +2,7 @@ import 'package:destiny2_app/destiny2_app.dart';
 import 'package:destiny2_db/destiny2_db.dart';
 import 'package:destiny2_domain/destiny2_domain.dart';
 import 'package:destiny2_manifest/destiny2_manifest.dart';
-import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart'
-    hide CatalogItem,
-        CatalogInstanceProjection,
-        ResolvedPlugCard,
-        ArmorBaseStatBoard,
-        armorBaseStatKeys,
-        FacetFilter,
-        FacetChipState,
-        emptyFacet,
-        cycleFacetValue,
-        facetChipState,
-        isFacetEmpty;
+import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
 
 /// One owned-armor aggregate row for the new-UI Catalog table.
 ///

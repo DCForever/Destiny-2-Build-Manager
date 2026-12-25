@@ -4,7 +4,7 @@
 /// depend on destiny2_manifest or destiny2_db.
 library;
 
-import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
+import 'package:destiny2_ui_flutter/catalog_presentation.dart';
 
 /// Path separator used by catalog group keys (`Energy · Arc`).
 const String catalogGroupPathSeparator = ' · ';

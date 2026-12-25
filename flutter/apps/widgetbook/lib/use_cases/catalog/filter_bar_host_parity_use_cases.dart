@@ -1,29 +1,12 @@
 import 'package:destiny2_manifest/destiny2_manifest.dart'
-    hide CatalogItem,
-        WeaponFamily,
-        WeaponFamilyMember,
-        WeaponVersionKind,
-        CatalogGroupNode,
-        CatalogFamilyGroupNode,
-        CatalogGroupDimension,
-        CatalogSortKey,
-        CatalogScope,
-        FacetFilter,
-        FacetChipState,
+    hide FacetFilter,
         emptyFacet,
         cycleFacetValue,
         facetChipState,
+        FacetChipState,
         isFacetEmpty,
-        kCatalogSortKeyLabels,
-        kDefaultWeaponSortKeys,
-        weaponVersionSwitchLabel,
-        catalogGroupDimensionAt,
-        weaponGroupDimensions,
-        armorGroupDimensions,
-        catalogGroupDimensions,
-        weaponVersionLabel,
-        catalogClassNames,
-        catalogArmorSlots;
+        CatalogScope;
+import 'package:destiny2_ui_flutter/catalog_presentation.dart';
 import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:widgetbook_annotation/widgetbook_annotation.dart' as widgetbook;

@@ -4,37 +4,8 @@ import 'package:destiny2_app/destiny2_app.dart';
 import 'package:destiny2_db/destiny2_db.dart';
 import 'package:destiny2_domain/destiny2_domain.dart';
 import 'package:destiny2_manifest/destiny2_manifest.dart';
-import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart'
-    hide CatalogItem,
-        CatalogInstanceProjection,
-        ResolvedPlugCard,
-        ArmorBaseStatBoard,
-        armorBaseStatKeys,
-        WeaponFamily,
-        WeaponFamilyMember,
-        WeaponVersionKind,
-        CatalogGroupNode,
-        CatalogFamilyGroupNode,
-        CatalogGroupDimension,
-        CatalogSortKey,
-        CatalogScope,
-        FacetFilter,
-        FacetChipState,
-        emptyFacet,
-        cycleFacetValue,
-        facetChipState,
-        kCatalogSortKeyLabels,
-        kDefaultWeaponSortKeys,
-        weaponVersionSwitchLabel,
-        catalogGroupDimensionAt,
-        weaponGroupDimensions,
-        armorGroupDimensions,
-        catalogGroupDimensions,
-        weaponVersionLabel,
-        isFacetEmpty,
-        catalogClassNames,
-        catalogArmorSlots;
-import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart' as ui;
+import 'package:destiny2_ui_flutter/catalog_presentation.dart' as ui_pres;
+import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
 import 'package:destiny2_ui_tokens/destiny2_ui_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -693,7 +664,8 @@ class _CatalogPageState extends State<CatalogPage> {
     return _selectedFamily?.memberByHash(hash);
   }
 
-  ui.CatalogGroupDimension? _uiOutlineDimension(int depth) {
+  /// Maps host group-by depth → ui presentation dimension for outline chrome.
+  ui_pres.CatalogGroupDimension? _uiOutlineDimension(int depth) {
     final dim = catalogGroupDimensionAt(_groupBy, depth);
     return dim == null ? null : toUiGroupDimension(dim);
   }

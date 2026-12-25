@@ -1,9 +1,5 @@
 import 'package:destiny2_db/destiny2_db.dart';
-import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart'
-    hide CatalogInstanceProjection,
-        ResolvedPlugCard,
-        ArmorBaseStatBoard,
-        armorBaseStatKeys;
+import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
 
 /// Map inventory [CatalogInstanceProjection] rows into armor detail DTOs.
 ///

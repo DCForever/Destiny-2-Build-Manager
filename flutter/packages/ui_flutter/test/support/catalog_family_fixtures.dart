@@ -4,6 +4,7 @@
 library;
 
 import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
+import 'package:destiny2_ui_flutter/catalog_presentation.dart';
 
 WeaponVersionKind weaponVersionKindFromName(String name) {
   final n = name.trim().toLowerCase();

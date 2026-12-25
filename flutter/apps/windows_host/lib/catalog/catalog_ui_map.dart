@@ -5,7 +5,7 @@ library;
 
 import 'package:destiny2_db/destiny2_db.dart' as db;
 import 'package:destiny2_manifest/destiny2_manifest.dart' as m;
-import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart' as ui;
+import 'package:destiny2_ui_flutter/catalog_presentation.dart' as ui;
 
 ui.CatalogItem toUiCatalogItem(m.CatalogItem item) {
   return ui.CatalogItem(
