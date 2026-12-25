@@ -3,7 +3,6 @@ import 'package:destiny2_db/destiny2_db.dart'
     hide Build, SetItem, Synergy, SynergyLink;
 import 'package:destiny2_domain/destiny2_domain.dart';
 import 'package:destiny2_web_host/builds/builds_controller.dart';
-import 'package:destiny2_web_host/compose/soft_guidance_format.dart';
 import 'package:test/test.dart';
 
 void main() {
