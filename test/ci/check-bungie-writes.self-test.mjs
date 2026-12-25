@@ -504,9 +504,11 @@ ok("dotdot-literal rule required (disable → red)", () => {
 
 const ACTIONS_FILE_GATE_SAMPLES = [
   {
+    // Split so neither Destiny2/Actions nor Actions/Items appears complete
+    // without join (Actions/Items alone is now also an Actions-file gate).
     label: "pieces-join-gate",
     text:
-      "const p = '/Destiny2/' + 'Actions/Items/TransferItem/';\n" +
+      "const p = '/Destiny2/Act' + 'ions/Items/TransferItem/';\n" +
       "final x = '/../Items/PullFromPostmaster/';\n",
     disable: { actionsFileJoin: false },
   },
@@ -524,6 +526,13 @@ const ACTIONS_FILE_GATE_SAMPLES = [
       "const p = 'Destiny2\\\\Actions\\\\Items\\\\TransferItem\\\\';\n" +
       "final x = '..';\n",
     disable: { actionsRefAllowBackslash: false },
+  },
+  {
+    label: "actions-items-gate",
+    text:
+      "const p = 'Actions/Items/TransferItem/';\n" +
+      "final x = '..';\n",
+    disable: { actionsRefAllowActionsItems: false },
   },
 ];
 
