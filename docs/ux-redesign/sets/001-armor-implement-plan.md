@@ -127,7 +127,7 @@ Pure helper (domain): `isLegalSetBonusGoalCombo`, `satisfiesHardSetBonusGoals`, 
 5. **windows_host** — thin page + lifecycle controller; replace Catalog picker with owned compare; wire optimizer confirm shell; Capture surface keys.  
 6. **mobile_host** — structure-only library/create/board sheets.  
 7. **Tests** — widget inventory + host smoke.  
-8. **product-map** — rebind fill; seed flutter-windows statuses; `npm run product-map:sync`.  
+8. **Domain / UX docs** — rebind fill ownership in specs + ux-redesign (former product-map hub and sync pipeline retired).  
 9. **Widgetbook** — fixture scenarios.  
 10. **Capture** — must shot_matrix rows under `implementation-shots/001-armor/`.
 
