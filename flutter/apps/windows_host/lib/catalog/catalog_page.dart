@@ -2889,23 +2889,27 @@ class _CatalogPageState extends State<CatalogPage> {
           ),
           Divider(height: 1, color: palette.line),
           Expanded(
-            child: ListView(
+            // Virtualized: eager children:[] built every owned copy up-front.
+            child: ListView.builder(
               key: const Key('instance_list'),
               padding: EdgeInsets.zero,
-              children: [
-                if (_instances.isEmpty) ...[
-                  ItemRichnessPanel(
-                    key: Key('item_richness_def_${item.hash}'),
-                    definition: item,
-                    kindLabel:
-                        kind != null ? compositionKindLabel(kind) : null,
-                    plugNameByHash: _bridge.plugNameByHash,
-                    initialOpen: const {ItemRichnessSection.definition},
-                    onCopyMessage: (msg) {
-                      setState(() => _actionMessage = msg);
-                    },
-                  ),
-                  Padding(
+              itemCount: _instances.isEmpty ? 2 : _instances.length,
+              itemBuilder: (context, index) {
+                if (_instances.isEmpty) {
+                  if (index == 0) {
+                    return ItemRichnessPanel(
+                      key: Key('item_richness_def_${item.hash}'),
+                      definition: item,
+                      kindLabel:
+                          kind != null ? compositionKindLabel(kind) : null,
+                      plugNameByHash: _bridge.plugNameByHash,
+                      initialOpen: const {ItemRichnessSection.definition},
+                      onCopyMessage: (msg) {
+                        setState(() => _actionMessage = msg);
+                      },
+                    );
+                  }
+                  return Padding(
                     padding: const EdgeInsets.all(24),
                     child: Text(
                       'No instances',
@@ -2915,16 +2919,15 @@ class _CatalogPageState extends State<CatalogPage> {
                             color: palette.muted,
                           ),
                     ),
-                  ),
-                ] else
-                  for (var i = 0; i < _instances.length; i++)
-                    _buildInstanceCard(
-                      item,
-                      _instances[i],
-                      kind,
-                      expandRoll: i == 0,
-                    ),
-              ],
+                  );
+                }
+                return _buildInstanceCard(
+                  item,
+                  _instances[index],
+                  kind,
+                  expandRoll: index == 0,
+                );
+              },
             ),
           ),
         ],
