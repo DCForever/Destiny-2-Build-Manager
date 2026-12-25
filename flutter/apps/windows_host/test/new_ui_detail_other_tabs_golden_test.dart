@@ -4,7 +4,7 @@ library;
 
 import 'package:destiny2_domain/destiny2_domain.dart';
 import 'package:destiny2_manifest/destiny2_manifest.dart';
-import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
+import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart' hide CatalogItem;
 import 'package:destiny2_windows_host/builds_mock/builds_mock_derived_name.dart';
 import 'package:destiny2_windows_host/builds_mock/builds_mock_models.dart';
 import 'package:destiny2_windows_host/new_ui/detail/new_ui_build_detail_page.dart';

@@ -4,7 +4,37 @@ import 'package:destiny2_app/destiny2_app.dart';
 import 'package:destiny2_db/destiny2_db.dart';
 import 'package:destiny2_domain/destiny2_domain.dart';
 import 'package:destiny2_manifest/destiny2_manifest.dart';
-import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
+import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart'
+    hide CatalogItem,
+        CatalogInstanceProjection,
+        ResolvedPlugCard,
+        ArmorBaseStatBoard,
+        armorBaseStatKeys,
+        WeaponFamily,
+        WeaponFamilyMember,
+        WeaponVersionKind,
+        CatalogGroupNode,
+        CatalogFamilyGroupNode,
+        CatalogGroupDimension,
+        CatalogSortKey,
+        CatalogScope,
+        FacetFilter,
+        FacetChipState,
+        emptyFacet,
+        cycleFacetValue,
+        facetChipState,
+        kCatalogSortKeyLabels,
+        kDefaultWeaponSortKeys,
+        weaponVersionSwitchLabel,
+        catalogGroupDimensionAt,
+        weaponGroupDimensions,
+        armorGroupDimensions,
+        catalogGroupDimensions,
+        weaponVersionLabel,
+        isFacetEmpty,
+        catalogClassNames,
+        catalogArmorSlots;
+import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart' as ui;
 import 'package:destiny2_ui_tokens/destiny2_ui_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -14,6 +44,7 @@ import '../new_ui/catalog/new_ui_catalog_models.dart';
 import '../new_ui/catalog/new_ui_catalog_page.dart';
 import '../widgets/entity_icon.dart';
 import 'armor_detail_projection.dart';
+import 'catalog_ui_map.dart';
 import 'owned_catalog_bridge.dart';
 
 /// Catalog board columns: NAME · IDENTITY · TYPE · OWNED
@@ -555,7 +586,7 @@ class _CatalogPageState extends State<CatalogPage> {
       _instances = quick;
       _selectedInstanceId = treatArmor
           ? _defaultArmorInstanceId(quick)
-          : defaultHighestPowerInstanceId(quick);
+          : defaultHighestPowerInstanceId(toUiInstances(quick));
     });
 
     // Resolve plug names/icons + reverse tags; re-project when names land.
@@ -579,7 +610,7 @@ class _CatalogPageState extends State<CatalogPage> {
       _selectedInstanceId = _selectedInstanceId ??
           (treatArmor
               ? _defaultArmorInstanceId(instances)
-              : defaultHighestPowerInstanceId(instances));
+              : defaultHighestPowerInstanceId(toUiInstances(instances)));
     });
     // Keep roll-target profiles aligned after async instance resolve.
     if (!treatArmor) {
@@ -595,7 +626,9 @@ class _CatalogPageState extends State<CatalogPage> {
   String? _defaultArmorInstanceId(List<CatalogInstanceProjection> instances) {
     if (instances.isEmpty) return null;
     final projected = projectArmorInstances(instances);
-    if (projected.isEmpty) return defaultHighestPowerInstanceId(instances);
+    if (projected.isEmpty) {
+      return defaultHighestPowerInstanceId(toUiInstances(instances));
+    }
     return projected.first.instanceId;
   }
 
@@ -635,6 +668,34 @@ class _CatalogPageState extends State<CatalogPage> {
     });
     await _syncSelection();
     await _loadRollTargetsForSelection();
+  }
+
+  CatalogItem? _hostItemByHash(int hash) {
+    if (_selected?.hash == hash) return _selected;
+    for (final item in _results) {
+      if (item.hash == hash) return item;
+    }
+    for (final family in _families) {
+      final member = family.memberByHash(hash);
+      if (member != null) return member.item;
+    }
+    return null;
+  }
+
+  WeaponFamily? _hostFamilyByKey(String key) {
+    for (final family in _families) {
+      if (family.key == key) return family;
+    }
+    return null;
+  }
+
+  WeaponFamilyMember? _hostFamilyMemberByHash(int hash) {
+    return _selectedFamily?.memberByHash(hash);
+  }
+
+  ui.CatalogGroupDimension? _uiOutlineDimension(int depth) {
+    final dim = catalogGroupDimensionAt(_groupBy, depth);
+    return dim == null ? null : toUiGroupDimension(dim);
   }
 
   Future<void> _selectFamilyMember(WeaponFamilyMember member) async {
@@ -712,7 +773,8 @@ class _CatalogPageState extends State<CatalogPage> {
         _selectedInstanceId = priorId;
       } else if (_instances.isNotEmpty) {
         _selectedInstanceId =
-            _selectedInstanceId ?? defaultHighestPowerInstanceId(_instances);
+            _selectedInstanceId ??
+                defaultHighestPowerInstanceId(toUiInstances(_instances));
       }
     });
   }
@@ -1179,7 +1241,6 @@ class _CatalogPageState extends State<CatalogPage> {
     if (_cachedFamilyOutline != null && _cachedFamilyOutlineKey == key) {
       return _cachedFamilyOutline!;
     }
-    final dims = _groupBy;
     final entries = [
       for (final row in flattenAllFamilyGroupNodes(roots))
         CatalogGroupOutlineEntry(
@@ -1187,7 +1248,7 @@ class _CatalogPageState extends State<CatalogPage> {
           label: row.node.label,
           count: row.node.count,
           depth: row.depth,
-          dimension: catalogGroupDimensionAt(dims, row.depth),
+          dimension: _uiOutlineDimension(row.depth),
           collapsedHint: _collapsedGroups.contains(row.node.key),
         ),
     ];
@@ -1203,7 +1264,6 @@ class _CatalogPageState extends State<CatalogPage> {
     if (_cachedItemOutline != null && _cachedItemOutlineKey == key) {
       return _cachedItemOutline!;
     }
-    final dims = _groupBy;
     final entries = [
       for (final row in flattenAllCatalogGroupNodes(roots))
         CatalogGroupOutlineEntry(
@@ -1211,7 +1271,7 @@ class _CatalogPageState extends State<CatalogPage> {
           label: row.node.label,
           count: row.node.count,
           depth: row.depth,
-          dimension: catalogGroupDimensionAt(dims, row.depth),
+          dimension: _uiOutlineDimension(row.depth),
           collapsedHint: _collapsedGroups.contains(row.node.key),
         ),
     ];
@@ -1223,15 +1283,15 @@ class _CatalogPageState extends State<CatalogPage> {
   void _openSortGroupSheet() {
     showCatalogSortGroupSheet(
       context: context,
-      sortKeys: _sortKeys,
-      groupDimensions: List<CatalogGroupDimension>.from(_groupBy),
-      availableGroupDimensions: weaponGroupDimensions,
+      sortKeys: toUiSortKeys(_sortKeys),
+      groupDimensions: toUiGroupDimensions(_groupBy),
+      availableGroupDimensions: toUiGroupDimensionOptions(weaponGroupDimensions),
       onApply: (sortKeys, groupDims) {
         setState(() {
-          _sortKeys = sortKeys;
+          _sortKeys = toManifestSortKeys(sortKeys);
           _groupBy
             ..clear()
-            ..addAll(groupDims);
+            ..addAll(toManifestGroupDimensions(groupDims));
           _collapsedGroups.clear();
           _applyBrowse();
         });
@@ -1729,14 +1789,14 @@ class _CatalogPageState extends State<CatalogPage> {
         CatalogFacetGroup(
           id: 'class',
           values: catalogClassNames,
-          facet: _classNames,
+          facet: toUiFacet(_classNames),
           onCycle: _cycleClass,
         ),
       if (catalogShowsElementFacet(_mode))
         CatalogFacetGroup(
           id: 'element',
           values: catalogElements,
-          facet: _elements,
+          facet: toUiFacet(_elements),
           onCycle: _cycleElement,
           // Official Bungie element icons (icon-only density).
           iconOnly: true,
@@ -1744,7 +1804,7 @@ class _CatalogPageState extends State<CatalogPage> {
       CatalogFacetGroup(
         id: 'slot',
         values: catalogSlotsForMode(_mode),
-        facet: _slots,
+        facet: toUiFacet(_slots),
         onCycle: _cycleSlot,
         // K / E / P icon-only (mock density); labels via tooltip.
         // Armor slots also use letter marks via the same chip path.
@@ -1755,7 +1815,7 @@ class _CatalogPageState extends State<CatalogPage> {
         CatalogFacetGroup(
           id: 'archetype',
           values: catalogArchetypesForMode(_mode),
-          facet: _archetypes,
+          facet: toUiFacet(_archetypes),
           onCycle: _cycleArchetype,
           iconOnly: true,
         ),
@@ -1768,7 +1828,7 @@ class _CatalogPageState extends State<CatalogPage> {
         CatalogFacetGroup(
           id: 'ammo',
           values: catalogAmmoTypes,
-          facet: _ammos,
+          facet: toUiFacet(_ammos),
           onCycle: _cycleAmmo,
           iconOnly: true,
         ),
@@ -1778,7 +1838,7 @@ class _CatalogPageState extends State<CatalogPage> {
         CatalogFacetGroup(
           id: 'class',
           values: catalogClassNames,
-          facet: _classNames,
+          facet: toUiFacet(_classNames),
           onCycle: _cycleClass,
         ),
       // Weapons: archetype is primary iconOnly — do not repeat as text under More.
@@ -1787,14 +1847,14 @@ class _CatalogPageState extends State<CatalogPage> {
         CatalogFacetGroup(
           id: 'archetype',
           values: catalogArchetypesForMode(_mode),
-          facet: _archetypes,
+          facet: toUiFacet(_archetypes),
           onCycle: _cycleArchetype,
         ),
       if (_bridge.synergyMembership.isNotEmpty)
         CatalogFacetGroup(
           id: 'synergy',
           values: _bridge.synergyMembership.map((s) => s.id).toList(),
-          facet: _synergies,
+          facet: toUiFacet(_synergies),
           onCycle: _cycleSynergy,
           labelOf: (id) => _bridge.synergyNames[id] ?? 'Synergy',
         ),
@@ -2061,9 +2121,9 @@ class _CatalogPageState extends State<CatalogPage> {
                           ),
                         ),
                         leading: CatalogScopeControl(
-                          scope: _scope,
+                          scope: toUiScope(_scope),
                           ownedLabel: _ownedChipLabel(),
-                          onChanged: _setScope,
+                          onChanged: (s) => _setScope(toManifestScope(s)),
                         ),
                         trailing: widget.savedFilterCollectionsEnabled
                             ? CatalogFilterCollectionsControl(
@@ -2339,10 +2399,13 @@ class _CatalogPageState extends State<CatalogPage> {
     // Armor: identity icon grid (no family merge, no row stats).
     if (isArmor) {
       return CatalogArmorGrid(
-        items: _results,
+        items: toUiCatalogItems(_results),
         selectedHash: _selected?.hash,
         showOwned: showOwned,
-        onSelect: _selectItem,
+        onSelect: (item) {
+          final host = _hostItemByHash(item.hash);
+          if (host != null) _selectItem(host);
+        },
         leadingBuilder: (item) => EntityIcon(
           key: Key('catalog_item_icon_${item.hash}'),
           icon: item.icon,
@@ -2363,18 +2426,21 @@ class _CatalogPageState extends State<CatalogPage> {
       // Outline when ≥2 top-level groups (same gate as flat).
       final showOutline = useGroupHeaders && fTree.length >= 2;
       final grid = CatalogWeaponsGrid(
-        families: _families,
+        families: toUiWeaponFamilies(_families),
         selectedHash: _selected?.hash,
         selectedFamilyKey: _selectedFamily?.key,
         showOwned: showOwned,
-        onSelectFamily: _selectFamily,
+        onSelectFamily: (family) {
+          final host = _hostFamilyByKey(family.key);
+          if (host != null) _selectFamily(host);
+        },
         familyLeadingBuilder: (family) => EntityIcon(
           key: Key('catalog_item_icon_${family.cardItem.hash}'),
           icon: family.cardItem.icon,
           size: 36,
         ),
-        familyTree: useGroupHeaders ? fTree : null,
-        groupDimensions: _groupBy,
+        familyTree: useGroupHeaders ? toUiFamilyGroupNodes(fTree) : null,
+        groupDimensions: toUiGroupDimensions(_groupBy),
         collapsedGroupKeys: _collapsedGroups,
         onToggleGroup: _toggleGroupCollapse,
         groupKeys: _groupAnchorKeys,
@@ -2405,17 +2471,20 @@ class _CatalogPageState extends State<CatalogPage> {
     }
     final showOutline = useGroupHeaders && iTree.length >= 2;
     final grid = CatalogWeaponsGrid(
-      items: _results,
+      items: toUiCatalogItems(_results),
       selectedHash: _selected?.hash,
       showOwned: showOwned,
-      onSelect: _selectItem,
+      onSelect: (item) {
+        final host = _hostItemByHash(item.hash);
+        if (host != null) _selectItem(host);
+      },
       leadingBuilder: (item) => EntityIcon(
         key: Key('catalog_item_icon_${item.hash}'),
         icon: item.icon,
         size: 36,
       ),
-      itemTree: useGroupHeaders ? iTree : null,
-      groupDimensions: _groupBy,
+      itemTree: useGroupHeaders ? toUiGroupNodes(iTree) : null,
+      groupDimensions: toUiGroupDimensions(_groupBy),
       collapsedGroupKeys: _collapsedGroups,
       onToggleGroup: _toggleGroupCollapse,
       groupKeys: _groupAnchorKeys,
@@ -2558,7 +2627,7 @@ class _CatalogPageState extends State<CatalogPage> {
 
     return CatalogArmorDetail(
       key: ValueKey<String>('catalog_armor_detail_${item.hash}'),
-      item: item,
+      item: toUiCatalogItem(item),
       instances: projected,
       selectedInstanceId: selectedId,
       onSelectInstance: (inst) {
@@ -2637,8 +2706,8 @@ class _CatalogPageState extends State<CatalogPage> {
       // accessibility_bridge thrashs when reparenting a large in-place tree).
       return CatalogWeaponDetail(
         key: ValueKey<String>('catalog_weapon_detail_${item.hash}'),
-        item: item,
-        instances: ranked.instances,
+        item: toUiCatalogItem(item),
+        instances: toUiInstances(ranked.instances),
         selectedInstanceId: _selectedInstanceId,
         onSelectInstance: (inst) {
           setState(() => _selectedInstanceId = inst.instanceId);
@@ -2662,10 +2731,15 @@ class _CatalogPageState extends State<CatalogPage> {
             : null,
         catalystName: item.isExotic ? item.catalystName : null,
         catalystDescription: item.isExotic ? item.catalystDescription : null,
-        familyMembers: family?.members ?? const [],
+        familyMembers: family == null
+            ? const []
+            : [for (final m in family.members) toUiFamilyMember(m)],
         onSelectFamilyMember:
             family != null && family.members.length > 1
-                ? _selectFamilyMember
+                ? (member) {
+                    final host = _hostFamilyMemberByHash(member.hash);
+                    if (host != null) _selectFamilyMember(host);
+                  }
                 : null,
         // 003 roll targets — legendary only (DBR-IDL-009)
         rollTargets: [
@@ -2899,7 +2973,7 @@ class _CatalogPageState extends State<CatalogPage> {
                   if (index == 0) {
                     return ItemRichnessPanel(
                       key: Key('item_richness_def_${item.hash}'),
-                      definition: item,
+                      definition: toUiCatalogItem(item),
                       kindLabel:
                           kind != null ? compositionKindLabel(kind) : null,
                       plugNameByHash: _bridge.plugNameByHash,
@@ -2954,8 +3028,8 @@ class _CatalogPageState extends State<CatalogPage> {
       ),
       child: ItemRichnessPanel(
         key: Key('item_richness_inst_${inst.instanceId}'),
-        definition: item,
-        instance: inst,
+        definition: toUiCatalogItem(item),
+        instance: toUiInstance(inst),
         kindLabel: kind != null ? compositionKindLabel(kind) : null,
         plugNameByHash: _bridge.plugNameByHash,
         showHero: expandRoll,

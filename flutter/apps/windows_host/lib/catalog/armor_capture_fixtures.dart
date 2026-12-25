@@ -5,7 +5,12 @@ library;
 
 import 'package:destiny2_db/destiny2_db.dart';
 import 'package:destiny2_manifest/destiny2_manifest.dart';
-import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
+import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart'
+    hide CatalogItem,
+        CatalogInstanceProjection,
+        ResolvedPlugCard,
+        ArmorBaseStatBoard,
+        armorBaseStatKeys;
 
 import 'armor_detail_projection.dart';
 

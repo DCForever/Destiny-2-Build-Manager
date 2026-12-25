@@ -1,7 +1,8 @@
-import 'package:destiny2_manifest/destiny2_manifest.dart';
 import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:widgetbook_annotation/widgetbook_annotation.dart' as widgetbook;
+
+import '../../fixtures/catalog_family_helpers.dart';
 
 /// Primary-line weapon-type silhouette filters (GAP-CAT-BROWSE-004).
 @widgetbook.UseCase(

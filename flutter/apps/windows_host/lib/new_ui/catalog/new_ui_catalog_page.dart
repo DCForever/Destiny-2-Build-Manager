@@ -1,5 +1,11 @@
 import 'package:destiny2_manifest/destiny2_manifest.dart';
-import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
+import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart'
+    hide FacetFilter,
+        FacetChipState,
+        emptyFacet,
+        cycleFacetValue,
+        facetChipState,
+        isFacetEmpty;
 import 'package:flutter/material.dart';
 
 import '../theme/new_ui_tokens.dart';

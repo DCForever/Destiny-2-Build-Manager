@@ -1,5 +1,6 @@
-import 'package:destiny2_manifest/destiny2_manifest.dart';
 import 'package:flutter/material.dart';
+
+import 'catalog_presentation.dart';
 
 import '../neon_segmented.dart';
 

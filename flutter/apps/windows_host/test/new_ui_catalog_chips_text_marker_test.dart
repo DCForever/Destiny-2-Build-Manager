@@ -2,7 +2,8 @@
 library;
 
 import 'package:destiny2_manifest/destiny2_manifest.dart';
-import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
+import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart'
+    hide FacetFilter, cycleFacetValue;
 import 'package:destiny2_windows_host/new_ui/catalog/new_ui_catalog_chips.dart';
 import 'package:destiny2_windows_host/new_ui/theme/new_ui_tokens.dart';
 import 'package:destiny2_windows_host/theme/flap_theme.dart';

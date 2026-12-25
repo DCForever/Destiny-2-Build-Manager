@@ -4,11 +4,17 @@ import 'package:destiny2_bungie/destiny2_bungie.dart';
 import 'package:destiny2_db/destiny2_db.dart';
 import 'package:destiny2_manifest/destiny2_manifest.dart';
 import 'package:destiny2_storage/destiny2_storage.dart';
-import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
+import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart'
+    hide CatalogItem,
+        CatalogInstanceProjection,
+        ResolvedPlugCard,
+        ArmorBaseStatBoard,
+        armorBaseStatKeys;
 import 'package:destiny2_windows_host/auth/browser_launcher.dart';
 import 'package:destiny2_windows_host/auth/token_store.dart';
 import 'package:destiny2_windows_host/catalog/armor_detail_projection.dart';
 import 'package:destiny2_windows_host/catalog/catalog_page.dart';
+import 'package:destiny2_windows_host/catalog/catalog_ui_map.dart';
 import 'package:destiny2_windows_host/host_bootstrap.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -173,12 +179,12 @@ void main() {
               home: Scaffold(
                 body: CatalogWeaponsWorkspace(
                   main: CatalogArmorGrid(
-                    items: kArmorFixtureItems,
+                    items: toUiCatalogItems(kArmorFixtureItems),
                     selectedHash: kArmorSynthoceps.hash,
                     showOwned: true,
                   ),
                   detail: CatalogArmorDetail(
-                    item: kArmorSynthoceps,
+                    item: toUiCatalogItem(kArmorSynthoceps),
                     instances: owned,
                     selectedInstanceId: selectedId,
                     onSelectInstance: (c) {

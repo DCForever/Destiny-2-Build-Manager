@@ -1,5 +1,6 @@
-import 'package:destiny2_manifest/destiny2_manifest.dart';
 import 'package:destiny2_ui_tokens/destiny2_ui_tokens.dart';
+
+import 'catalog_presentation.dart';
 import 'package:flutter/material.dart';
 
 import '../destiny_official_icons.dart';

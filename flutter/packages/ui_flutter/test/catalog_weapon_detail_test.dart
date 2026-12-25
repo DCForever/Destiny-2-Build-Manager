@@ -1,9 +1,9 @@
-import 'package:destiny2_db/destiny2_db.dart';
-import 'package:destiny2_manifest/destiny2_manifest.dart';
 import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/catalog_family_fixtures.dart';
 
 Widget _wrap(Widget child) {
   return MaterialApp(

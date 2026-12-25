@@ -4,6 +4,7 @@
 /// ThemeData / board widgets / Google Fonts for Flutter hosts only — not Jaspr.
 library;
 
+export 'src/catalog/catalog_presentation.dart';
 export 'src/catalog/catalog_armor_detail.dart';
 export 'src/catalog/catalog_armor_grid.dart';
 export 'src/catalog/catalog_empty_state.dart';

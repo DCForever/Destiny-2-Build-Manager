@@ -1,4 +1,3 @@
-import 'package:destiny2_manifest/destiny2_manifest.dart';
 import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -114,7 +113,8 @@ void main() {
   group('CatalogArmorGrid', () {
     testWidgets('selection; one card per hash; sort fixture order',
         (tester) async {
-      final sorted = sortCatalogArmor([_legs, _helm, _chest]);
+      // Fixture order mirrors sortCatalogArmor (Gauntlets → Chest → Legs).
+      const sorted = [_helm, _chest, _legs];
       int? selected;
       await tester.pumpWidget(
         StatefulBuilder(

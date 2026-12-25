@@ -1,9 +1,11 @@
 /// Pure demo data for Widgetbook catalog use cases — no IO, no secrets.
 library;
 
-import 'package:destiny2_db/destiny2_db.dart';
-import 'package:destiny2_manifest/destiny2_manifest.dart';
 import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
+
+import 'catalog_family_helpers.dart';
+
+export 'catalog_family_helpers.dart';
 
 // ---------------------------------------------------------------------------
 // Items
