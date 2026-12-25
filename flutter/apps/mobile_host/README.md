@@ -9,7 +9,7 @@
 - **Shell (UX rebuild baseline):** **Settings only** (full body). No bottom nav until a second area lands (Material `NavigationBar` requires ≥2 destinations). Builds, Catalog, and other areas return via the redesign workflows (`docs/ux-redesign/README.md`)
 - **Settings**: storage/DB path + manifest status + **mobile surface matrix** (areas marked deferred during rebuild)
 - Design system: Neon void / Cool technical via `destiny2_ui_tokens` / `destiny2_ui_flutter`
-- Legacy Builds page code may remain under `lib/builds/` for rebuild reference / page-level tests; not mounted in shell
+- Builds/Sets UI returns via UX redesign workflows when remounted; unmounted legacy pages were removed (FEAT-20261224-004)
 - **No CLIENT_SECRET**
 
 ## Run
