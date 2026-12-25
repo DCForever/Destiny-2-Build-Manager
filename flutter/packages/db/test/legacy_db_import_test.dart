@@ -60,6 +60,84 @@ void _seedLegacyProductDb(String path) {
   }
 }
 
+/// Schema v1 product DB so Drift upgrade runs (upgradeHook can force failure).
+void _seedLegacyV1ProductDb(
+  String path, {
+  String membershipId = 'm-import',
+  String buildName = 'KeepImport',
+}) {
+  final raw = sqlite3.open(path);
+  try {
+    raw.execute('PRAGMA foreign_keys = ON');
+    raw.execute('''
+CREATE TABLE users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  bungie_membership_id TEXT NOT NULL UNIQUE,
+  membership_type INTEGER NOT NULL,
+  display_name TEXT NOT NULL DEFAULT '',
+  last_sync_at TEXT
+);
+CREATE TABLE builds (
+  id TEXT NOT NULL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  class_name TEXT NOT NULL,
+  subclass TEXT NOT NULL,
+  exotic_armor_hash INTEGER,
+  exotic_armor_name TEXT,
+  exotic_weapon_hash INTEGER,
+  exotic_weapon_name TEXT,
+  pinned_super TEXT,
+  soft_stat_targets TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE sets (
+  id TEXT NOT NULL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+''');
+    raw.execute('PRAGMA user_version = 1');
+    raw.execute(
+      "INSERT INTO users (bungie_membership_id, membership_type, display_name) "
+      "VALUES ('$membershipId', 3, 'Import')",
+    );
+    raw.execute(
+      "INSERT INTO builds (id, user_id, name, class_name, subclass, "
+      "created_at, updated_at) VALUES "
+      "('b-import', 1, '$buildName', 'Titan', '{}', 't0', 't0')",
+    );
+    raw.execute(
+      "INSERT INTO sets (id, user_id, name, type, created_at, updated_at) "
+      "VALUES ('s-import', 1, 'Weapons', 'weapons', 't0', 't0')",
+    );
+  } finally {
+    raw.close();
+  }
+}
+
+Future<void> Function({
+  required int from,
+  required int to,
+  required String phase,
+}) _forceAfterAllFailure({
+  String message = 'forced failure after_all',
+}) {
+  return ({
+    required int from,
+    required int to,
+    required String phase,
+  }) async {
+    if (phase == 'after_all') {
+      throw StateError(message);
+    }
+  };
+}
+
 void main() {
   late Directory temp;
   late LegacyDbImporter importer;
@@ -229,56 +307,7 @@ void main() {
       'apply restores pre-v2 snapshot after mid-migration failure',
       () async {
         final source = p.join(temp.path, 'legacy-v1.db');
-        final raw = sqlite3.open(source);
-        raw.execute('PRAGMA foreign_keys = ON');
-        raw.execute('''
-CREATE TABLE users (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  bungie_membership_id TEXT NOT NULL UNIQUE,
-  membership_type INTEGER NOT NULL,
-  display_name TEXT NOT NULL DEFAULT '',
-  last_sync_at TEXT
-);
-CREATE TABLE builds (
-  id TEXT NOT NULL PRIMARY KEY,
-  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  name TEXT NOT NULL,
-  class_name TEXT NOT NULL,
-  subclass TEXT NOT NULL,
-  exotic_armor_hash INTEGER,
-  exotic_armor_name TEXT,
-  exotic_weapon_hash INTEGER,
-  exotic_weapon_name TEXT,
-  pinned_super TEXT,
-  soft_stat_targets TEXT,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-CREATE TABLE sets (
-  id TEXT NOT NULL PRIMARY KEY,
-  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  name TEXT NOT NULL,
-  type TEXT NOT NULL,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-''');
-        raw.execute('PRAGMA user_version = 1');
-        raw.execute(
-          "INSERT INTO users (bungie_membership_id, membership_type, display_name) "
-          "VALUES ('m-import', 3, 'Import')",
-        );
-        raw.execute(
-          "INSERT INTO builds (id, user_id, name, class_name, subclass, "
-          "created_at, updated_at) VALUES "
-          "('b-import', 1, 'KeepImport', 'Titan', '{}', 't0', 't0')",
-        );
-        raw.execute(
-          "INSERT INTO sets (id, user_id, name, type, created_at, updated_at) "
-          "VALUES ('s-import', 1, 'Weapons', 'weapons', 't0', 't0')",
-        );
-        raw.close();
-
+        _seedLegacyV1ProductDb(source);
         final target = p.join(temp.path, 'storage', 'app.db');
 
         Object? applyError;
@@ -287,18 +316,10 @@ CREATE TABLE sets (
             sourcePath: source,
             targetPath: target,
             stampOverride: 'IMPORTRESTORE',
-            upgradeHook: ({
-              required int from,
-              required int to,
-              required String phase,
-            }) async {
-              // after_all is outside the Drift upgrade txn — ADD COLUMN has
-              // committed; without openAppDatabaseGuarded the partial schema
-              // remains (after_columns alone rolls back inside the txn).
-              if (phase == 'after_all') {
-                throw StateError('forced failure after_all');
-              }
-            },
+            // after_all is outside the Drift upgrade txn — ADD COLUMN has
+            // committed; without openAppDatabaseGuarded the partial schema
+            // remains (after_columns alone rolls back inside the txn).
+            upgradeHook: _forceAfterAllFailure(),
           );
         } catch (e) {
           applyError = e;
@@ -331,6 +352,93 @@ CREATE TABLE sets (
         } finally {
           check.close();
         }
+      },
+    );
+
+    /// BUG-20261224-003 item 4: when apply backed up an existing target and
+    /// post-copy open/migration fails, the thrown error must name the
+    /// `.bak-<stamp>` path so the user can recover the previous target.
+    test(
+      'post-copy open failure names .bak- path when target was backed up',
+      () async {
+        final source = p.join(temp.path, 'legacy-v1.db');
+        _seedLegacyV1ProductDb(source, membershipId: 'm-new');
+
+        final target = p.join(temp.path, 'storage', 'app.db');
+        Directory(p.dirname(target)).createSync(recursive: true);
+        _seedLegacyV1ProductDb(
+          target,
+          membershipId: 'm-old-target',
+          buildName: 'PreviousTarget',
+        );
+        final previousBytes = File(target).readAsBytesSync();
+
+        Object? applyError;
+        try {
+          await importer.apply(
+            sourcePath: source,
+            targetPath: target,
+            stampOverride: 'IMPORTBAKMSG',
+            upgradeHook: _forceAfterAllFailure(),
+          );
+        } catch (e) {
+          applyError = e;
+        }
+        expect(applyError, isNotNull);
+
+        final bakFiles = Directory(p.dirname(target))
+            .listSync()
+            .whereType<File>()
+            .where((f) => p.basename(f.path).startsWith('app.db.bak-'))
+            .toList();
+        expect(bakFiles, hasLength(1));
+        final backupPath = bakFiles.single.path;
+        expect(
+          applyError.toString(),
+          contains(backupPath),
+          reason: 'error must name the .bak-<stamp> path of the previous target',
+        );
+        expect(
+          File(backupPath).readAsBytesSync(),
+          previousBytes,
+          reason: 'backup must still hold the previous target bytes',
+        );
+      },
+    );
+
+    /// BUG-20261224-003 item 4: no existing target → no `.bak-`; keep current
+    /// error text (original failure, not a wrapped bak-path message).
+    test(
+      'post-copy open failure keeps original message when no backup was made',
+      () async {
+        final source = p.join(temp.path, 'legacy-v1.db');
+        _seedLegacyV1ProductDb(source);
+        final target = p.join(temp.path, 'storage', 'app.db');
+
+        Object? applyError;
+        try {
+          await importer.apply(
+            sourcePath: source,
+            targetPath: target,
+            stampOverride: 'IMPORTNOBAK',
+            upgradeHook: _forceAfterAllFailure(),
+          );
+        } catch (e) {
+          applyError = e;
+        }
+        expect(
+          applyError.toString(),
+          'Bad state: forced failure after_all',
+        );
+        expect(
+          Directory(p.dirname(target)).existsSync()
+              ? Directory(p.dirname(target))
+                  .listSync()
+                  .whereType<File>()
+                  .any((f) => p.basename(f.path).contains('.bak-'))
+              : false,
+          isFalse,
+        );
       },
     );
   });
