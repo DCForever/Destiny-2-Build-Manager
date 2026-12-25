@@ -308,23 +308,39 @@ class LegacyDbImporter {
 
     // Open via openAppDatabaseGuarded so ensure* upgrades heal late columns
     // and a mid-migration failure restores the pre-vN snapshot, then close.
-    final db = await openAppDatabaseGuarded(
-      target.path,
-      upgradeHook: upgradeHook,
-      stampOverride: stampOverride,
-    );
+    // If a pre-replace .bak-* exists and anything here fails, name that path
+    // so the user can recover the previous target (BUG-20261224-003 item 4).
     try {
-      await db.customSelect('SELECT 1').get();
-      final counts = await _countTables(db);
-      return LegacyDbImportResult(
-        sourcePath: fresh.sourcePath,
-        targetPath: fresh.targetPath,
-        backupPath: backupPath,
-        tableCountsAfter: counts,
-        appliedAtIso: appliedAt.toIso8601String(),
+      final db = await openAppDatabaseGuarded(
+        target.path,
+        upgradeHook: upgradeHook,
+        stampOverride: stampOverride,
       );
-    } finally {
-      await db.close();
+      try {
+        await db.customSelect('SELECT 1').get();
+        final counts = await _countTables(db);
+        return LegacyDbImportResult(
+          sourcePath: fresh.sourcePath,
+          targetPath: fresh.targetPath,
+          backupPath: backupPath,
+          tableCountsAfter: counts,
+          appliedAtIso: appliedAt.toIso8601String(),
+        );
+      } finally {
+        await db.close();
+      }
+    } catch (e, st) {
+      final saved = backupPath;
+      if (saved != null) {
+        Error.throwWithStackTrace(
+          LegacyDbImportException(
+            'Post-import open/migration failed; previous target saved at '
+            '$saved. Cause: $e',
+          ),
+          st,
+        );
+      }
+      rethrow;
     }
   }
 
