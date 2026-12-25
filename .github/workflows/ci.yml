@@ -167,7 +167,7 @@ jobs:
       - name: Client secret scan (Dart hosts)
         run: |
           set -euo pipefail
-          dart test tool/test/client_secret_scan_test.dart
+          dart test tool/test
           dart run tool/client_secret_scan.dart
 
       # Package-local cwd so package assets resolve (ui_flutter bungie icons).

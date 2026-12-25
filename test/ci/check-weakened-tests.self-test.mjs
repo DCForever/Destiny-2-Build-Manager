@@ -502,6 +502,428 @@ ok("deleted test without deleted-prod import still fails", () => {
   }
 });
 
+ok("retired-test via exact _read string path to deleted production", () => {
+  const deletedProd = [
+    "flutter/apps/mobile_host/lib/builds/builds_controller.dart",
+  ];
+  const testPath =
+    "flutter/tool/test/modularization_audit_baseline_test.dart";
+  const baseSrc = [
+    "import 'package:test/test.dart';",
+    "void main() {",
+    "  test('thin-wrap BuildsComposeSession', () {",
+    "    final src = _read('apps/mobile_host/lib/builds/builds_controller.dart');",
+    "    expect(src, contains('BuildsController'));",
+    "    expect(src, isNot(contains('class DraftSynergyType')));",
+    "  });",
+    "}",
+    "",
+  ].join("\n");
+  const diff = [
+    `diff --git a/${testPath} b/${testPath}`,
+    `--- a/${testPath}`,
+    `+++ b/${testPath}`,
+    "@@ -1,4 +1,2 @@",
+    "-    expect(src, contains('BuildsController'));",
+    "-    expect(src, isNot(contains('class DraftSynergyType')));",
+    "+    expect(File('apps/mobile_host/lib/builds/builds_controller.dart').existsSync(), isFalse);",
+  ].join("\n");
+  const f = analyzeWeakenedDiff(diff, [], {
+    deletedProductionPaths: deletedProd,
+    readBaseFile: (path) => (path === testPath ? baseSrc : null),
+  });
+  if (!f.some((x) => x.kind === "retired-test")) {
+    throw new Error(`expected string-path retired-test, got ${JSON.stringify(f)}`);
+  }
+  if (f.some((x) => x.kind === "dropped-asserts")) {
+    throw new Error(`string-path retire must not also drop: ${JSON.stringify(f)}`);
+  }
+  if (failingWeakenedFindings(f).some((x) => x.kind === "retired-test")) {
+    throw new Error("retired-test must be non-blocking");
+  }
+});
+
+ok("top-level deleted-path constant does not retire unrelated asserts (Skeptic abuse)", () => {
+  const deletedProd = [
+    "flutter/apps/mobile_host/lib/builds/builds_controller.dart",
+  ];
+  const testPath =
+    "flutter/apps/windows_host/test/new_ui_apply_backup_flow_test.dart";
+  const baseSrc = [
+    "import 'package:test/test.dart';",
+    "const kUnrelatedDeleted = 'apps/mobile_host/lib/builds/builds_controller.dart';",
+    "void main() {",
+    "  test('backup gate defaults', () {",
+    "    expect(backupEnabled, isTrue);",
+    "    expect(defaultPath, isNotNull);",
+    "  });",
+    "}",
+    "",
+  ].join("\n");
+  const diff = [
+    `diff --git a/${testPath} b/${testPath}`,
+    `--- a/${testPath}`,
+    `+++ b/${testPath}`,
+    "@@ -1,2 +1 @@",
+    "-    expect(backupEnabled, isTrue);",
+    "-    expect(defaultPath, isNotNull);",
+    "+    final kept = true;",
+  ].join("\n");
+  const f = analyzeWeakenedDiff(diff, [], {
+    deletedProductionPaths: deletedProd,
+    readBaseFile: (path) => (path === testPath ? baseSrc : null),
+  });
+  if (f.some((x) => x.kind === "retired-test")) {
+    throw new Error(
+      `top-level constant must not retire unrelated asserts: ${JSON.stringify(f)}`,
+    );
+  }
+  if (
+    !f.some(
+      (x) =>
+        x.kind === "dropped-asserts" && x.detail.includes("rm 2"),
+    )
+  ) {
+    throw new Error(
+      `expected blocking dropped-asserts rm 2: ${JSON.stringify(f)}`,
+    );
+  }
+  if (!failingWeakenedFindings(f).length) {
+    throw new Error("Skeptic abuse case must stay blocking");
+  }
+});
+
+ok("reason: deleted-path on unrelated assert stays dropped-asserts", () => {
+  const deletedProd = [
+    "flutter/apps/mobile_host/lib/builds/builds_controller.dart",
+  ];
+  const testPath =
+    "flutter/apps/windows_host/test/new_ui_apply_backup_flow_test.dart";
+  const deletedPath = "apps/mobile_host/lib/builds/builds_controller.dart";
+  const baseSrc = [
+    "import 'package:test/test.dart';",
+    "void main() {",
+    "  test('backup gate defaults', () {",
+    `    expect(backupEnabled, isTrue, reason: '${deletedPath}');`,
+    `    expect(defaultPath, isNotNull, reason: '${deletedPath}');`,
+    "  });",
+    "}",
+    "",
+  ].join("\n");
+  const diff = [
+    `diff --git a/${testPath} b/${testPath}`,
+    `--- a/${testPath}`,
+    `+++ b/${testPath}`,
+    "@@ -1,2 +1 @@",
+    `-    expect(backupEnabled, isTrue, reason: '${deletedPath}');`,
+    `-    expect(defaultPath, isNotNull, reason: '${deletedPath}');`,
+    "+    final kept = true;",
+  ].join("\n");
+  const f = analyzeWeakenedDiff(diff, [], {
+    deletedProductionPaths: deletedProd,
+    readBaseFile: (path) => (path === testPath ? baseSrc : null),
+  });
+  if (f.some((x) => x.kind === "retired-test")) {
+    throw new Error(
+      `reason: path must not retire unrelated asserts: ${JSON.stringify(f)}`,
+    );
+  }
+  if (
+    !f.some(
+      (x) => x.kind === "dropped-asserts" && x.detail.includes("rm 2"),
+    )
+  ) {
+    throw new Error(
+      `expected dropped-asserts rm 2 for reason: bait: ${JSON.stringify(f)}`,
+    );
+  }
+  if (!failingWeakenedFindings(f).length) {
+    throw new Error("reason: deleted-path assert drop must stay blocking");
+  }
+});
+
+function assertNamedArgBaitStaysBlocking(name, reasonOrSkipExpr) {
+  const deletedProd = [
+    "flutter/apps/mobile_host/lib/builds/builds_controller.dart",
+  ];
+  const testPath =
+    "flutter/apps/windows_host/test/new_ui_apply_backup_flow_test.dart";
+  const line1 = `    expect(backupEnabled, isTrue, ${reasonOrSkipExpr});`;
+  const line2 = `    expect(defaultPath, isNotNull, ${reasonOrSkipExpr});`;
+  const baseSrc = [
+    "import 'package:test/test.dart';",
+    "void main() {",
+    "  test('backup gate defaults', () {",
+    line1,
+    line2,
+    "  });",
+    "}",
+    "",
+  ].join("\n");
+  const diff = [
+    `diff --git a/${testPath} b/${testPath}`,
+    `--- a/${testPath}`,
+    `+++ b/${testPath}`,
+    "@@ -1,2 +1 @@",
+    `-${line1}`,
+    `-${line2}`,
+    "+    final kept = true;",
+  ].join("\n");
+  const f = analyzeWeakenedDiff(diff, [], {
+    deletedProductionPaths: deletedProd,
+    readBaseFile: (path) => (path === testPath ? baseSrc : null),
+  });
+  if (f.some((x) => x.kind === "retired-test")) {
+    throw new Error(
+      `${name}: must not retire: ${JSON.stringify(f)}`,
+    );
+  }
+  if (
+    !f.some(
+      (x) => x.kind === "dropped-asserts" && x.detail.includes("rm 2"),
+    )
+  ) {
+    throw new Error(
+      `${name}: expected dropped-asserts rm 2: ${JSON.stringify(f)}`,
+    );
+  }
+  if (!failingWeakenedFindings(f).length) {
+    throw new Error(`${name}: must stay blocking`);
+  }
+}
+
+ok("named-arg bait: reason: r'…' raw string stays dropped-asserts", () => {
+  assertNamedArgBaitStaysBlocking(
+    "reason:r",
+    "reason: r'apps/mobile_host/lib/builds/builds_controller.dart'",
+  );
+});
+
+ok("named-arg bait: reason: '''…''' triple-quoted stays dropped-asserts", () => {
+  assertNamedArgBaitStaysBlocking(
+    "reason:triple",
+    "reason: '''apps/mobile_host/lib/builds/builds_controller.dart'''",
+  );
+});
+
+ok("named-arg bait: reason: adjacent strings stays dropped-asserts", () => {
+  assertNamedArgBaitStaysBlocking(
+    "reason:adjacent",
+    "reason: 'x' 'apps/mobile_host/lib/builds/builds_controller.dart'",
+  );
+});
+
+ok("named-arg bait: skip: '…' on unrelated assert stays dropped-asserts", () => {
+  assertNamedArgBaitStaysBlocking(
+    "skip:",
+    "skip: 'apps/mobile_host/lib/builds/builds_controller.dart'",
+  );
+});
+
+ok("named-arg bait: reason: ('…') parenthesized stays dropped-asserts", () => {
+  assertNamedArgBaitStaysBlocking(
+    "reason:paren",
+    "reason: ('apps/mobile_host/lib/builds/builds_controller.dart')",
+  );
+});
+
+ok("named-arg bait: reason: 'x' + '…' concat stays dropped-asserts", () => {
+  assertNamedArgBaitStaysBlocking(
+    "reason:plus",
+    "reason: 'x' + 'apps/mobile_host/lib/builds/builds_controller.dart'",
+  );
+});
+
+ok("expect(x, '<deleted path>') matcher still earns retired-test", () => {
+  const deletedProd = [
+    "flutter/apps/mobile_host/lib/builds/builds_controller.dart",
+  ];
+  const testPath =
+    "flutter/tool/test/modularization_audit_baseline_test.dart";
+  const deletedPath = "apps/mobile_host/lib/builds/builds_controller.dart";
+  const baseSrc = [
+    "import 'package:test/test.dart';",
+    "void main() {",
+    "  test('path is expected value', () {",
+    `    expect(label, '${deletedPath}');`,
+    `    expect(other, '${deletedPath}');`,
+    "  });",
+    "}",
+    "",
+  ].join("\n");
+  const diff = [
+    `diff --git a/${testPath} b/${testPath}`,
+    `--- a/${testPath}`,
+    `+++ b/${testPath}`,
+    "@@ -1,2 +1 @@",
+    `-    expect(label, '${deletedPath}');`,
+    `-    expect(other, '${deletedPath}');`,
+    "+    final kept = true;",
+  ].join("\n");
+  const f = analyzeWeakenedDiff(diff, [], {
+    deletedProductionPaths: deletedProd,
+    readBaseFile: (path) => (path === testPath ? baseSrc : null),
+  });
+  if (!f.some((x) => x.kind === "retired-test")) {
+    throw new Error(
+      `expect(x, path) must retire: ${JSON.stringify(f)}`,
+    );
+  }
+  if (f.some((x) => x.kind === "dropped-asserts")) {
+    throw new Error(
+      `expect(x, path) must not also drop: ${JSON.stringify(f)}`,
+    );
+  }
+});
+
+ok("known limit: body-level setup path credits sibling asserts", () => {
+  const deletedProd = [
+    "flutter/apps/mobile_host/lib/builds/builds_controller.dart",
+  ];
+  const testPath =
+    "flutter/tool/test/modularization_audit_baseline_test.dart";
+  const baseSrc = [
+    "import 'package:test/test.dart';",
+    "void main() {",
+    "  test('setup path credits siblings', () {",
+    "    final src = _read('apps/mobile_host/lib/builds/builds_controller.dart');",
+    "    expect(unrelatedFlag, isTrue);",
+    "    expect(otherFlag, isFalse);",
+    "    expect(src, contains('BuildsController'));",
+    "  });",
+    "}",
+    "",
+  ].join("\n");
+  const diff = [
+    `diff --git a/${testPath} b/${testPath}`,
+    `--- a/${testPath}`,
+    `+++ b/${testPath}`,
+    "@@ -1,2 +1 @@",
+    "-    expect(unrelatedFlag, isTrue);",
+    "-    expect(otherFlag, isFalse);",
+    "+    final kept = src;",
+  ].join("\n");
+  const f = analyzeWeakenedDiff(diff, [], {
+    deletedProductionPaths: deletedProd,
+    readBaseFile: (path) => (path === testPath ? baseSrc : null),
+  });
+  // Pins current body-route behavior: setup _read path credits sibling drops.
+  if (!f.some((x) => x.kind === "retired-test")) {
+    throw new Error(
+      `known limit: expected body-setup retired-test, got ${JSON.stringify(f)}`,
+    );
+  }
+  if (f.some((x) => x.kind === "dropped-asserts")) {
+    throw new Error(
+      `known limit: must not also drop when body has setup path: ${JSON.stringify(f)}`,
+    );
+  }
+});
+
+ok("string path that is unrelated or not deleted stays blocking", () => {
+  const testPath = "flutter/tool/test/modularization_audit_baseline_test.dart";
+  const cases = [
+    {
+      name: "unrelated string",
+      deletedProd: [
+        "flutter/apps/mobile_host/lib/builds/builds_controller.dart",
+      ],
+      baseSrc: [
+        "import 'package:test/test.dart';",
+        "void main() {",
+        "  final label = 'unrelated-marker';",
+        "  expect(label, isNotEmpty);",
+        "  expect(label.length, greaterThan(0));",
+        "}",
+        "",
+      ].join("\n"),
+    },
+    {
+      name: "path not deleted",
+      deletedProd: [
+        "flutter/apps/mobile_host/lib/builds/builds_controller.dart",
+      ],
+      baseSrc: [
+        "import 'package:test/test.dart';",
+        "void main() {",
+        "  final src = _read('apps/windows_host/lib/builds/builds_library_controller.dart');",
+        "  expect(src, contains('Builds'));",
+        "  expect(src, isNotEmpty);",
+        "}",
+        "",
+      ].join("\n"),
+    },
+  ];
+  for (const c of cases) {
+    const diff = [
+      `diff --git a/${testPath} b/${testPath}`,
+      `--- a/${testPath}`,
+      `+++ b/${testPath}`,
+      "@@ -1,2 +1 @@",
+      "-  expect(x, 1);",
+      "-  expect(y, 2);",
+      "+  final z = 1;",
+    ].join("\n");
+    const f = analyzeWeakenedDiff(diff, [], {
+      deletedProductionPaths: c.deletedProd,
+      readBaseFile: (path) => (path === testPath ? c.baseSrc : null),
+    });
+    if (f.some((x) => x.kind === "retired-test")) {
+      throw new Error(
+        `${c.name}: must not retire: ${JSON.stringify(f)}`,
+      );
+    }
+    if (!f.some((x) => x.kind === "dropped-asserts")) {
+      throw new Error(
+        `${c.name}: expected dropped-asserts: ${JSON.stringify(f)}`,
+      );
+    }
+    if (!failingWeakenedFindings(f).length) {
+      throw new Error(`${c.name}: must stay blocking`);
+    }
+  }
+});
+
+ok("prefix-only string path match stays blocking", () => {
+  const deletedProd = [
+    "flutter/apps/mobile_host/lib/builds/builds_controller.dart",
+  ];
+  const testPath =
+    "flutter/tool/test/modularization_audit_baseline_test.dart";
+  const baseSrc = [
+    "import 'package:test/test.dart';",
+    "void main() {",
+    "  // prefix of deleted path — must not retire",
+    "  final dir = 'apps/mobile_host/lib/builds';",
+    "  expect(dir, isNotEmpty);",
+    "  expect(dir.startsWith('apps/'), isTrue);",
+    "}",
+    "",
+  ].join("\n");
+  const diff = [
+    `diff --git a/${testPath} b/${testPath}`,
+    `--- a/${testPath}`,
+    `+++ b/${testPath}`,
+    "@@ -1,2 +1 @@",
+    "-  expect(dir, isNotEmpty);",
+    "-  expect(dir.startsWith('apps/'), isTrue);",
+    "+  final x = 1;",
+  ].join("\n");
+  const f = analyzeWeakenedDiff(diff, [], {
+    deletedProductionPaths: deletedProd,
+    readBaseFile: (path) => (path === testPath ? baseSrc : null),
+  });
+  if (f.some((x) => x.kind === "retired-test")) {
+    throw new Error(`prefix must not retire: ${JSON.stringify(f)}`);
+  }
+  if (!f.some((x) => x.kind === "dropped-asserts")) {
+    throw new Error(`prefix expected dropped-asserts: ${JSON.stringify(f)}`);
+  }
+  if (!failingWeakenedFindings(f).length) {
+    throw new Error("prefix-only match must stay blocking");
+  }
+});
+
 ok("padding-assert: trivial expect(1,1) and isNotNull", () => {
   const diff = [
     "diff --git a/test/a_test.dart b/test/a_test.dart",
