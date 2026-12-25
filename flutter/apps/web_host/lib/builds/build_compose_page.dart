@@ -11,8 +11,6 @@ import 'package:jaspr/jaspr.dart';
 import 'package:jaspr_router/jaspr_router.dart';
 
 import '../compose/compose_styles.dart';
-import '../compose/finish_gaps_format.dart';
-import '../compose/soft_guidance_format.dart';
 import 'builds_controller.dart';
 import 'builds_page.dart';
 

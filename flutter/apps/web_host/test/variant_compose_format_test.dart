@@ -1,4 +1,4 @@
-import 'package:destiny2_web_host/compose/variant_compose_format.dart';
+import 'package:destiny2_app/destiny2_app.dart';
 import 'package:test/test.dart';
 
 void main() {

@@ -71,39 +71,25 @@ void main() {
       expect(barrel, contains('apply_to_character'));
     });
 
-    test('host soft_guidance files re-export package (not independent impl)',
+    test('host format re-export shims are deleted; callers use destiny2_app',
         () {
-      // Windows unmounted Builds library soft_guidance re-export removed in
+      // Windows unmounted Builds library soft_guidance removed in
       // FEAT-20261224-002; mobile Builds soft_guidance removed in
-      // FEAT-20261224-004. Web host still re-exports the package.
+      // FEAT-20261224-004; remaining web compose re-export shims removed in
+      // FEAT-20261224-009. Hosts/tests import destiny2_app directly.
       for (final path in [
+        'apps/windows_host/lib/builds/soft_guidance_format.dart',
+        'apps/mobile_host/lib/builds/soft_guidance_format.dart',
         'apps/web_host/lib/compose/soft_guidance_format.dart',
+        'apps/web_host/lib/compose/finish_gaps_format.dart',
+        'apps/web_host/lib/compose/variant_compose_format.dart',
       ]) {
-        final src = _read(path);
-        expect(src, contains("export 'package:destiny2_app/destiny2_app.dart'"));
-        expect(src.contains('coverageTierToneKey('), isFalse,
-            reason: 'no local function body in $path');
+        expect(
+          File(p.join(root.path, path)).existsSync(),
+          isFalse,
+          reason: 'pass-through format re-export deleted: $path',
+        );
       }
-      expect(
-        File(
-          p.join(
-            root.path,
-            'apps/windows_host/lib/builds/soft_guidance_format.dart',
-          ),
-        ).existsSync(),
-        isFalse,
-        reason: 'Windows Builds library soft_guidance re-export deleted',
-      );
-      expect(
-        File(
-          p.join(
-            root.path,
-            'apps/mobile_host/lib/builds/soft_guidance_format.dart',
-          ),
-        ).existsSync(),
-        isFalse,
-        reason: 'mobile Builds soft_guidance re-export deleted',
-      );
     });
   });
 
