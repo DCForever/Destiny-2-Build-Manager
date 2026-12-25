@@ -241,6 +241,9 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
   final SharedRetryableLoad<Map<int, int>> _manifestBucketLoad =
       SharedRetryableLoad<Map<int, int>>(isSuccess: (m) => m.isNotEmpty);
 
+  /// In-flight DestinyInventoryItemDefinition plug-resolver load (Optimize path).
+  Future<void>? _armorPoolPlugResolverLoad;
+
   /// Offline catalog base rows (shared in-flight; retry when empty/failed).
   final SharedRetryableLoad<List<CatalogItem>> _catalogBaseLoad =
       SharedRetryableLoad<List<CatalogItem>>(isSuccess: (items) => items.isNotEmpty);
@@ -333,12 +336,35 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
     _refreshApplyTarget();
     _ensureCatalogIcons();
     _ensureModSlotCategories();
-    _ensureArmorPoolPlugResolver();
+    // FEAT-20261224-029: do not load DestinyInventoryItemDefinition (~190MB)
+    // on Builds open — defer to Optimize / plug lookup via
+    // [_ensureArmorPoolPlugResolver].
   }
 
   /// Local DestinyInventoryItemDefinition → plug resolver for base+tuning pool
   /// stats (BUG-022). No Bungie network — reads the already-downloaded manifest.
+  ///
+  /// FEAT-20261224-029: call only from Optimize / plug paths — not `_activate`.
+  /// Shared in-flight: first caller loads; later callers reuse the resolver.
   Future<void> _ensureArmorPoolPlugResolver() async {
+    if (_optimize.armorPoolPlugResolver != null) return;
+    final pending = _armorPoolPlugResolverLoad;
+    if (pending != null) {
+      await pending;
+      return;
+    }
+    final future = _loadArmorPoolPlugResolver();
+    _armorPoolPlugResolverLoad = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_armorPoolPlugResolverLoad, future)) {
+        _armorPoolPlugResolverLoad = null;
+      }
+    }
+  }
+
+  Future<void> _loadArmorPoolPlugResolver() async {
     final services = widget.services;
     if (services == null) return;
     final refresh = services.manifestRefresh;
@@ -1533,6 +1559,9 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
   }
 
   Future<void> _openBulkOptimize(BuildContext context) async {
+    if (!context.mounted) return;
+    // FEAT-20261224-029: load item defs only when Optimize needs plug stats.
+    await _ensureArmorPoolPlugResolver();
     if (!context.mounted) return;
     await showBulkOptimizeDialog(
       context: context,

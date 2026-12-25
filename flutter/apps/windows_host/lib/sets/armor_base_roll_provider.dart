@@ -16,9 +16,13 @@ class WindowsArmorBaseRollEnrichment {
   final ArmorPlugStatResolver? resolvePlug;
 }
 
-/// Build a batch-cached plug resolver for set enrichment.
+/// Build a batch-cached plug resolver for set enrichment / Optimize pool stats.
 ///
-/// Loads raw table once, then resolves any plug hash from it.
+/// Loads raw DestinyInventoryItemDefinition once (via [BungieManifestService]
+/// in-process cache), then resolves any plug hash from it.
+///
+/// Callers must invoke this only when plug lookup is actually needed
+/// (FEAT-20261224-029 — not on Builds open / `_activate`).
 Future<WindowsArmorBaseRollEnrichment> createWindowsArmorBaseRollEnrichment({
   BungieManifestService? manifestService,
 }) async {
