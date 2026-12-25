@@ -3,13 +3,17 @@ import 'package:destiny2_storage/destiny2_storage.dart';
 import 'package:flutter/material.dart';
 
 import '../../builds_mock/builds_mock_derived_name.dart';
+import '../../builds_mock/builds_mock_logic.dart';
 import '../../builds_mock/builds_mock_models.dart';
 import '../theme/new_ui_tokens.dart';
 import '../widgets/new_ui_empty_state.dart';
 import 'new_ui_build_card.dart';
+import 'new_ui_builds_browse_toolbar.dart';
 
 /// New-UI builds browse pane: compact toolbar + full-width card grid.
-class NewUiBuildsBrowse extends StatelessWidget {
+///
+/// Sort is in-memory only (no persistence). Default keeps filter order.
+class NewUiBuildsBrowse extends StatefulWidget {
   const NewUiBuildsBrowse({
     super.key,
     required this.builds,
@@ -21,6 +25,7 @@ class NewUiBuildsBrowse extends StatelessWidget {
     this.cleanupBanner,
     this.gridScrollController,
     this.onClearFilters,
+    this.initialSort = BuildsMockSort.defaultOrder,
   });
 
   final List<MockBuild> builds;
@@ -41,7 +46,37 @@ class NewUiBuildsBrowse extends StatelessWidget {
   /// Clears search + facet filters when the browse list is empty.
   final VoidCallback? onClearFilters;
 
+  /// Starting sort (tests); production leaves [BuildsMockSort.defaultOrder].
+  final BuildsMockSort initialSort;
+
   static const double _kGridTwoColBreakpoint = 900;
+
+  @override
+  State<NewUiBuildsBrowse> createState() => _NewUiBuildsBrowseState();
+}
+
+class _NewUiBuildsBrowseState extends State<NewUiBuildsBrowse> {
+  late BuildsMockSort _sort;
+
+  @override
+  void initState() {
+    super.initState();
+    _sort = widget.initialSort;
+  }
+
+  @override
+  void didUpdateWidget(covariant NewUiBuildsBrowse oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialSort != widget.initialSort &&
+        widget.initialSort != _sort) {
+      _sort = widget.initialSort;
+    }
+  }
+
+  List<MockBuild> get _orderedBuilds => sortMockBuilds(
+        builds: widget.builds,
+        sort: _sort,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -85,19 +120,27 @@ class NewUiBuildsBrowse extends StatelessWidget {
                   ],
                 ),
               ),
-              _LayoutSeg(
-                layout: cardLayout,
-                onChanged: onCardLayoutChanged,
+              NewUiBuildsSortDropdown(
+                sort: _sort,
+                onChanged: (next) {
+                  if (next == null || next == _sort) return;
+                  setState(() => _sort = next);
+                },
               ),
-              if (bulkFillInAction != null) ...[
+              const SizedBox(width: NewUiTokens.spaceSm),
+              NewUiBuildsLayoutSeg(
+                layout: widget.cardLayout,
+                onChanged: widget.onCardLayoutChanged,
+              ),
+              if (widget.bulkFillInAction != null) ...[
                 const SizedBox(width: NewUiTokens.spaceSm),
-                bulkFillInAction!,
+                widget.bulkFillInAction!,
               ],
             ],
           ),
         ),
-        if (cleanupBanner != null) cleanupBanner!,
-        if (recentApplies != null) recentApplies!,
+        if (widget.cleanupBanner != null) widget.cleanupBanner!,
+        if (widget.recentApplies != null) widget.recentApplies!,
         const SizedBox(height: NewUiTokens.spaceSm),
         Expanded(child: _body()),
       ],
@@ -105,18 +148,23 @@ class NewUiBuildsBrowse extends StatelessWidget {
   }
 
   Widget _body() {
+    final builds = _orderedBuilds;
     if (builds.isEmpty) {
-      return NewUiEmptyState.buildsNoMatch(onClearFilters: onClearFilters);
+      return NewUiEmptyState.buildsNoMatch(
+        onClearFilters: widget.onClearFilters,
+      );
     }
-    switch (cardLayout) {
+    switch (widget.cardLayout) {
       case BuildsMockCardLayout.grid:
         return LayoutBuilder(
           builder: (context, constraints) {
-            final cols =
-                constraints.maxWidth < _kGridTwoColBreakpoint ? 2 : 3;
+            final cols = constraints.maxWidth <
+                    NewUiBuildsBrowse._kGridTwoColBreakpoint
+                ? 2
+                : 3;
             return GridView.builder(
               key: Key('new_ui_builds_grid_$cols'),
-              controller: gridScrollController,
+              controller: widget.gridScrollController,
               padding: const EdgeInsets.all(NewUiTokens.spaceMd),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: cols,
@@ -126,7 +174,7 @@ class NewUiBuildsBrowse extends StatelessWidget {
               ),
               itemCount: builds.length,
               itemBuilder: (context, i) {
-                return cardBuilder(builds[i], compact: false);
+                return widget.cardBuilder(builds[i], compact: false);
               },
             );
           },
@@ -134,7 +182,7 @@ class NewUiBuildsBrowse extends StatelessWidget {
       case BuildsMockCardLayout.list:
         return ListView.builder(
           key: const Key('new_ui_builds_list'),
-          controller: gridScrollController,
+          controller: widget.gridScrollController,
           padding: const EdgeInsets.all(NewUiTokens.spaceMd),
           itemCount: builds.length,
           itemBuilder: (context, i) {
@@ -142,106 +190,12 @@ class NewUiBuildsBrowse extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: NewUiTokens.spaceMd),
               child: SizedBox(
                 height: NewUiTokens.cardGridExtent - 28,
-                child: cardBuilder(builds[i], compact: true),
+                child: widget.cardBuilder(builds[i], compact: true),
               ),
             );
           },
         );
     }
-  }
-}
-
-class _LayoutSeg extends StatelessWidget {
-  const _LayoutSeg({
-    required this.layout,
-    required this.onChanged,
-  });
-
-  final BuildsMockCardLayout layout;
-  final ValueChanged<BuildsMockCardLayout> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = NewUiTokens.of(context);
-    return Semantics(
-      label: 'Build card layout',
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border.all(color: tokens.hairlineStrong),
-          borderRadius: BorderRadius.circular(2),
-        ),
-        child: Row(
-          key: const Key('new_ui_card_layout'),
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _SegBtn(
-              label: 'Grid',
-              icon: Icons.grid_view_outlined,
-              selected: layout == BuildsMockCardLayout.grid,
-              onPressed: () => onChanged(BuildsMockCardLayout.grid),
-            ),
-            ColoredBox(
-              color: tokens.hairlineStrong,
-              child: const SizedBox(width: 1, height: 28),
-            ),
-            _SegBtn(
-              label: 'List',
-              icon: Icons.view_list_outlined,
-              selected: layout == BuildsMockCardLayout.list,
-              onPressed: () => onChanged(BuildsMockCardLayout.list),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SegBtn extends StatelessWidget {
-  const _SegBtn({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onPressed,
-  });
-
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = NewUiTokens.of(context);
-    return Material(
-      color: selected ? tokens.panelRaised : Colors.transparent,
-      child: InkWell(
-        onTap: onPressed,
-        child: SizedBox(
-          height: 28,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: NewUiTokens.spaceMd),
-            child: Row(
-              children: [
-                Icon(
-                  icon,
-                  size: 14,
-                  color: selected ? tokens.foreground : tokens.muted,
-                ),
-                const SizedBox(width: NewUiTokens.spaceXs),
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: selected ? tokens.foreground : tokens.muted,
-                    fontSize: 11.5,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }
 

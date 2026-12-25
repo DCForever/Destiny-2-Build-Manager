@@ -232,4 +232,21 @@ void main() {
     );
     expect(matched, hasLength(1));
   });
+
+  test('sortMockBuilds default preserves list; nameAsc reorders', () {
+    final builds = fixture.builds;
+    final same = sortMockBuilds(
+      builds: builds,
+      sort: BuildsMockSort.defaultOrder,
+    );
+    expect(identical(same, builds), isTrue);
+
+    final asc = sortMockBuilds(builds: builds, sort: BuildsMockSort.nameAsc);
+    expect(asc, hasLength(builds.length));
+    expect(
+      asc.map((b) => b.name.toLowerCase()).toList(),
+      [...builds.map((b) => b.name.toLowerCase())]
+        ..sort(),
+    );
+  });
 }

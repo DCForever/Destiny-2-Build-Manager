@@ -88,6 +88,55 @@ List<MockBuild> filterMockBuilds({
   ];
 }
 
+/// Subclass group order for [BuildsMockSort.subclass] (matches New UI chips).
+const List<String> kBuildsMockSubclassSortOrder = [
+  'Solar',
+  'Arc',
+  'Void',
+  'Stasis',
+  'Strand',
+  'Prismatic',
+];
+
+/// Sort filtered builds for New UI browse. Does not change membership.
+///
+/// [BuildsMockSort.defaultOrder] returns [builds] unchanged (same instance).
+List<MockBuild> sortMockBuilds({
+  required List<MockBuild> builds,
+  required BuildsMockSort sort,
+}) {
+  switch (sort) {
+    case BuildsMockSort.defaultOrder:
+      return builds;
+    case BuildsMockSort.nameAsc:
+      return [...builds]
+        ..sort(
+          (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+        );
+    case BuildsMockSort.nameDesc:
+      return [...builds]
+        ..sort(
+          (a, b) => b.name.toLowerCase().compareTo(a.name.toLowerCase()),
+        );
+    case BuildsMockSort.subclass:
+      return [...builds]..sort(_compareSubclassThenName);
+  }
+}
+
+int _subclassSortRank(String subclass) {
+  final i = kBuildsMockSubclassSortOrder.indexWhere(
+    (s) => s.toLowerCase() == subclass.trim().toLowerCase(),
+  );
+  return i < 0 ? kBuildsMockSubclassSortOrder.length : i;
+}
+
+int _compareSubclassThenName(MockBuild a, MockBuild b) {
+  final bySubclass =
+      _subclassSortRank(a.subclass).compareTo(_subclassSortRank(b.subclass));
+  if (bySubclass != 0) return bySubclass;
+  return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+}
+
 bool _matches(
   MockBuild b, {
   required String q,

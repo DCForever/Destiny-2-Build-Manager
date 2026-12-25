@@ -286,7 +286,7 @@ export buildsListScreen = frame {
       toolbar = frame {
         width: 100%,
         layout: {stack: {justify-content: .space-between, align-items: .center}},
-        children: [titles, viewToggle],
+        children: [titles, toolbarRight],
 
         titles = frame {
           layout: {stack: {direction: .column, item-gap: 2px}},
@@ -306,45 +306,91 @@ export buildsListScreen = frame {
           }
         }
 
-        viewToggle = frame {
+        toolbarRight = frame {
           width: .auto,
           height: .auto,
           layout: {
-            stack: {align-items: .center, item-gap: lengths.lengths.spaceXs}
+            stack: {align-items: .center, item-gap: lengths.lengths.spaceSm}
           },
-          border: colors.colors.hairlineStrong,
-          corner-radius: 2px,
-          children: [vGrid, vList],
+          children: [sortControl, viewToggle],
 
-          vGrid = frame {
-            width: .auto,
+          sortControl = frame {
+            width: 128px,
             height: .auto,
-            layout: {stack: {align-items: .center}},
-            fill: colors.colors.panelRaised,
-            padding: [lengths.lengths.spaceXs, lengths.lengths.spaceMd],
-            children: vGridT,
+            layout: {stack: {direction: .column, item-gap: 2px}},
+            border: colors.colors.hairlineStrong,
+            corner-radius: 2px,
+            padding: lengths.lengths.spaceSm,
+            children: [sortLabel, sortRow],
 
-            vGridT = text {
-              width: .auto,
-              fill: colors.colors.foreground,
-              contents: strings.builds.grid,
-              font-size: numbers.fontSize.bodySm,
-              font-style: "SemiBold"
+            sortLabel = text {
+              fill: colors.colors.muted,
+              contents: strings.builds.sort,
+              font-size: numbers.fontSize.label
+            }
+
+            sortRow = frame {
+              width: 100%,
+              layout: {
+                stack: {justify-content: .space-between, align-items: .center}
+              },
+              children: [sortValue, sortChevron],
+
+              sortValue = text {
+                fill: colors.colors.foreground,
+                contents: strings.builds.sortDefault,
+                font-size: numbers.fontSize.bodySm
+              }
+
+              sortChevron = asset {
+                width: 12px,
+                height: 12px,
+                fill: colors.colors.muted,
+                contents: iconChevron
+              }
             }
           }
 
-          vList = frame {
+          viewToggle = frame {
             width: .auto,
             height: .auto,
-            layout: {stack: {align-items: .center}},
-            padding: [lengths.lengths.spaceXs, lengths.lengths.spaceMd],
-            children: vListT,
+            layout: {
+              stack: {align-items: .center, item-gap: lengths.lengths.spaceXs}
+            },
+            border: colors.colors.hairlineStrong,
+            corner-radius: 2px,
+            children: [vGrid, vList],
 
-            vListT = text {
+            vGrid = frame {
               width: .auto,
-              fill: colors.colors.muted,
-              contents: strings.builds.list,
-              font-size: numbers.fontSize.bodySm
+              height: .auto,
+              layout: {stack: {align-items: .center}},
+              fill: colors.colors.panelRaised,
+              padding: [lengths.lengths.spaceXs, lengths.lengths.spaceMd],
+              children: vGridT,
+
+              vGridT = text {
+                width: .auto,
+                fill: colors.colors.foreground,
+                contents: strings.builds.grid,
+                font-size: numbers.fontSize.bodySm,
+                font-style: "SemiBold"
+              }
+            }
+
+            vList = frame {
+              width: .auto,
+              height: .auto,
+              layout: {stack: {align-items: .center}},
+              padding: [lengths.lengths.spaceXs, lengths.lengths.spaceMd],
+              children: vListT,
+
+              vListT = text {
+                width: .auto,
+                fill: colors.colors.muted,
+                contents: strings.builds.list,
+                font-size: numbers.fontSize.bodySm
+              }
             }
           }
         }
