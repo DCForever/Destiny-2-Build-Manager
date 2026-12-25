@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 
 import '../app_database.dart';
+import '../open_app_database.dart';
 import '../schema_notes.dart';
 
 /// Core tables used for product-shape detection and row-count reporting.
@@ -305,13 +306,13 @@ class LegacyDbImporter {
       throw LegacyDbImportException('Failed to write target: $e');
     }
 
-    // BUG-20261224-003: must use openAppDatabaseGuarded (snapshot + restore).
-    // Currently AppDatabase.file — red test proves missing restore.
-    final db = AppDatabase.file(target.path, upgradeHook: upgradeHook);
-    assert(() {
-      stampOverride;
-      return true;
-    }());
+    // Open via openAppDatabaseGuarded so ensure* upgrades heal late columns
+    // and a mid-migration failure restores the pre-vN snapshot, then close.
+    final db = await openAppDatabaseGuarded(
+      target.path,
+      upgradeHook: upgradeHook,
+      stampOverride: stampOverride,
+    );
     try {
       await db.customSelect('SELECT 1').get();
       final counts = await _countTables(db);

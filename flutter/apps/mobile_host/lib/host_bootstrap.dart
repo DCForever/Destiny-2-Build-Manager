@@ -60,16 +60,16 @@ class MobileHostBootstrap {
         );
     await root.ensureLayout();
 
-    // BUG-20261224-003: must use openAppDatabaseGuarded (snapshot + restore).
-    // Currently AppDatabase.file — red test proves missing restore.
+    // File opens go through openAppDatabaseGuarded so a pre-vN snapshot is
+    // taken before Drift upgrades, and a mid-migration failure restores it.
     final db = database ??
-        AppDatabase.file(root.appDbPath, upgradeHook: upgradeHook);
-    assert(() {
-      // stampOverride is for openAppDatabaseGuarded; keep param stable for tests.
-      stampOverride;
-      return true;
-    }());
-    // Touch the connection so schema create + ensure* upgrades run once.
+        await openAppDatabaseGuarded(
+          root.appDbPath,
+          upgradeHook: upgradeHook,
+          stampOverride: stampOverride,
+        );
+    // Touch the connection so schema create + ensure* upgrades run once
+    // (already touched inside openAppDatabaseGuarded for file opens).
     await db.customSelect('SELECT 1').get();
 
     final refresh = manifestRefresh ??
