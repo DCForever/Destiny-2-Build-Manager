@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import '../models/equipment.dart';
-import '../pilot_review/pilot_csv.dart' show parseCsvTable;
+import '../csv/csv_table.dart' show parseCsvTable;
 import 'fill_in_inventory.dart';
 
 /// Max DIM Weapons CSV payload accepted by [parseDimWeaponsCsv].

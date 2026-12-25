@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import '../pilot_review/pilot_csv.dart' show parseCsvTable;
+import '../csv/csv_table.dart' show parseCsvTable;
 import 'synergy_coverage.dart';
 
 /// Soft upper bound for the coverage CSV (2 MiB).

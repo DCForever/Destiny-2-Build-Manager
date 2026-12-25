@@ -57,7 +57,6 @@ ok("allowlist accepts app.dart + builds_mock_page*.dart", () => {
     "flutter/packages/domain/lib/destiny2_domain.dart",
     "flutter/packages/domain/lib/src/dim_loadouts/dim_share_url.dart",
     "flutter/packages/domain/lib/src/dim_loadouts/match_cached_dim_loadout.dart",
-    "flutter/packages/domain/lib/src/pilot_review/pilot_review.dart",
   ]) {
     if (!isAllowedOutsideNewUi(path)) {
       throw new Error(`matrix UI plumbing must be allowlisted: ${path}`);
