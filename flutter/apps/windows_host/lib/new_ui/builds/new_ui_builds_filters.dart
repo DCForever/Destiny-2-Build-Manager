@@ -1,3 +1,4 @@
+import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
 import 'package:flutter/material.dart';
 
 import '../../builds_mock/builds_mock_controller.dart';
@@ -17,7 +18,10 @@ Widget newUiFilterRow({required Widget left, required Widget right}) {
 InputDecoration newUiFilterDecoration(NewUiTokens tokens, String label) {
   return InputDecoration(
     labelText: label,
-    labelStyle: TextStyle(color: tokens.muted, fontSize: 10),
+    // Pin Inter via neonBody — same as Sort (#217): a bare TextStyle
+    // (color/size) becomes DefaultTextStyle inside DropdownButton and drops
+    // ThemeData.fontFamily.
+    labelStyle: neonBody(color: tokens.muted, fontSize: 10),
     isDense: true,
     contentPadding: const EdgeInsets.symmetric(
       horizontal: NewUiTokens.spaceSm,
@@ -32,6 +36,13 @@ InputDecoration newUiFilterDecoration(NewUiTokens tokens, String label) {
       borderSide: BorderSide(color: tokens.hairline),
     ),
   );
+}
+
+TextStyle _filterFieldStyle(NewUiTokens tokens) =>
+    neonBody(color: tokens.foreground, fontSize: 11);
+
+Widget _filterMenuLabel(String text, NewUiTokens tokens) {
+  return Text(text, style: _filterFieldStyle(tokens));
 }
 
 Widget newUiStringFilterDropdown({
@@ -49,11 +60,12 @@ Widget newUiStringFilterDropdown({
     isExpanded: true,
     isDense: true,
     dropdownColor: tokens.panelRaised,
-    style: TextStyle(color: tokens.foreground, fontSize: 11),
+    style: _filterFieldStyle(tokens),
     decoration: newUiFilterDecoration(tokens, label),
     items: [
-      const DropdownMenuItem(value: '', child: Text('Any')),
-      for (final o in options) DropdownMenuItem(value: o, child: Text(o)),
+      DropdownMenuItem(value: '', child: _filterMenuLabel('Any', tokens)),
+      for (final o in options)
+        DropdownMenuItem(value: o, child: _filterMenuLabel(o, tokens)),
     ],
     onChanged: onChanged,
   );
@@ -70,12 +82,15 @@ Widget newUiSetFilterDropdown({
     isExpanded: true,
     isDense: true,
     dropdownColor: tokens.panelRaised,
-    style: TextStyle(color: tokens.foreground, fontSize: 11),
+    style: _filterFieldStyle(tokens),
     decoration: newUiFilterDecoration(tokens, 'Set'),
     items: [
-      const DropdownMenuItem(value: '', child: Text('Any')),
+      DropdownMenuItem(value: '', child: _filterMenuLabel('Any', tokens)),
       for (final s in controller.fixture.sets)
-        DropdownMenuItem(value: s.id, child: Text(s.name)),
+        DropdownMenuItem(
+          value: s.id,
+          child: _filterMenuLabel(s.name, tokens),
+        ),
     ],
     onChanged: controller.setFilterSetId,
   );
@@ -122,14 +137,26 @@ Widget newUiReadinessFilterDropdown({
     isExpanded: true,
     isDense: true,
     dropdownColor: tokens.panelRaised,
-    style: TextStyle(color: tokens.foreground, fontSize: 11),
+    style: _filterFieldStyle(tokens),
     decoration: newUiFilterDecoration(tokens, 'Readiness'),
-    items: const [
-      DropdownMenuItem(value: '', child: Text('Any')),
-      DropdownMenuItem(value: 'ready', child: Text('Ready')),
-      DropdownMenuItem(value: 'not_ready', child: Text('Not ready')),
-      DropdownMenuItem(value: 'filled_in', child: Text('Filled In')),
-      DropdownMenuItem(value: 'optimized', child: Text('Optimized')),
+    items: [
+      DropdownMenuItem(value: '', child: _filterMenuLabel('Any', tokens)),
+      DropdownMenuItem(
+        value: 'ready',
+        child: _filterMenuLabel('Ready', tokens),
+      ),
+      DropdownMenuItem(
+        value: 'not_ready',
+        child: _filterMenuLabel('Not ready', tokens),
+      ),
+      DropdownMenuItem(
+        value: 'filled_in',
+        child: _filterMenuLabel('Filled In', tokens),
+      ),
+      DropdownMenuItem(
+        value: 'optimized',
+        child: _filterMenuLabel('Optimized', tokens),
+      ),
     ],
     onChanged: (v) => controller.setFilterReadiness(newUiReadinessFromWire(v)),
   );
