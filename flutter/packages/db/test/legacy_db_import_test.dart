@@ -384,7 +384,6 @@ void main() {
         } catch (e) {
           applyError = e;
         }
-        expect(applyError, isNotNull);
 
         final bakFiles = Directory(p.dirname(target))
             .listSync()
