@@ -152,6 +152,18 @@ class ScriptedFailReadBackStore implements TokenStore {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  group('storage key and sidecar name pins', () {
+    test('Windows Credential Locker storage key is frozen', () {
+      // Literal pin: renaming kBungieTokenStorageKey must fail this test.
+      expect(kBungieTokenStorageKey, 'destiny2.bungie.oauth.tokens');
+    });
+
+    test('Windows legacy sidecar file name is frozen', () {
+      // Literal pin: renaming kBungieTokenFileName must fail this test.
+      expect(kBungieTokenFileName, 'oauth_session.tokens.json');
+    });
+  });
+
   group('token codec', () {
     test('round-trips BungieTokens', () {
       final tokens = sampleTokens(
