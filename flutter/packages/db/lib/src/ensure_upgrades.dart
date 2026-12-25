@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+import 'package:meta/meta.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
 
 import 'migration_version_table.dart';
@@ -321,6 +322,26 @@ WHERE (subclass_kit IS NULL OR subclass_kit = '' OR subclass_kit = '{}')
 ''');
 }
 
+/// Extra `builds` columns copied during identity rebuild when already present.
+///
+/// Hardcoded CREATE columns (id, user_id, …, pinned_super, created_at,
+/// updated_at) are always rewritten into `builds_identity_mig`; this map is
+/// only the late / ensure-added user-data columns that would otherwise be
+/// dropped by `DROP TABLE builds`.
+///
+/// Exposed for the sync test that pins this list against Drift + [lateColumnsByTable].
+@visibleForTesting
+const buildsIdentityRebuildKeepIfPresent = <String, String>{
+  'soft_stat_targets': 'soft_stat_targets TEXT',
+  'origin': "origin TEXT NOT NULL DEFAULT 'user'",
+  'backup_id': 'backup_id TEXT',
+  'backup_created_at': 'backup_created_at TEXT',
+  'source_character_id': 'source_character_id TEXT',
+  'worn_loadout_json': 'worn_loadout_json TEXT',
+  'original_backup_name': 'original_backup_name TEXT',
+  'notes': 'notes TEXT',
+};
+
 Future<void> _ensureBuildsIdentityColumns(EnsureUpgradeExecutor ex) async {
   if (!await ex.tableExists('builds')) return;
   final cols = await ex.columnNames('builds');
@@ -352,17 +373,9 @@ Future<void> _ensureBuildsIdentityColumns(EnsureUpgradeExecutor ex) async {
       extraNames.add(name);
     }
 
-    keepIfPresent('soft_stat_targets', 'soft_stat_targets TEXT');
-    keepIfPresent(
-      'origin',
-      "origin TEXT NOT NULL DEFAULT 'user'",
-    );
-    keepIfPresent('backup_id', 'backup_id TEXT');
-    keepIfPresent('backup_created_at', 'backup_created_at TEXT');
-    keepIfPresent('source_character_id', 'source_character_id TEXT');
-    keepIfPresent('worn_loadout_json', 'worn_loadout_json TEXT');
-    keepIfPresent('original_backup_name', 'original_backup_name TEXT');
-    keepIfPresent('notes', 'notes TEXT');
+    for (final entry in buildsIdentityRebuildKeepIfPresent.entries) {
+      keepIfPresent(entry.key, entry.value);
+    }
 
     final extraDefSql =
         extraDefs.isEmpty ? '' : '\n${extraDefs.join(',\n')},';
