@@ -8,7 +8,9 @@
 library;
 
 export 'src/app_database.dart';
-export 'src/ensure_upgrades.dart';
+// Hide the test-only drop hook from the package barrel so production
+// callers cannot set it via destiny2_db.dart (tests import src/ directly).
+export 'src/ensure_upgrades.dart' hide failAfterBuildsIdentityDropForTest;
 export 'src/legacy_import/legacy_db_import.dart';
 export 'src/migration_version_table.dart';
 export 'src/open_app_database.dart';
