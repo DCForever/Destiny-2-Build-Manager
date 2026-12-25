@@ -1,6 +1,5 @@
-import 'package:destiny2_db/destiny2_db.dart';
-import 'package:destiny2_manifest/destiny2_manifest.dart';
 import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
+import 'package:destiny2_ui_flutter/catalog_presentation.dart';
 import 'package:destiny2_widgetbook/use_cases/catalog/detail_use_cases.dart';
 import 'package:destiny2_widgetbook/use_cases/catalog/filter_bar_host_parity_use_cases.dart';
 import 'package:destiny2_widgetbook/use_cases/catalog/sort_group_use_cases.dart';
