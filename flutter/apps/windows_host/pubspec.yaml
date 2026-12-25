@@ -53,6 +53,10 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  # Declared for windows_host tests that import these packages directly
+  # (depend_on_referenced_packages). Versions pinned to flutter/pubspec.lock.
+  flutter_secure_storage_platform_interface: 2.0.2
+  google_fonts: 8.2.1
 
 flutter:
   uses-material-design: true
