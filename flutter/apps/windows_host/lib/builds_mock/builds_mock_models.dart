@@ -391,6 +391,12 @@ enum MockReadiness { ready, notReady, filledIn, optimized }
 /// Browse layout for the Builds main pane (Detail is a separate screen).
 enum BuildsMockCardLayout { grid, list }
 
+/// In-memory browse sort for the New UI Builds library (after filters).
+///
+/// [defaultOrder] keeps filter/fixture order so nothing changes until chosen.
+/// [subclass] groups by existing [MockBuild.subclass] (no new fields).
+enum BuildsMockSort { defaultOrder, nameAsc, nameDesc, subclass }
+
 /// One display-only stat priority row for compact browse cards / list rows.
 class BuildsMockStatPriority {
   const BuildsMockStatPriority({
