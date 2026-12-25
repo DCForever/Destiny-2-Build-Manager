@@ -165,7 +165,7 @@ Catalog residual (group-by / stat-rank) stays **parallel**, not a Sets gate. Sha
 | Work | Lane |
 | --- | --- |
 | Domain edge wording | Vault Domain Set / Area Sets; same-change repo `specs/` if enforceable rules change |
-| Surfaces / flows | `docs/product-map/` + `product-map:sync` |
+| Surfaces / flows | Domain/acceptance IDs in `specs/`; UI chrome under `docs/ux-redesign/` (former product-map hub retired) |
 | Mockups + chrome | `area-ux-redesign` / `area-implement` under `docs/ux-redesign/sets/` |
 | Pure package mins / attach | Already largely landed; only Spec Kit if grill finds API holes |
 | Constrained fill pure filters | Prefer existing Catalog/domain filters; system slice only if missing |

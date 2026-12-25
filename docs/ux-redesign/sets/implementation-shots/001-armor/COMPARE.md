@@ -79,7 +79,6 @@ Ground truth for Sets Armor redesign: mockup dual-pane library + create lock + b
 ## Next
 
 ```text
-# product-map: sets.* flutter-windows partial/stub → done after host cutover
-# npm run product-map:sync / product-map:parity from monorepo root when hub edited
+# product-map hub and sync/parity npm scripts retired — use specs + ux-redesign only
 # Next implement: host wire residuals; next redesign: rail density + live fill projection
 ```

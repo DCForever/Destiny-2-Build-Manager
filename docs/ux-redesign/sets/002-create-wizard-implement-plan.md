@@ -127,7 +127,7 @@ Supporting (same PR, out of JSON cap if needed): export barrel unchanged; `sets_
 6. **Mobile structure** — stepped sheet mirrors machine.  
 7. **Widgetbook** — step fixtures.  
 8. **Tests** — inventory below.  
-9. **product-map:sync** after hub status bump.  
+9. **Domain / UX docs** — confirm create flow rules in specs + ux-redesign (former product-map hub and sync pipeline retired).  
 10. **Capture** — must matrix under `implementation-shots/002-create-wizard/`.
 
 ---
@@ -173,11 +173,11 @@ At least one `must:true`. Prefer host-fixture for step chrome (live inventory no
 
 ---
 
-## Product-map
+## Domain / UX docs (product-map retired)
 
-- `sets.create` flutter-windows: `partial` → `done` after Capture must-rows.  
-- `flow.sets.create` already: open → form (type/class/goals/name) → board — verify rules include G-SET-001/004/013/033/040.  
-- Run `npm run product-map:sync` from monorepo root after hub edit.
+- Capture must-rows close the create dual-truth gate; do not bump a product-map hub (hub removed).  
+- Create flow: open → form (type/class/goals/name) → board — verify rules include G-SET-001/004/013/033/040 in specs + this brief.  
+- Do not run the retired product-map sync npm script.
 
 ---
 

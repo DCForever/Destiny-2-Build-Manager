@@ -32,7 +32,7 @@ Open in Obsidian: vault `ProjectTracker` → project [[Destiny 2 Build Creator]]
 | --- | --- | --- |
 | **High-level product requirements** | **Obsidian** `Projects/Destiny 2 Build Creator/` (via `requirements/`) | Intent, framing, scope narrative for domains + areas + Destiny objects |
 | Whole product | [`PRODUCT.md`](../../PRODUCT.md) | Purpose, positioning, principles |
-| Structure | [`docs/product-map/`](../product-map/) | Surfaces, flows, rule *attachments* |
+| Structure / chrome | [`docs/ux-redesign/`](../ux-redesign/) | Area briefs, flows, dual-truth Capture (former product-map hub retired) |
 | Rule wording | [`specs/domain-*.md`](../../specs/), [`business-rules.md`](../../specs/business-rules.md) | Enforceable `DBR` / `DAC` / `BR` text |
 | Feature slices | new `specs/dart-*` / `specs/046-*` (history: `specs/_archive/`) | Implementation scope |
 

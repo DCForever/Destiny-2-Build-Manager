@@ -191,7 +191,7 @@ dart test tool/test/dual_run_ops_gate_test.dart
 | Check | Pass condition |
 | ----- | -------------- |
 | Runbook markers | All required markers present in this doc |
-| Shell availability | Next tree + `apps/windows_host` + `apps/web_host` exist |
+| Shell availability | `flutter/apps/windows_host` + `flutter/apps/web_host` exist |
 | EXECUTION_NOTES | Contains `EXECUTED_ONCE` and compose→equip evidence markers |
 | Cutover linkage | Checklist references this runbook / RC-OPS PASS after slice |
 
