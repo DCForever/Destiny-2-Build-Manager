@@ -103,7 +103,7 @@ flutter test
 flutter test test/set_slot_mapping_test.dart test/sets_library_page_test.dart
 # Live Builds path is BuildsMockPage (legacy BuildsLibraryPage / SynergiesLibraryPage deleted):
 flutter test test/builds_mock_page_test.dart test/shell_nav_loadouts_test.dart
-# Armor optimizer workspace (DART-036):
+# Armor optimizer controller + format (DART-036; OptimizerWorkspace deleted):
 flutter test test/optimizer_format_test.dart test/optimizer_workspace_test.dart
 # Apply-to-character lives on Builds mock (Equip panel / Copy DIM JSON panel retired).
 ```
