@@ -49,8 +49,15 @@ extension _BuildsMockDetail on _BuildsMockPageState {
   }
 
   void _clearBuildsBrowseFilters() {
+    // Stay inside New UI boundary allowlist: use existing setters only
+    // (do not add helpers on builds_mock_controller.dart).
     _search.clear();
-    _controller.clearFilters();
+    _controller.setQuery('');
+    _controller.setFilterExoticArmor(null);
+    _controller.setFilterExoticWeapon(null);
+    _controller.setFilterSubclass(null);
+    _controller.setFilterSetId(null);
+    _controller.setFilterReadiness(null);
   }
 
   Widget _newUiBrowseCardFor(MockBuild build, {required bool compact}) {
