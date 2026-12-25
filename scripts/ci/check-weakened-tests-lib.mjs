@@ -743,9 +743,75 @@ export function consumeDartStringExpression(src, i) {
 }
 
 /**
+ * Consume a named-arg value expression starting at `i` (just after `:`).
+ * Advances until the next `,` or `)` at paren/bracket/brace depth 0,
+ * skipping Dart string literals (so commas/parens inside quotes do not
+ * terminate). Handles nested (), [], {}, `+`, raw/triple/adjacent strings.
+ * @returns {number} index of the terminating `,`/`)`, or src.length
+ */
+export function consumeNamedArgValueExpression(src, i) {
+  let paren = 0;
+  let bracket = 0;
+  let brace = 0;
+  let j = i;
+  while (j < src.length) {
+    const afterStr = consumeDartStringLiteral(src, j);
+    if (afterStr >= 0) {
+      j = afterStr;
+      continue;
+    }
+    const ch = src[j];
+    if (ch === "(") {
+      paren += 1;
+      j += 1;
+      continue;
+    }
+    if (ch === "[") {
+      bracket += 1;
+      j += 1;
+      continue;
+    }
+    if (ch === "{") {
+      brace += 1;
+      j += 1;
+      continue;
+    }
+    if (ch === ")") {
+      if (paren === 0 && bracket === 0 && brace === 0) return j;
+      paren = Math.max(0, paren - 1);
+      j += 1;
+      continue;
+    }
+    if (ch === "]") {
+      if (paren === 0 && bracket === 0 && brace === 0) return j;
+      bracket = Math.max(0, bracket - 1);
+      j += 1;
+      continue;
+    }
+    if (ch === "}") {
+      if (paren === 0 && bracket === 0 && brace === 0) return j;
+      brace = Math.max(0, brace - 1);
+      j += 1;
+      continue;
+    }
+    if (
+      ch === "," &&
+      paren === 0 &&
+      bracket === 0 &&
+      brace === 0
+    ) {
+      return j;
+    }
+    j += 1;
+  }
+  return j;
+}
+
+/**
  * Strip named args that are not the assert actual/matcher — at least
- * `reason:` and `skip:` — including r-prefixed, triple-quoted, and adjacent
- * string values. Paths in those args must not grant string-path credit.
+ * `reason:` and `skip:`. Strips each as a whole expression (from `:` to the
+ * next depth-0 `,` or `)`), so parenthesized values, `+` concat, raw/triple/
+ * adjacent strings, and nested brackets cannot smuggle a deleted path.
  */
 export function stripNonValueMatcherNamedArgs(src) {
   const s = String(src || "");
@@ -757,13 +823,7 @@ export function stripNonValueMatcherNamedArgs(src) {
     out += s.slice(last, m.index);
     let i = m.index + m[0].length;
     while (i < s.length && /\s/.test(s[i])) i += 1;
-    const end = consumeDartStringExpression(s, i);
-    if (end < 0) {
-      out += s.slice(m.index, m.index + m[0].length);
-      last = m.index + m[0].length;
-      re.lastIndex = last;
-      continue;
-    }
+    const end = consumeNamedArgValueExpression(s, i);
     last = end;
     re.lastIndex = end;
   }
@@ -838,7 +898,7 @@ export function findEnclosingTestBodyForLine(baseSrc, lineText) {
  * (1) the assert's value/matcher expressions exact-quote a deleted path, or
  * (2) the enclosing `test`/`testWidgets` body in BASE exact-quotes one
  *     (including `_read('…')` / setup) after stripping non-value named args
- *     (`reason:`, `skip:`, including r/triple/adjacent string forms).
+ *     (`reason:`, `skip:` as whole expressions to depth-0 `,`/`)`).
  * Top-level constants and sibling tests do not count.
  *
  * KNOWN LIMIT: a deleted path named once in a setup line inside the

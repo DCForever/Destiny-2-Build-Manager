@@ -720,6 +720,20 @@ ok("named-arg bait: skip: '…' on unrelated assert stays dropped-asserts", () =
   );
 });
 
+ok("named-arg bait: reason: ('…') parenthesized stays dropped-asserts", () => {
+  assertNamedArgBaitStaysBlocking(
+    "reason:paren",
+    "reason: ('apps/mobile_host/lib/builds/builds_controller.dart')",
+  );
+});
+
+ok("named-arg bait: reason: 'x' + '…' concat stays dropped-asserts", () => {
+  assertNamedArgBaitStaysBlocking(
+    "reason:plus",
+    "reason: 'x' + 'apps/mobile_host/lib/builds/builds_controller.dart'",
+  );
+});
+
 ok("expect(x, '<deleted path>') matcher still earns retired-test", () => {
   const deletedProd = [
     "flutter/apps/mobile_host/lib/builds/builds_controller.dart",
