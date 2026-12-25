@@ -121,6 +121,8 @@ class LegacyDbImporter {
     required String sourcePath,
     required String targetPath,
     LegacyDbImportPlan? priorPlan,
+    Object? upgradeHook,
+    String? stampOverride,
   }) async {
     throw UnsupportedError(
       'LegacyDbImporter.apply requires dart:io (desktop/native). '

@@ -44,12 +44,15 @@ class MobileHostBootstrap {
   /// - [manifestRefresh]: fake status API
   /// - [resolveApplicationSupportPath]: alternate path_provider
   /// - [apiKey]: public Bungie API key only (never CLIENT_SECRET); optional
+  /// - [upgradeHook] / [stampOverride]: test-only migration hooks (BUG-20261224-003)
   static Future<MobileAppServices> open({
     StorageRoot? storageRoot,
     AppDatabase? database,
     ManifestRefreshApi? manifestRefresh,
     String? apiKey,
     Future<String> Function()? resolveApplicationSupportPath,
+    AppDatabaseUpgradeHook? upgradeHook,
+    String? stampOverride,
   }) async {
     final root = storageRoot ??
         StorageRoot.windowsAppSupport(
@@ -57,8 +60,16 @@ class MobileHostBootstrap {
         );
     await root.ensureLayout();
 
-    final db = database ?? AppDatabase.file(root.appDbPath);
-    // Touch the connection so schema create + ensure* upgrades run once.
+    // File opens go through openAppDatabaseGuarded so a pre-vN snapshot is
+    // taken before Drift upgrades, and a mid-migration failure restores it.
+    final db = database ??
+        await openAppDatabaseGuarded(
+          root.appDbPath,
+          upgradeHook: upgradeHook,
+          stampOverride: stampOverride,
+        );
+    // Touch the connection so schema create + ensure* upgrades run once
+    // (already touched inside openAppDatabaseGuarded for file opens).
     await db.customSelect('SELECT 1').get();
 
     final refresh = manifestRefresh ??
