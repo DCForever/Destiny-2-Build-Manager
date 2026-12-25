@@ -204,6 +204,8 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
   late final TextEditingController _search;
   late final ScrollController _buildsGridScroll;
   final BuildsMockEnrichmentCache _enrichmentCache = BuildsMockEnrichmentCache();
+  final BuildsMockDerivedNameDuplicateIndexCache _derivedNameDupeCache =
+      BuildsMockDerivedNameDuplicateIndexCache();
   Map<String, FillInSavedBuildPlan> _savedFillInPlans =
       const <String, FillInSavedBuildPlan>{};
   /// Pre-Apply build snapshots for drawer Undo (dialog-style exact restore).
