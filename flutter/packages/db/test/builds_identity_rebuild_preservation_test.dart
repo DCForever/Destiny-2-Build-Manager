@@ -115,6 +115,10 @@ Future<
       String? subclassKit,
       String? origin,
       String? backupId,
+      String? backupCreatedAt,
+      String? sourceCharacterId,
+      String? wornLoadoutJson,
+      String? originalBackupName,
       String? notes,
     })> _snapshot(AppDatabase db) async {
   final builds = await _queryMaps(db, 'SELECT COUNT(*) AS c FROM builds');
@@ -129,7 +133,8 @@ Future<
   );
   final soft = await _queryMaps(
     db,
-    "SELECT soft_stat_targets, origin, backup_id, notes "
+    "SELECT soft_stat_targets, origin, backup_id, backup_created_at, "
+    "source_character_id, worn_loadout_json, original_backup_name, notes "
     "FROM builds WHERE id = 'b1'",
   );
   final kit = await _queryMaps(
@@ -147,6 +152,10 @@ Future<
     subclassKit: kit.isEmpty ? null : kit.single['subclass_kit'] as String?,
     origin: row?['origin'] as String?,
     backupId: row?['backup_id'] as String?,
+    backupCreatedAt: row?['backup_created_at'] as String?,
+    sourceCharacterId: row?['source_character_id'] as String?,
+    wornLoadoutJson: row?['worn_loadout_json'] as String?,
+    originalBackupName: row?['original_backup_name'] as String?,
     notes: row?['notes'] as String?,
   );
 }
@@ -176,6 +185,10 @@ void main() {
       const subclassBlob =
           '{"name":"Sunbreaker","aspects":["Roaring Flames"],"super":"Hammer of Sol"}';
       const backupId = 'bk-preserve-1';
+      const backupCreatedAt = '2026-03-09T12:00:00.000Z';
+      const sourceCharacterId = 'char-230584300926';
+      const wornLoadoutJson = '{"armor":{},"weapons":{}}';
+      const originalBackupName = '2026-03-09 12:00 PM Titan Equipped';
       const buildNotes = 'keep-notes';
 
       final raw = sqlite3.open(dbPath);
@@ -187,9 +200,13 @@ void main() {
       raw.execute(
         "INSERT INTO builds (id, user_id, name, class_name, subclass, "
         "exotic_armor_hash, exotic_armor_name, soft_stat_targets, "
-        "origin, backup_id, notes, created_at, updated_at) VALUES "
+        "origin, backup_id, backup_created_at, source_character_id, "
+        "worn_loadout_json, original_backup_name, notes, "
+        "created_at, updated_at) VALUES "
         "('b1', 1, 'Keep', 'Titan', '$subclassBlob', 42, 'Cuirass', "
-        "'$softTargets', 'auto_backup', '$backupId', '$buildNotes', 't0', 't0')",
+        "'$softTargets', 'auto_backup', '$backupId', '$backupCreatedAt', "
+        "'$sourceCharacterId', '$wornLoadoutJson', '$originalBackupName', "
+        "'$buildNotes', 't0', 't0')",
       );
       raw.execute(
         "INSERT INTO build_tags (build_id, tag_id) VALUES ('b1', 'raid')",
@@ -311,6 +328,26 @@ void main() {
         reason: 'backup_id must be copied across the rebuild',
       );
       expect(
+        afterFirst.backupCreatedAt,
+        backupCreatedAt,
+        reason: 'backup_created_at must be copied across the rebuild',
+      );
+      expect(
+        afterFirst.sourceCharacterId,
+        sourceCharacterId,
+        reason: 'source_character_id must be copied across the rebuild',
+      );
+      expect(
+        afterFirst.wornLoadoutJson,
+        wornLoadoutJson,
+        reason: 'worn_loadout_json must be copied across the rebuild',
+      );
+      expect(
+        afterFirst.originalBackupName,
+        originalBackupName,
+        reason: 'original_backup_name must be copied across the rebuild',
+      );
+      expect(
         afterFirst.notes,
         buildNotes,
         reason: 'notes must be copied across the rebuild',
@@ -354,6 +391,10 @@ void main() {
       expect(afterSecond.subclassKit, afterFirst.subclassKit);
       expect(afterSecond.origin, afterFirst.origin);
       expect(afterSecond.backupId, afterFirst.backupId);
+      expect(afterSecond.backupCreatedAt, afterFirst.backupCreatedAt);
+      expect(afterSecond.sourceCharacterId, afterFirst.sourceCharacterId);
+      expect(afterSecond.wornLoadoutJson, afterFirst.wornLoadoutJson);
+      expect(afterSecond.originalBackupName, afterFirst.originalBackupName);
       expect(afterSecond.notes, afterFirst.notes);
     },
   );
