@@ -142,6 +142,11 @@ class SqliteEnsureUpgradeExecutor implements EnsureUpgradeExecutor {
   }
 }
 
+/// Test-only: invoked immediately after `DROP TABLE builds` inside the
+/// identity-rebuild transaction (before rename/commit). Throw to abort and
+/// prove ROLLBACK leaves builds + children unchanged.
+Future<void> Function()? failAfterBuildsIdentityDropForTest;
+
 /// Apply all product-mirroring ensure* upgrades (idempotent).
 ///
 /// Order matches `runMigrations` ensure block in `src/lib/db/client.ts`.
@@ -394,11 +399,24 @@ SELECT
   exotic_weapon_hash, exotic_weapon_name, pinned_super$extraListSql,
   created_at, updated_at
 FROM builds;
-DROP TABLE builds;
+''');
+      await ex.exec('DROP TABLE builds');
+      final failAfterDrop = failAfterBuildsIdentityDropForTest;
+      if (failAfterDrop != null) {
+        await failAfterDrop();
+      }
+      await ex.exec('''
 ALTER TABLE builds_identity_mig RENAME TO builds;
 PRAGMA foreign_key_check;
 COMMIT;
 ''');
+    } catch (_) {
+      // Abort mid-rebuild must not leave a half-applied txn (DROP without
+      // rename). ROLLBACK restores builds + cascaded children.
+      try {
+        await ex.exec('ROLLBACK');
+      } catch (_) {}
+      rethrow;
     } finally {
       await ex.exec('PRAGMA foreign_keys = ON');
     }

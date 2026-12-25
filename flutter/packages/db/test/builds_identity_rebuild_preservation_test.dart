@@ -6,8 +6,9 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
 /// Pre-rebuild shape: `exotic_armor_hash` is NOT NULL (triggers the builds
-/// table rebuild), `soft_stat_targets` already exists with a value, and child
-/// rows reference the build. Matches the measured data-loss path on main.
+/// table rebuild), `soft_stat_targets` + auto-backup columns already exist
+/// with values, and child rows (including variant_set_attachments) reference
+/// the build. Matches the measured data-loss path on main.
 void _createPreRebuildSchema(Database raw) {
   raw.execute('PRAGMA foreign_keys = ON');
   raw.execute('''
@@ -30,9 +31,17 @@ CREATE TABLE builds (
   exotic_weapon_name TEXT,
   pinned_super TEXT,
   soft_stat_targets TEXT,
+  origin TEXT NOT NULL DEFAULT 'user',
+  backup_id TEXT,
+  backup_created_at TEXT,
+  source_character_id TEXT,
+  worn_loadout_json TEXT,
+  original_backup_name TEXT,
+  notes TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE UNIQUE INDEX idx_builds_backup_id ON builds (backup_id);
 CREATE TABLE build_tags (
   build_id TEXT NOT NULL REFERENCES builds(id) ON DELETE CASCADE,
   tag_id TEXT NOT NULL,
@@ -60,6 +69,22 @@ CREATE TABLE build_synergy_types (
   attached_at TEXT NOT NULL,
   UNIQUE(build_id, type, sub_type)
 );
+CREATE TABLE sets (
+  id TEXT NOT NULL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE variant_set_attachments (
+  id TEXT NOT NULL PRIMARY KEY,
+  variant_id TEXT NOT NULL REFERENCES build_variants(id) ON DELETE CASCADE,
+  set_id TEXT NOT NULL REFERENCES sets(id) ON DELETE RESTRICT,
+  mode TEXT NOT NULL,
+  snapshot_configs TEXT,
+  attached_at TEXT NOT NULL
+);
 ''');
   // Already at Drift schemaVersion so prepare* snapshots only for the rebuild
   // path (not a v1→v2 user_version bump).
@@ -85,8 +110,12 @@ Future<
       int variants,
       int tags,
       int synergies,
+      int attachments,
       String? softStatTargets,
       String? subclassKit,
+      String? origin,
+      String? backupId,
+      String? notes,
     })> _snapshot(AppDatabase db) async {
   final builds = await _queryMaps(db, 'SELECT COUNT(*) AS c FROM builds');
   final variants =
@@ -94,21 +123,31 @@ Future<
   final tags = await _queryMaps(db, 'SELECT COUNT(*) AS c FROM build_tags');
   final synergies =
       await _queryMaps(db, 'SELECT COUNT(*) AS c FROM build_synergy_types');
+  final attachments = await _queryMaps(
+    db,
+    'SELECT COUNT(*) AS c FROM variant_set_attachments',
+  );
   final soft = await _queryMaps(
     db,
-    "SELECT soft_stat_targets FROM builds WHERE id = 'b1'",
+    "SELECT soft_stat_targets, origin, backup_id, notes "
+    "FROM builds WHERE id = 'b1'",
   );
   final kit = await _queryMaps(
     db,
     "SELECT subclass_kit FROM build_variants WHERE id = 'v1'",
   );
+  final row = soft.isEmpty ? null : soft.single;
   return (
     builds: builds.single['c'] as int,
     variants: variants.single['c'] as int,
     tags: tags.single['c'] as int,
     synergies: synergies.single['c'] as int,
-    softStatTargets: soft.isEmpty ? null : soft.single['soft_stat_targets'] as String?,
+    attachments: attachments.single['c'] as int,
+    softStatTargets: row?['soft_stat_targets'] as String?,
     subclassKit: kit.isEmpty ? null : kit.single['subclass_kit'] as String?,
+    origin: row?['origin'] as String?,
+    backupId: row?['backup_id'] as String?,
+    notes: row?['notes'] as String?,
   );
 }
 
@@ -136,6 +175,8 @@ void main() {
       const emptyKit = '{}';
       const subclassBlob =
           '{"name":"Sunbreaker","aspects":["Roaring Flames"],"super":"Hammer of Sol"}';
+      const backupId = 'bk-preserve-1';
+      const buildNotes = 'keep-notes';
 
       final raw = sqlite3.open(dbPath);
       _createPreRebuildSchema(raw);
@@ -146,9 +187,9 @@ void main() {
       raw.execute(
         "INSERT INTO builds (id, user_id, name, class_name, subclass, "
         "exotic_armor_hash, exotic_armor_name, soft_stat_targets, "
-        "created_at, updated_at) VALUES "
+        "origin, backup_id, notes, created_at, updated_at) VALUES "
         "('b1', 1, 'Keep', 'Titan', '$subclassBlob', 42, 'Cuirass', "
-        "'$softTargets', 't0', 't0')",
+        "'$softTargets', 'auto_backup', '$backupId', '$buildNotes', 't0', 't0')",
       );
       raw.execute(
         "INSERT INTO build_tags (build_id, tag_id) VALUES ('b1', 'raid')",
@@ -163,6 +204,15 @@ void main() {
         "(id, build_id, name, is_default, subclass_kit, notes, "
         "created_at, updated_at) VALUES "
         "('v1', 'b1', 'Default', 1, '$emptyKit', 'keep-variant', 't0', 't0')",
+      );
+      raw.execute(
+        "INSERT INTO sets (id, user_id, name, type, created_at, updated_at) "
+        "VALUES ('s1', 1, 'Armor', 'armor', 't0', 't0')",
+      );
+      raw.execute(
+        "INSERT INTO variant_set_attachments "
+        "(id, variant_id, set_id, mode, attached_at) "
+        "VALUES ('a1', 'v1', 's1', 'live', 't0')",
       );
 
       // Prove the rebuild path will run.
@@ -182,6 +232,12 @@ void main() {
       expect(
         raw
             .select('SELECT COUNT(*) AS c FROM build_synergy_types')
+            .single['c'],
+        1,
+      );
+      expect(
+        raw
+            .select('SELECT COUNT(*) AS c FROM variant_set_attachments')
             .single['c'],
         1,
       );
@@ -234,9 +290,30 @@ void main() {
         reason: 'build_synergy_types must survive DROP TABLE builds rebuild',
       );
       expect(
+        afterFirst.attachments,
+        1,
+        reason:
+            'variant_set_attachments must survive DROP TABLE builds rebuild',
+      );
+      expect(
         afterFirst.softStatTargets,
         softTargets,
         reason: 'soft_stat_targets must be copied across the rebuild',
+      );
+      expect(
+        afterFirst.origin,
+        'auto_backup',
+        reason: 'origin must be copied across the rebuild',
+      );
+      expect(
+        afterFirst.backupId,
+        backupId,
+        reason: 'backup_id must be copied across the rebuild',
+      );
+      expect(
+        afterFirst.notes,
+        buildNotes,
+        reason: 'notes must be copied across the rebuild',
       );
       expect(
         afterFirst.subclassKit,
@@ -252,6 +329,13 @@ void main() {
       );
       expect(armorCol.read<int>('notnull'), 0);
 
+      final indexes = await db.listIndexNames('builds');
+      expect(
+        indexes,
+        contains('idx_builds_backup_id'),
+        reason: 'UNIQUE idx_builds_backup_id must remain after rebuild',
+      );
+
       await db.close();
 
       // Second open must be a no-op for preserved rows/values.
@@ -265,8 +349,12 @@ void main() {
       expect(afterSecond.variants, afterFirst.variants);
       expect(afterSecond.tags, afterFirst.tags);
       expect(afterSecond.synergies, afterFirst.synergies);
+      expect(afterSecond.attachments, afterFirst.attachments);
       expect(afterSecond.softStatTargets, afterFirst.softStatTargets);
       expect(afterSecond.subclassKit, afterFirst.subclassKit);
+      expect(afterSecond.origin, afterFirst.origin);
+      expect(afterSecond.backupId, afterFirst.backupId);
+      expect(afterSecond.notes, afterFirst.notes);
     },
   );
 }
