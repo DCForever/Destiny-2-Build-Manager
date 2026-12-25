@@ -229,6 +229,49 @@ ok("prose Never dismantles not banned", () => {
   }
 });
 
+ok("comment-only Actions path not flagged (//, ///, /* */)", () => {
+  const samples = [
+    "/// Relative call-site paths (`/Destiny2/Actions/...`) are normalized\n",
+    "// /Destiny2/Actions/Items/PullFromPostmaster/\ncode();\n",
+    "/* /Destiny2/Actions/Items/PullFromPostmaster/ */\ncode();\n",
+    "  /// /Destiny2/Actions/Items/DeleteItem/\n",
+  ];
+  for (const s of samples) {
+    const f = findViolationsInText(s).filter(
+      (x) => x.rule === "actions-path-not-allowlisted",
+    );
+    if (f.length) {
+      throw new Error(`comment must not flag: ${JSON.stringify({ s, f })}`);
+    }
+  }
+});
+
+ok("string-literal Actions path still flagged", () => {
+  expectAllowlistMiss(
+    "single-quoted string",
+    "'/Destiny2/Actions/Items/PullFromPostmaster/'",
+  );
+  expectAllowlistMiss(
+    "double-quoted string",
+    '"/Destiny2/Actions/Items/PullFromPostmaster/"',
+  );
+  expectAllowlistMiss(
+    "postJson string arg",
+    "await postJson('/Destiny2/Actions/Items/PullFromPostmaster/', body);",
+  );
+  // Comment + string: only the string must produce a finding.
+  const mixed = findViolationsInText(
+    "// /Destiny2/Actions/Items/PullFromPostmaster/\n" +
+      "await postJson('/Destiny2/Actions/Items/DeleteItem/', body);\n",
+  ).filter((x) => x.rule === "actions-path-not-allowlisted");
+  if (!mixed.some((x) => String(x.matched).includes("DeleteItem"))) {
+    throw new Error(`expected DeleteItem string flagged: ${JSON.stringify(mixed)}`);
+  }
+  if (mixed.some((x) => String(x.matched).includes("PullFromPostmaster"))) {
+    throw new Error(`comment PullFromPostmaster must stay ignored: ${JSON.stringify(mixed)}`);
+  }
+});
+
 ok("isScannedDartPath skips tests, includes apps lib", () => {
   if (isScannedDartPath("flutter/packages/app/test/foo_test.dart")) {
     throw new Error("test skipped");

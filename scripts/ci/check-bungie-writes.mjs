@@ -101,6 +101,108 @@ export function isAllowedDestiny2ActionsPath(path) {
 }
 
 /**
+ * Blank Dart/JS comments to spaces (preserve length + newlines) while keeping
+ * string / template literal contents intact so Actions paths in comments are
+ * ignored and paths in string literals are still scanned.
+ */
+export function blankOutComments(text) {
+  const src = String(text || "");
+  const n = src.length;
+  let out = "";
+  let i = 0;
+
+  const peek = (s) => src.startsWith(s, i);
+  const copy = (len) => {
+    out += src.slice(i, i + len);
+    i += len;
+  };
+
+  while (i < n) {
+    // Dart raw string prefix (r'...' / r"...") — only when not mid-identifier.
+    if (
+      (src[i] === "r" || src[i] === "R") &&
+      (src[i + 1] === "'" || src[i + 1] === '"') &&
+      (i === 0 || !/[A-Za-z0-9_]/.test(src[i - 1]))
+    ) {
+      copy(1);
+      // fall through to quote handling below at same i
+    }
+
+    if (peek("'''") || peek('"""')) {
+      const q = src.slice(i, i + 3);
+      copy(3);
+      while (i < n && !peek(q)) {
+        if (src[i] === "\\" && i + 1 < n) {
+          copy(2);
+          continue;
+        }
+        copy(1);
+      }
+      if (peek(q)) copy(3);
+      continue;
+    }
+
+    if (src[i] === "'" || src[i] === '"') {
+      const q = src[i];
+      copy(1);
+      while (i < n && src[i] !== q) {
+        if (src[i] === "\n") break;
+        if (src[i] === "\\" && i + 1 < n) {
+          copy(2);
+          continue;
+        }
+        copy(1);
+      }
+      if (i < n && src[i] === q) copy(1);
+      continue;
+    }
+
+    // JS template literals (backticks) — keep contents.
+    if (src[i] === "`") {
+      copy(1);
+      while (i < n && src[i] !== "`") {
+        if (src[i] === "\\" && i + 1 < n) {
+          copy(2);
+          continue;
+        }
+        copy(1);
+      }
+      if (i < n) copy(1);
+      continue;
+    }
+
+    // Line comments: // and /// 
+    if (peek("//")) {
+      out += "  ";
+      i += 2;
+      while (i < n && src[i] !== "\n") {
+        out += " ";
+        i += 1;
+      }
+      continue;
+    }
+
+    // Block comments: /* ... */
+    if (peek("/*")) {
+      out += "  ";
+      i += 2;
+      while (i < n && !peek("*/")) {
+        out += src[i] === "\n" ? "\n" : " ";
+        i += 1;
+      }
+      if (peek("*/")) {
+        out += "  ";
+        i += 2;
+      }
+      continue;
+    }
+
+    copy(1);
+  }
+  return out;
+}
+
+/**
  * Extract raw Actions path tokens from text (group 2 of ACTIONS_PATH_FIND_RE).
  * Also records the index after each match for terminator checks.
  */
@@ -126,8 +228,10 @@ export function isScannedDartPath(path) {
 
 export function findViolationsInText(text, filePath = "") {
   const out = [];
-  for (const { raw, end } of extractActionsPathMatches(text)) {
-    const next = end < text.length ? text[end] : "";
+  // Actions-path allowlist scan ignores comments; string literals stay visible.
+  const codeText = blankOutComments(text);
+  for (const { raw, end } of extractActionsPathMatches(codeText)) {
+    const next = end < codeText.length ? codeText[end] : "";
     const badTerminator = next !== "" && !PATH_TERMINATOR.test(next);
     const notAllowed = !isAllowedDestiny2ActionsPath(raw);
     if (notAllowed || badTerminator) {
