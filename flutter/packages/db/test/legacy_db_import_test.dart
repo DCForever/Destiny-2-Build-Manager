@@ -221,5 +221,117 @@ void main() {
       );
       expect(File(p.join(temp.path, 'app.db')).existsSync(), isFalse);
     });
+
+    /// BUG-20261224-003: apply must open via openAppDatabaseGuarded so a
+    /// mid-migration failure restores the copied target (same restore proof
+    /// as auto_backup_migration_test (a2)).
+    test(
+      'apply restores pre-v2 snapshot after mid-migration failure',
+      () async {
+        final source = p.join(temp.path, 'legacy-v1.db');
+        final raw = sqlite3.open(source);
+        raw.execute('PRAGMA foreign_keys = ON');
+        raw.execute('''
+CREATE TABLE users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  bungie_membership_id TEXT NOT NULL UNIQUE,
+  membership_type INTEGER NOT NULL,
+  display_name TEXT NOT NULL DEFAULT '',
+  last_sync_at TEXT
+);
+CREATE TABLE builds (
+  id TEXT NOT NULL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  class_name TEXT NOT NULL,
+  subclass TEXT NOT NULL,
+  exotic_armor_hash INTEGER,
+  exotic_armor_name TEXT,
+  exotic_weapon_hash INTEGER,
+  exotic_weapon_name TEXT,
+  pinned_super TEXT,
+  soft_stat_targets TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE sets (
+  id TEXT NOT NULL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+''');
+        raw.execute('PRAGMA user_version = 1');
+        raw.execute(
+          "INSERT INTO users (bungie_membership_id, membership_type, display_name) "
+          "VALUES ('m-import', 3, 'Import')",
+        );
+        raw.execute(
+          "INSERT INTO builds (id, user_id, name, class_name, subclass, "
+          "created_at, updated_at) VALUES "
+          "('b-import', 1, 'KeepImport', 'Titan', '{}', 't0', 't0')",
+        );
+        raw.execute(
+          "INSERT INTO sets (id, user_id, name, type, created_at, updated_at) "
+          "VALUES ('s-import', 1, 'Weapons', 'weapons', 't0', 't0')",
+        );
+        raw.close();
+
+        final target = p.join(temp.path, 'storage', 'app.db');
+
+        Object? applyError;
+        try {
+          await importer.apply(
+            sourcePath: source,
+            targetPath: target,
+            stampOverride: 'IMPORTRESTORE',
+            upgradeHook: ({
+              required int from,
+              required int to,
+              required String phase,
+            }) async {
+              // after_all is outside the Drift upgrade txn — ADD COLUMN has
+              // committed; without openAppDatabaseGuarded the partial schema
+              // remains (after_columns alone rolls back inside the txn).
+              if (phase == 'after_all') {
+                throw StateError('forced failure after_all');
+              }
+            },
+          );
+        } catch (e) {
+          applyError = e;
+        }
+        expect(
+          applyError.toString(),
+          contains('forced failure after_all'),
+        );
+
+        final check = sqlite3.open(target);
+        try {
+          expect(
+            check.select('PRAGMA user_version').first['user_version'],
+            1,
+            reason: 'restore must leave user_version at pre-migration 1',
+          );
+          final cols = check
+              .select('PRAGMA table_info(builds)')
+              .map((r) => r['name'] as String)
+              .toSet();
+          expect(
+            cols.contains('origin'),
+            isFalse,
+            reason: 'restore from pre-v2 snapshot must drop partial ALTER',
+          );
+          expect(
+            check.select('SELECT name FROM builds').single['name'],
+            'KeepImport',
+          );
+        } finally {
+          check.close();
+        }
+      },
+    );
   });
 }

@@ -44,12 +44,15 @@ class MobileHostBootstrap {
   /// - [manifestRefresh]: fake status API
   /// - [resolveApplicationSupportPath]: alternate path_provider
   /// - [apiKey]: public Bungie API key only (never CLIENT_SECRET); optional
+  /// - [upgradeHook] / [stampOverride]: test-only migration hooks (BUG-20261224-003)
   static Future<MobileAppServices> open({
     StorageRoot? storageRoot,
     AppDatabase? database,
     ManifestRefreshApi? manifestRefresh,
     String? apiKey,
     Future<String> Function()? resolveApplicationSupportPath,
+    AppDatabaseUpgradeHook? upgradeHook,
+    String? stampOverride,
   }) async {
     final root = storageRoot ??
         StorageRoot.windowsAppSupport(
@@ -57,7 +60,15 @@ class MobileHostBootstrap {
         );
     await root.ensureLayout();
 
-    final db = database ?? AppDatabase.file(root.appDbPath);
+    // BUG-20261224-003: must use openAppDatabaseGuarded (snapshot + restore).
+    // Currently AppDatabase.file — red test proves missing restore.
+    final db = database ??
+        AppDatabase.file(root.appDbPath, upgradeHook: upgradeHook);
+    assert(() {
+      // stampOverride is for openAppDatabaseGuarded; keep param stable for tests.
+      stampOverride;
+      return true;
+    }());
     // Touch the connection so schema create + ensure* upgrades run once.
     await db.customSelect('SELECT 1').get();
 
