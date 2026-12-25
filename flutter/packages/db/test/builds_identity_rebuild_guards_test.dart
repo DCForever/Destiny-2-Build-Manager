@@ -1,13 +1,14 @@
 import 'dart:io';
 
 import 'package:destiny2_db/destiny2_db.dart';
+import 'package:destiny2_db/src/ensure_upgrades.dart'
+    show failAfterBuildsIdentityDropForTest;
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
-/// Pre-rebuild fixture with children + attachment (for txn rollback proof).
-void _seedPreRebuildDb(String dbPath) {
-  final raw = sqlite3.open(dbPath);
+/// Seed pre-rebuild rows into an already-open [raw] connection.
+void _seedPreRebuildOn(Database raw) {
   raw.execute('PRAGMA foreign_keys = ON');
   raw.execute('''
 CREATE TABLE users (
@@ -104,6 +105,12 @@ CREATE TABLE variant_set_attachments (
     "(id, variant_id, set_id, mode, attached_at) "
     "VALUES ('a1', 'v1', 's1', 'live', 't0')",
   );
+}
+
+/// Pre-rebuild fixture with children + attachment (for txn rollback proof).
+void _seedPreRebuildDb(String dbPath) {
+  final raw = sqlite3.open(dbPath);
+  _seedPreRebuildOn(raw);
   raw.close();
 }
 
@@ -292,6 +299,120 @@ void main() {
         File(first).readAsBytesSync(),
         equals(firstBytes),
         reason: 'second create must not overwrite the first snapshot bytes',
+      );
+    },
+  );
+
+  test(
+    'SqliteEnsureUpgradeExecutor: ROLLBACK after DROP abort; COMMIT cannot '
+    'finalize a half-applied rebuild',
+    () async {
+      final raw = sqlite3.openInMemory();
+      addTearDown(raw.close);
+      _seedPreRebuildOn(raw);
+      final beforeCounts = _childCounts(raw);
+      expect(beforeCounts['builds'], 1);
+      expect(beforeCounts['variant_set_attachments'], 1);
+
+      failAfterBuildsIdentityDropForTest = () async {
+        throw StateError('forced failure after DROP TABLE builds');
+      };
+
+      await expectLater(
+        applyEnsureUpgrades(SqliteEnsureUpgradeExecutor(raw)),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('forced failure after DROP TABLE builds'),
+          ),
+        ),
+      );
+      failAfterBuildsIdentityDropForTest = null;
+
+      // Still-open connection: ROLLBACK must have restored builds + children.
+      final afterAbort = _childCounts(raw);
+      expect(
+        afterAbort['builds'],
+        beforeCounts['builds'],
+        reason: 'ROLLBACK must restore builds on the open connection',
+      );
+      expect(
+        afterAbort['build_tags'],
+        beforeCounts['build_tags'],
+        reason: 'ROLLBACK must restore build_tags on the open connection',
+      );
+      expect(
+        afterAbort['build_variants'],
+        beforeCounts['build_variants'],
+        reason: 'ROLLBACK must restore build_variants on the open connection',
+      );
+      expect(
+        afterAbort['build_synergy_types'],
+        beforeCounts['build_synergy_types'],
+        reason:
+            'ROLLBACK must restore build_synergy_types on the open connection',
+      );
+      expect(
+        afterAbort['variant_set_attachments'],
+        beforeCounts['variant_set_attachments'],
+        reason:
+            'ROLLBACK must restore variant_set_attachments on the open connection',
+      );
+      expect(
+        raw
+            .select('PRAGMA table_info(builds)')
+            .where((r) => r['name'] == 'exotic_armor_hash')
+            .single['notnull'],
+        1,
+        reason: 'aborted rebuild must leave exotic_armor_hash NOT NULL',
+      );
+
+      // Attempt COMMIT on the still-open connection. After ROLLBACK there is
+      // no open txn to finalize; without ROLLBACK, COMMIT would persist DROP.
+      try {
+        raw.execute('COMMIT');
+      } catch (_) {
+        // "cannot commit - no transaction is active" is expected after ROLLBACK.
+      }
+
+      final afterCommit = _childCounts(raw);
+      expect(
+        afterCommit['builds'],
+        beforeCounts['builds'],
+        reason: 'COMMIT after abort must not leave builds dropped',
+      );
+      expect(
+        afterCommit['build_tags'],
+        beforeCounts['build_tags'],
+        reason: 'COMMIT after abort must not leave build_tags cascaded away',
+      );
+      expect(
+        afterCommit['build_variants'],
+        beforeCounts['build_variants'],
+        reason:
+            'COMMIT after abort must not leave build_variants cascaded away',
+      );
+      expect(
+        afterCommit['build_synergy_types'],
+        beforeCounts['build_synergy_types'],
+        reason:
+            'COMMIT after abort must not leave build_synergy_types cascaded away',
+      );
+      expect(
+        afterCommit['variant_set_attachments'],
+        beforeCounts['variant_set_attachments'],
+        reason:
+            'COMMIT after abort must not leave variant_set_attachments cascaded away',
+      );
+      final migLeft = raw.select(
+        "SELECT name FROM sqlite_master WHERE type='table' "
+        "AND name='builds_identity_mig'",
+      );
+      expect(
+        migLeft,
+        isEmpty,
+        reason: 'mig table must not remain after aborted rebuild',
       );
     },
   );
