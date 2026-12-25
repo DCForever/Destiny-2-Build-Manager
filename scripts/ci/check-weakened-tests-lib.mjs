@@ -618,6 +618,239 @@ function flushHunkLoosening(removed, added, st) {
   }
 }
 
+/**
+ * Match `final x = foo(` / `const x = foo(` / `var x = foo(` / `x = foo(`.
+ * Captures variable name, callee, and the call expression through balanced `)`.
+ * @param {string} line
+ * @returns {{ varName: string, callName: string, callExpr: string } | null}
+ */
+export function parseCallAssignment(line) {
+  const clean = stripComments(line || "").trim();
+  const m = clean.match(
+    /^(?:(?:final|const|var)\s+)?([A-Za-z_][\w]*)\s*=\s*([A-Za-z_][\w]*)\s*\(/,
+  );
+  if (!m) return null;
+  const eqIdx = clean.indexOf("=");
+  const callStart = clean.indexOf(m[2], eqIdx);
+  if (callStart < 0) return null;
+  const openParen = clean.indexOf("(", callStart);
+  if (openParen < 0) return null;
+  let depth = 0;
+  let end = -1;
+  for (let i = openParen; i < clean.length; i++) {
+    if (clean[i] === "(") depth += 1;
+    else if (clean[i] === ")") {
+      depth -= 1;
+      if (depth === 0) {
+        end = i;
+        break;
+      }
+    }
+  }
+  if (end < 0) return null;
+  return {
+    varName: m[1],
+    callName: m[2],
+    callExpr: clean.slice(callStart, end + 1),
+  };
+}
+
+/**
+ * True when `text` is a constructor-free literal RHS: string, number, or
+ * list/map/set collection with no `Ident(` call/constructor.
+ * @param {string} text
+ */
+export function isConstructorFreeLiteral(text) {
+  let s = stripComments(text || "").trim().replace(/;\s*$/, "");
+  if (!s) return false;
+  s = s.replace(/^const\s+/, "");
+  s = s.replace(/^<[A-Za-z_][\w<>,\s?]*>\s*/, "");
+  if (/^r?['"]/.test(s)) {
+    const q = s[0] === "r" || s[0] === "R" ? s[1] : s[0];
+    const start = s[0] === "r" || s[0] === "R" ? 2 : 1;
+    let i = start;
+    while (i < s.length) {
+      if (s[i] === "\\") {
+        i += 2;
+        continue;
+      }
+      if (s[i] === q) return i === s.length - 1;
+      i += 1;
+    }
+    return false;
+  }
+  if (/^-?\d+(?:\.\d+)?$/.test(s)) return true;
+  const open = s[0];
+  const close = open === "[" ? "]" : open === "{" ? "}" : null;
+  if (!close || s[s.length - 1] !== close) return false;
+  let depth = 0;
+  let inStr = null;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (inStr) {
+      if (ch === "\\") {
+        i += 1;
+        continue;
+      }
+      if (ch === inStr) inStr = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      inStr = ch;
+      continue;
+    }
+    if (ch === open) depth += 1;
+    else if (ch === close) {
+      depth -= 1;
+      if (depth < 0) return false;
+    }
+  }
+  if (depth !== 0) return false;
+  // Any Ident( inside is a call/constructor — not constructor-free.
+  if (/\b[A-Za-z_][\w]*\s*\(/.test(s)) return false;
+  return true;
+}
+
+/**
+ * Match `final x = […]` / `const x = '…'` / `x = 1` literal assignment.
+ * @param {string} line
+ * @returns {{ varName: string, literal: string } | null}
+ */
+export function parseLiteralAssignment(line) {
+  const clean = stripComments(line || "").trim();
+  const m = clean.match(
+    /^(?:(?:final|const|var)\s+)?([A-Za-z_][\w]*)\s*=\s*(.+)$/,
+  );
+  if (!m) return null;
+  const literal = m[2].trim().replace(/;\s*$/, "");
+  if (!isConstructorFreeLiteral(literal)) return null;
+  // Reject if RHS is itself a call assignment shape (defense in depth).
+  if (/^[A-Za-z_][\w]*\s*\(/.test(literal)) return null;
+  return { varName: m[1], literal };
+}
+
+/**
+ * Normalize a literal snippet for substring search inside expect(...).
+ * @param {string} lit
+ */
+function normalizeLiteralForExpectSearch(lit) {
+  return stripComments(lit || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/;\s*$/, "");
+}
+
+/**
+ * True when `literal` appears inside an `expect(...)` in `fileSource`.
+ * @param {string} fileSource
+ * @param {string} literal
+ */
+export function literalAppearsInExpect(fileSource, literal) {
+  const needle = normalizeLiteralForExpectSearch(literal);
+  if (!needle || needle.length < 2) return false;
+  const clean = stripComments(fileSource || "");
+  const expectRe = /\bexpect(?:Later)?\s*\(/g;
+  let m;
+  while ((m = expectRe.exec(clean))) {
+    let depth = 0;
+    let end = -1;
+    for (let i = m.index + m[0].length - 1; i < clean.length; i++) {
+      if (clean[i] === "(") depth += 1;
+      else if (clean[i] === ")") {
+        depth -= 1;
+        if (depth === 0) {
+          end = i;
+          break;
+        }
+      }
+    }
+    if (end < 0) continue;
+    const body = clean.slice(m.index, end + 1).replace(/\s+/g, " ");
+    if (body.includes(needle)) return true;
+  }
+  return false;
+}
+
+/**
+ * Detect call→literal replacements in a test-file hunk (Skeptic #216 gap).
+ *
+ * Flags when a removed line assigns `x = someFn(...)` and an added line
+ * assigns the same `x` a constructor-free literal, with no call to `someFn`
+ * anywhere in the added lines of the hunk. Marks `strong` when that literal
+ * text also appears inside an `expect(...)` in `fileSource`.
+ *
+ * @param {string[]} removedLines
+ * @param {string[]} addedLines
+ * @param {{
+ *   addedLineNumbers?: number[],
+ *   fileSource?: string,
+ * }} [opts]
+ * @returns {{
+ *   varName: string,
+ *   callName: string,
+ *   callExpr: string,
+ *   literal: string,
+ *   line: number|null,
+ *   strong: boolean,
+ *   detail: string,
+ * }[]}
+ */
+export function detectCallReplacedByLiteral(
+  removedLines,
+  addedLines,
+  opts = {},
+) {
+  const removed = removedLines || [];
+  const added = addedLines || [];
+  const lineNos = opts.addedLineNumbers || [];
+  const fileSource = opts.fileSource || added.join("\n");
+
+  const callRemovals = [];
+  for (const rm of removed) {
+    const parsed = parseCallAssignment(rm);
+    if (parsed) callRemovals.push(parsed);
+  }
+  if (!callRemovals.length) return [];
+
+  const findings = [];
+  const seen = new Set();
+  for (let i = 0; i < added.length; i++) {
+    const lit = parseLiteralAssignment(added[i]);
+    if (!lit) continue;
+    for (const call of callRemovals) {
+      if (call.varName !== lit.varName) continue;
+      const callStillPresent = added.some((ad) => {
+        const clean = stripComments(ad);
+        const re = new RegExp(
+          `\\b${call.callName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\(`,
+        );
+        return re.test(clean);
+      });
+      if (callStillPresent) continue;
+      const key = `${call.varName}|${call.callName}|${lit.literal}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const line = Number.isFinite(lineNos[i]) ? lineNos[i] : null;
+      const strong = literalAppearsInExpect(fileSource, lit.literal);
+      const loc = line != null ? `@${line}` : "@?";
+      let detail =
+        `${loc}: variable ${call.varName}: replaced call ${call.callExpr} ` +
+        `with literal ${lit.literal}`;
+      if (strong) detail += "; literal also appears in expect(...)";
+      findings.push({
+        varName: call.varName,
+        callName: call.callName,
+        callExpr: call.callExpr,
+        literal: lit.literal,
+        line,
+        strong,
+        detail,
+      });
+    }
+  }
+  return findings;
+}
+
 export function deletedProductionPaths(nameStatusLines = []) {
   const out = [];
   for (const line of nameStatusLines) {
@@ -1131,12 +1364,23 @@ export function analyzeWeakenedDiff(diff, nameStatusLines = [], options = {}) {
   let cur = null;
   let hunkRemoved = [];
   let hunkAdded = [];
+  let hunkAddedLineNos = [];
+  let newLine = 0;
+  /** @type {{ path: string, removed: string[], added: string[], addedLineNumbers: number[] }[]} */
+  const pendingCallLiteralHunks = [];
   const endHunk = () => {
     if (cur && isTestPath(cur) && (hunkRemoved.length || hunkAdded.length)) {
       flushHunkLoosening(hunkRemoved, hunkAdded, state(cur));
+      pendingCallLiteralHunks.push({
+        path: cur,
+        removed: hunkRemoved,
+        added: hunkAdded,
+        addedLineNumbers: hunkAddedLineNos,
+      });
     }
     hunkRemoved = [];
     hunkAdded = [];
+    hunkAddedLineNos = [];
   };
 
   for (const line of diff.split("\n")) {
@@ -1144,13 +1388,30 @@ export function analyzeWeakenedDiff(diff, nameStatusLines = [], options = {}) {
     if (m) {
       endHunk();
       cur = m[2];
+      newLine = 0;
+      continue;
+    }
+    const hunk = line.match(/^@@\s+-(\d+)(?:,\d+)?\s+\+(\d+)(?:,\d+)?\s+@@/);
+    if (hunk) {
+      endHunk();
+      newLine = Number(hunk[2]);
       continue;
     }
     if (line.startsWith("@@")) {
       endHunk();
       continue;
     }
-    if (!cur || isCiGatePath(cur) || !isTestPath(cur)) continue;
+    if (!cur || isCiGatePath(cur) || !isTestPath(cur)) {
+      // Still advance newLine on context/add for non-test paths so a later
+      // test hunk's @@ reset stays authoritative; no state writes.
+      if (line.startsWith("+") && !line.startsWith("+++")) newLine += 1;
+      else if (line.startsWith("-") && !line.startsWith("---")) {
+        // removed — do not advance
+      } else if (line.startsWith(" ") || line === "") {
+        newLine += 1;
+      }
+      continue;
+    }
     const st = state(cur);
     st.hit = true;
     if (line.startsWith("-") && !line.startsWith("---")) {
@@ -1164,9 +1425,13 @@ export function analyzeWeakenedDiff(diff, nameStatusLines = [], options = {}) {
       const n = countAsserts(body);
       st.add += n;
       hunkAdded.push(body);
+      hunkAddedLineNos.push(newLine);
       if (n > 0) st.addedAssertLines.push(body);
       if (SKIP_WEAK_RE.test(stripComments(body))) st.skipWeak = true;
       if (NEGATIVE_ASSERT_RE.test(stripComments(body))) st.neg = true;
+      newLine += 1;
+    } else if (line.startsWith(" ") || line === "") {
+      newLine += 1;
     }
   }
   endHunk();
@@ -1196,6 +1461,25 @@ export function analyzeWeakenedDiff(diff, nameStatusLines = [], options = {}) {
   };
 
   const findings = [];
+
+  // Call→literal: SUT call replaced by a constant the test later asserts
+  // (Skeptic #216: sortCatalogArmor(...) → [_helm, _chest, _legs]).
+  for (const hunk of pendingCallLiteralHunks) {
+    if (isCiGatePath(hunk.path) || !isTestPath(hunk.path)) continue;
+    const hits = detectCallReplacedByLiteral(hunk.removed, hunk.added, {
+      addedLineNumbers: hunk.addedLineNumbers,
+      fileSource: loadHeadSrc(hunk.path) || hunk.added.join("\n"),
+    });
+    for (const hit of hits) {
+      findings.push({
+        path: hunk.path,
+        kind: "call-replaced-by-literal",
+        detail: hit.detail,
+      });
+      state(hunk.path).hit = true;
+    }
+  }
+
   for (const [path, st] of files) {
     if (!st.hit || isCiGatePath(path)) continue;
 
