@@ -504,9 +504,11 @@ ok("dotdot-literal rule required (disable → red)", () => {
 
 const ACTIONS_FILE_GATE_SAMPLES = [
   {
+    // Split so neither Destiny2/Actions nor Actions/Items appears complete
+    // without join (Actions/Items alone is now also an Actions-file gate).
     label: "pieces-join-gate",
     text:
-      "const p = '/Destiny2/' + 'Actions/Items/TransferItem/';\n" +
+      "const p = '/Destiny2/Act' + 'ions/Items/TransferItem/';\n" +
       "final x = '/../Items/PullFromPostmaster/';\n",
     disable: { actionsFileJoin: false },
   },
@@ -524,6 +526,13 @@ const ACTIONS_FILE_GATE_SAMPLES = [
       "const p = 'Destiny2\\\\Actions\\\\Items\\\\TransferItem\\\\';\n" +
       "final x = '..';\n",
     disable: { actionsRefAllowBackslash: false },
+  },
+  {
+    label: "actions-items-gate",
+    text:
+      "const p = 'Actions/Items/TransferItem/';\n" +
+      "final x = '..';\n",
+    disable: { actionsRefAllowActionsItems: false },
   },
 ];
 
@@ -607,6 +616,116 @@ ok("temp tree with PullFromPostmaster fails scan", () => {
   if (!findings.some((f) => f.rule === "actions-path-not-allowlisted")) {
     throw new Error(JSON.stringify(findings));
   }
+});
+
+// ---------------------------------------------------------------------------
+// Skeptic follow-ups (FEAT-20261224-022 gaps): red on main before the fix.
+// ---------------------------------------------------------------------------
+
+const SKEPTIC_GAP_DOTDOT_SAMPLES = [
+  {
+    label: "gap1-actions-concat-no-destiny2-prefix",
+    text:
+      "const p = 'Actions/' + 'Items/TransferItem/';\n" +
+      "final x = '..';\n",
+  },
+  {
+    label: "gap1-actions-items-literal-no-destiny2",
+    text:
+      "const p = 'Actions/Items/TransferItem/';\n" +
+      "final x = '..';\n",
+  },
+  {
+    label: "gap2-escaped-x2e",
+    text: ACTIONS_ANCHOR + "final x = '\\x2e\\x2e';\n",
+  },
+  {
+    label: "gap2-escaped-u002e",
+    text: ACTIONS_ANCHOR + "final x = '\\u002e\\u002e';\n",
+  },
+  {
+    label: "gap2-escaped-u-brace-2e",
+    text: ACTIONS_ANCHOR + "final x = '\\u{2e}\\u{2e}';\n",
+  },
+  {
+    label: "gap3-triple-quote-multiline-dotdot",
+    text: ACTIONS_ANCHOR + "final x = '''\n..\n''';\n",
+  },
+  {
+    label: "gap4-dot-plus-dot-concat",
+    text: ACTIONS_ANCHOR + "final x = '.' + '.';\n",
+  },
+  {
+    label: "gap5-double-encoded-percent-252e",
+    text: ACTIONS_ANCHOR + "final x = '%252e%252e';\n",
+  },
+  {
+    label: "gap5-single-percent-2e",
+    text: ACTIONS_ANCHOR + "final x = '%2e';\n",
+  },
+];
+
+ok("skeptic gaps: Actions-only / escapes / triple / concat / %252e flag", () => {
+  for (const { label, text } of SKEPTIC_GAP_DOTDOT_SAMPLES) {
+    expectDotDot(label, text);
+  }
+});
+
+ok("gap6: exemption only on import/export directive lines", () => {
+  const exemptPath =
+    "flutter/packages/bungie/lib/src/write/bungie_write_allowlist.dart";
+  const nonDirective = findViolationsInText(
+    ACTIONS_ANCHOR + "final sneaky = '../bungie_errors.dart';\n",
+    exemptPath,
+  ).filter((x) => x.rule === "actions-file-dotdot-literal");
+  if (!nonDirective.length) {
+    throw new Error(
+      "non-directive exempt literal must be flagged (got none)",
+    );
+  }
+  const containsImportWord = findViolationsInText(
+    ACTIONS_ANCHOR +
+      "final note = 'import';\n" +
+      "final sneaky = '../bungie_errors.dart';\n",
+    exemptPath,
+  ).filter((x) => x.rule === "actions-file-dotdot-literal");
+  if (!containsImportWord.some((x) => x.matched === "../bungie_errors.dart")) {
+    throw new Error(
+      `line containing import word must still scan exempt literal: ${JSON.stringify(containsImportWord)}`,
+    );
+  }
+  const onImport = findViolationsInText(
+    "import '../bungie_errors.dart';\n" + ACTIONS_ANCHOR,
+    exemptPath,
+  ).filter((x) => x.rule === "actions-file-dotdot-literal");
+  if (onImport.some((x) => x.matched === "../bungie_errors.dart")) {
+    throw new Error(
+      `import directive must stay exempt: ${JSON.stringify(onImport)}`,
+    );
+  }
+  const onExport = findViolationsInText(
+    "export '../bungie_http_client.dart';\n" + ACTIONS_ANCHOR,
+    "flutter/packages/bungie/lib/src/write/write_client.dart",
+  ).filter((x) => x.rule === "actions-file-dotdot-literal");
+  if (onExport.some((x) => x.matched === "../bungie_http_client.dart")) {
+    throw new Error(
+      `export directive must stay exempt: ${JSON.stringify(onExport)}`,
+    );
+  }
+});
+
+ok("gap7: ellipsis '...' must NOT false-positive as traversal", () => {
+  const f = findViolationsInText(
+    ACTIONS_ANCHOR + "final x = '...';\n",
+  ).filter((x) => x.rule === "actions-file-dotdot-literal");
+  if (f.length) {
+    throw new Error(`ellipsis must stay clean: ${JSON.stringify(f)}`);
+  }
+  // Still flag real traversal next to ellipsis prose.
+  expectDotDot(
+    "ellipsis-plus-real-dotdot",
+    ACTIONS_ANCHOR + "final a = '...'; final b = '..';\n",
+  );
 });
 
 console.log("check-bungie-writes self-test: ok");
