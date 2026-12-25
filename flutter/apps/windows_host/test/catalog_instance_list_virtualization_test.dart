@@ -5,6 +5,7 @@ import 'package:destiny2_db/destiny2_db.dart';
 import 'package:destiny2_manifest/destiny2_manifest.dart';
 import 'package:destiny2_storage/destiny2_storage.dart';
 import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
+import 'package:destiny2_windows_host/catalog/catalog_ui_map.dart';
 import 'package:destiny2_windows_host/auth/browser_launcher.dart';
 import 'package:destiny2_windows_host/auth/token_store.dart';
 import 'package:destiny2_windows_host/catalog/catalog_page.dart';
@@ -219,7 +220,10 @@ void main() {
         manyCopies(syncedAt: '2026-12-25T12:00:00.000Z'),
         itemHash,
       );
-      expect(defaultHighestPowerInstanceId(projected), highestId);
+      expect(
+        defaultHighestPowerInstanceId(toUiInstances(projected)),
+        highestId,
+      );
       expect(projected.first.instanceId, highestId);
 
       // Far row not mounted until scrolled (builder only builds near viewport).
