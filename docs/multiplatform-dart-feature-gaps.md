@@ -504,7 +504,7 @@ Shell columns: **cutover** spine (destination present) vs **fidelity** host dens
 | ----- | ----- |
 | Branch | `dart-057-mobile-compose-equip-polish` |
 | Status | `closed` |
-| Evidence | `finish_gaps_format.dart` on windows/web/mobile; panels + CTA helpers; host format tests |
+| Evidence | `finish_gaps_format` in `packages/app` (host re-export shims removed; format suite lives in app); panels + CTA helpers |
 | Residual | Full FinishBuildWalkthrough one-tap create / skip / optimizer workspace not ported (category readiness + CTA policy is the cutover bar) |
 
 ---
