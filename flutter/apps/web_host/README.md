@@ -13,7 +13,7 @@ Jaspr **client-mode** web shell for the multiplatform Destiny 2 Build Creator po
 | Entities | **Hybrid entity channel** (DART-059) — ship-in-app prod + optional CDN; no raw rebuild |
 | Auth | **Public + PKCE** (DART-045) — no `CLIENT_SECRET` |
 | Compose | Builds / Sets / Synergies + hard/soft parity (DART-046) |
-| Equip / DIM | Equip-ready + DIM jsonOnly + optional equip (DART-047) |
+| Equip / DIM | Equip-ready status in compose; Equip Apply + Copy DIM panels retired (DART-047) |
 | Node web runtime | **Not a dependency** |
 
 ## What this host includes
@@ -32,7 +32,7 @@ Jaspr **client-mode** web shell for the multiplatform Destiny 2 Build Creator po
 - **Production entity channel** at `web/entities/channel.json` + `web/entities/prod/bundle.json` → offline catalog facets (legacy demo: `prebuilt/bundle.json`)
 - **Browser Public+PKCE** sign-in / sign-out (DART-045)
 - **Compose spine** via `destiny2_app` use cases (DART-046)
-- **Equip-ready** status + pin gaps; **Copy DIM JSON** (jsonOnly, equip-ready gated); **optional equip** Apply + step report (DART-047)
+- **Equip-ready** status + pin gaps in compose; Equip Apply + Copy DIM panels retired (domain helpers remain; no web writeClient)
 - Unit/component tests
 
 ## What is still later

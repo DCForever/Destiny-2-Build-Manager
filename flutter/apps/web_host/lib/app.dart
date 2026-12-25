@@ -45,7 +45,6 @@ class App extends StatefulComponent {
     this.oauthSession,
     this.compose,
     this.profileClient,
-    this.writeClient,
     this.inventorySync,
     super.key,
   });
@@ -62,9 +61,8 @@ class App extends StatefulComponent {
   /// Compose spine services (DART-046/047). Null when writer DB unavailable.
   final ComposeServices? compose;
 
-  /// Bungie clients for inventory sync (DART-056).
+  /// Bungie profile client for inventory sync (DART-056). Read-only.
   final BungieProfileClient? profileClient;
-  final BungieWriteClient? writeClient;
 
   /// Optional prebuilt inventory sync (tests inject).
   final InventorySyncController? inventorySync;
