@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'support/catalog_family_fixtures.dart';
+import '../test_support/catalog_family_fixtures.dart';
 
 Widget _wrap(Widget child) {
   return MaterialApp(

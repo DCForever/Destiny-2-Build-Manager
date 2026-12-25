@@ -3,7 +3,6 @@
 /// Mirrors manifest grouping shape without importing destiny2_manifest.
 library;
 
-import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
 import 'package:destiny2_ui_flutter/catalog_presentation.dart';
 
 WeaponVersionKind weaponVersionKindFromName(String name) {
