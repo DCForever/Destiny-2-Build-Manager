@@ -250,7 +250,11 @@ extension _BuildsMockDetail on _BuildsMockPageState {
   }
 
   Map<String, int> _derivedNameDupes(List<MockBuild> builds) {
-    return buildsMockDerivedNameDuplicateIndices(
+    return _derivedNameDupeCache.indicesFor(
+      visibleBuildsEpoch: _controller.visibleBuildsEpoch,
+      dimLoadoutsEpoch: _controller.dimLoadoutsEpoch,
+      catalogSlotCount: _catalogSlotByHash.length,
+      manifestBucketCount: _manifestBucketByHash.length,
       builds: builds,
       enrich: _enrichBuild,
       loadoutFor: _controller.dimLoadoutFor,
