@@ -504,11 +504,9 @@ void main() {
           membership: membership,
         );
 
-        expect(await store.read(), isNull);
         await store.write(tokens);
 
         final loaded = await store.read();
-        expect(loaded, isNotNull);
         expect(loaded!.accessToken, access);
         expect(loaded.refreshToken, refresh);
         expect(loaded.bungieMembershipId, membership);

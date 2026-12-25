@@ -101,7 +101,8 @@ void main() {
       );
       expect(server.isRunning, isTrue);
       final port = server.port;
-      expect(port, isNotNull);
+      // Bound ephemeral port must be a positive OS-assigned value (not the
+      // requested 0). greaterThan fails closed if port is still null.
       expect(port, greaterThan(0));
 
       const expectedState = 'FAKE-live-state-aaaaaaaaaaaaaaaa';
@@ -181,7 +182,6 @@ void main() {
         expect(session.lastSignInFailureKind, isNull);
 
         final loaded = await store.read();
-        expect(loaded, isNotNull);
         expect(loaded!.accessToken, _fakeAccess);
         expect(loaded.refreshToken, _fakeRefresh);
         expect(loaded.bungieMembershipId, _fakeMembership);
