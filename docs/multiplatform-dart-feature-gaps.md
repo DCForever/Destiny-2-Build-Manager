@@ -577,7 +577,7 @@ Shell columns: **cutover** spine (destination present) vs **fidelity** host dens
 | Status | **`closed`** / **done** (2026-07-25) |
 | Cutover | **PRODUCTION_CUTOVER: GO**; **RC-BRANCH PASS**; offline `dart run tool/production_cutover_regate.dart` |
 | Evidence | [multiplatform-dart-cutover-parity-checklist.md](./multiplatform-dart-cutover-parity-checklist.md) verdict; [multiplatform-dart-branching.md](./multiplatform-dart-branching.md) RC-BRANCH section; specs `specs/dart-061-production-cutover-regate/` |
-| Residual | GAP-FEAT-02 dim.gg remains **deferred** / non-goal (jsonOnly sufficient); actual main merge + Next tree retirement are human/release follow-on after GO |
+| Residual | GAP-FEAT-02 dim.gg remains **deferred** / non-goal (jsonOnly sufficient); main is Flutter-only (Node web product tree retired) |
 
 ---
 

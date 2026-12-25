@@ -71,7 +71,6 @@ Ground truth for Catalog Armor redesign: mockup interaction model vs **shipped**
 ## Next
 
 ```text
-# product-map: catalog.armor.* flutter-windows stub→done after this Capture proof
-# npm run product-map:sync / product-map:parity from monorepo root when hub edited
+# product-map hub and sync/parity npm scripts retired — use specs + ux-redesign only
 # Next redesign: class/slot official icons; set-bonus definition wiring residual
 ```
