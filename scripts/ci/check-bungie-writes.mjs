@@ -218,12 +218,18 @@ export function blankOutComments(text) {
 
 /**
  * Join string literals that are adjacent or linked by `+`, skipping whitespace
- * (comments already blanked to spaces). Turns
- * `'/TransferItem/' + '/../Pull...'` into one literal so the Actions scanner
- * sees the full path. Prefer this over a heuristic flag-on-`+` so joined paths
- * normalize (incl. `..` / `%2e`) and hit the exact allowlist.
+ * (comments already blanked to spaces). Also unwraps balanced `(...)` around an
+ * operand and accepts an optional `r`/`R` raw-string prefix. Turns
+ * `'/TransferItem/' + ('/../Pull...')` / `r'...'` forms into one literal so the
+ * Actions scanner sees the full path.
+ *
+ * @param {string} text
+ * @param {{ skipParens?: boolean, allowRaw?: boolean }} [opts]
+ *   Mutation hooks: skipParens/allowRaw default true; set false in self-tests.
  */
-export function joinAdjacentStringLiterals(text) {
+export function joinAdjacentStringLiterals(text, opts = {}) {
+  const skipParens = opts.skipParens !== false;
+  const allowRaw = opts.allowRaw !== false;
   const src = String(text || "");
   const n = src.length;
   let out = "";
@@ -235,7 +241,7 @@ export function joinAdjacentStringLiterals(text) {
     return j;
   };
 
-  const readString = (from) => {
+  const readStringAt = (from) => {
     if (from >= n) return null;
     const q = src[from];
     if (q !== "'" && q !== '"') return null;
@@ -255,8 +261,41 @@ export function joinAdjacentStringLiterals(text) {
     return { content, end: j + 1, quote: q };
   };
 
+  /**
+   * One join operand: optional balanced parens around an optional r/R-prefixed
+   * ' or " literal. Returns null if [from] is not such an operand.
+   */
+  const readJoinOperand = (from) => {
+    let k = from;
+    let depth = 0;
+    if (skipParens) {
+      while (k < n && src[k] === "(") {
+        depth += 1;
+        k = skipWs(k + 1);
+      }
+    }
+    if (allowRaw) {
+      if (
+        (src[k] === "r" || src[k] === "R") &&
+        (src[k + 1] === "'" || src[k + 1] === '"') &&
+        (k === 0 || !/[A-Za-z0-9_]/.test(src[k - 1]))
+      ) {
+        k += 1;
+      }
+    }
+    const str = readStringAt(k);
+    if (!str) return null;
+    k = str.end;
+    for (let d = 0; d < depth; d += 1) {
+      k = skipWs(k);
+      if (k >= n || src[k] !== ")") return null;
+      k += 1;
+    }
+    return { content: str.content, end: k, quote: str.quote };
+  };
+
   while (i < n) {
-    const first = readString(i);
+    const first = readJoinOperand(i);
     if (!first) {
       out += src[i];
       i += 1;
@@ -268,13 +307,13 @@ export function joinAdjacentStringLiterals(text) {
       let j = skipWs(end);
       if (j < n && src[j] === "+") {
         j = skipWs(j + 1);
-        const next = readString(j);
+        const next = readJoinOperand(j);
         if (!next) break;
         content += next.content;
         end = next.end;
         continue;
       }
-      const next = readString(j);
+      const next = readJoinOperand(j);
       if (!next) break;
       content += next.content;
       end = next.end;
@@ -287,13 +326,12 @@ export function joinAdjacentStringLiterals(text) {
 
 /**
  * Comment-blank + optional string-literal join before Actions-path matching.
- * @param {{ joinStrings?: boolean }} [opts] — set joinStrings:false to disable
- *   join (mutation / self-test only).
+ * @param {{ joinStrings?: boolean, skipParens?: boolean, allowRaw?: boolean }} [opts]
  */
 export function prepareActionsScanText(text, opts = {}) {
   const blanked = blankOutComments(text);
   if (opts.joinStrings === false) return blanked;
-  return joinAdjacentStringLiterals(blanked);
+  return joinAdjacentStringLiterals(blanked, opts);
 }
 
 /**
@@ -323,7 +361,7 @@ export function isScannedDartPath(path) {
 /**
  * @param {string} text
  * @param {string} [filePath]
- * @param {{ joinStrings?: boolean }} [opts]
+ * @param {{ joinStrings?: boolean, skipParens?: boolean, allowRaw?: boolean }} [opts]
  */
 export function findViolationsInText(text, filePath = "", opts = {}) {
   const out = [];

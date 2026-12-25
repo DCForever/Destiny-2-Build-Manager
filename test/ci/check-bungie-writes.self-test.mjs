@@ -321,6 +321,55 @@ ok("concat join step required (disable join → red)", () => {
   }
 });
 
+const A = "/Destiny2/Actions/Items/TransferItem/";
+const PAREN_RAW_SAMPLES = [
+  {
+    label: "plus-paren-second",
+    text: `'${A}' + ('/../Items/PullFromPostmaster/')`,
+    disable: { skipParens: false },
+  },
+  {
+    label: "paren-both-plus",
+    text: `('${A}') + ('/../Items/PullFromPostmaster/')`,
+    disable: { skipParens: false },
+  },
+  {
+    label: "plus-raw-second",
+    text: `'${A}' + r'/../Items/PullFromPostmaster/'`,
+    disable: { allowRaw: false },
+  },
+  {
+    label: "adjacent-raw-both",
+    text: `r'${A}' r'/../Items/PullFromPostmaster/'`,
+    disable: { allowRaw: false },
+  },
+];
+
+ok("paren-wrapped and raw-prefix concat must fail allowlist", () => {
+  for (const { label, text } of PAREN_RAW_SAMPLES) {
+    expectAllowlistMiss(label, text);
+  }
+});
+
+ok("paren-skip / raw-prefix required (disable → red)", () => {
+  for (const { label, text, disable } of PAREN_RAW_SAMPLES) {
+    const withFeat = findViolationsInText(text).filter(
+      (x) => x.rule === "actions-path-not-allowlisted",
+    );
+    const withoutFeat = findViolationsInText(text, "", disable).filter(
+      (x) => x.rule === "actions-path-not-allowlisted",
+    );
+    if (!withFeat.length) {
+      throw new Error(`${label}: must flag with paren/raw join`);
+    }
+    if (withoutFeat.length) {
+      throw new Error(
+        `${label}: disable ${JSON.stringify(disable)} must stay unflagged (got ${JSON.stringify(withoutFeat)})`,
+      );
+    }
+  }
+});
+
 ok("full bungie.net Platform Actions URL still scanned", () => {
   expectAllowlistMiss(
     "https Platform URL",
