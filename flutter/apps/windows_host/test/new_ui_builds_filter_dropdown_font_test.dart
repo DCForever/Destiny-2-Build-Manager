@@ -7,7 +7,6 @@ library;
 
 import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
 import 'package:destiny2_windows_host/builds_mock/builds_mock_controller.dart';
-import 'package:destiny2_windows_host/builds_mock/builds_mock_fixture.dart';
 import 'package:destiny2_windows_host/builds_mock/builds_mock_models.dart';
 import 'package:destiny2_windows_host/new_ui/builds/new_ui_builds_filters.dart';
 import 'package:destiny2_windows_host/new_ui/theme/new_ui_tokens.dart';
