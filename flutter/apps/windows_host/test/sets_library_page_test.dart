@@ -279,16 +279,28 @@ void main() {
     expect(find.byKey(const Key('sets_owned_compare_signed_out')), findsOneWidget);
   });
 
-  // Sets is mounted on shell nav (Catalog · Sets · Settings); page tests cover SetsLibraryPage.
+  // Sets is mounted on shell nav (Catalog · Sets · Builds · Settings).
   testWidgets(
     'US3 Sets nav destination shows library page',
-    skip: true,
     (tester) async {
+      // Wide surface: default Catalog filter bar overflows a narrow test view.
+      await tester.binding.setSurfaceSize(const Size(1400, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
       await tester.pumpWidget(
         Destiny2WindowsApp(services: services),
       );
       await _pumpFrames(tester);
       expect(find.text('Catalog'), findsWidgets);
+      expect(find.text('Sets'), findsWidgets);
+
+      // Prefer rail callback over label tap (Material splash / hit-test flakes).
+      final rail = tester.widget<NavigationRail>(
+        find.byKey(const Key('host_nav_rail')),
+      );
+      rail.onDestinationSelected!(Destiny2WindowsApp.setsNavIndex);
+      await _pumpFrames(tester);
+      expect(find.byKey(const Key('sets_library_search')), findsOneWidget);
     },
   );
 
