@@ -8,7 +8,7 @@ const String kAllowedBungieHttpsHost = 'www.bungie.net';
 
 /// Exact Apply write endpoint paths under [kBungiePlatformPathPrefix].
 ///
-/// Relative call-site paths (`/Destiny2/Actions/...`) are normalized to these
+/// Relative Destiny2 Actions call-site paths are normalized to these
 /// before comparison. Do not add dismantle, paid (non-Free) socket-plug
 /// actions, postmaster pull, lock/track state, or any other write surface.
 const List<String> kAllowedBungieWritePaths = <String>[

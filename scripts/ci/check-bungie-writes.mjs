@@ -3,6 +3,9 @@
  * Harden Bungie write surface under flutter/ (packages+apps):
  * - Allowlist: only four /Destiny2/Actions/ paths (TransferItem, EquipItem,
  *   EquipItems, InsertSocketPlugFree). Any other Actions path fails CI.
+ * - Path tokens include `.` `-` `%` `\`; exact allowlist (not prefix);
+ *   any `.` segment after percent-decode is rejected.
+ * - Also matches no-leading-slash / backslash / double-slash forms.
  * - Identifier bans: paid InsertSocketPlug (not Free), dismantleItem, deleteItem.
  * Self-tests: test/ci/check-bungie-writes.self-test.mjs
  */
@@ -10,13 +13,22 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** Path body chars: letters/digits/_ plus `.` `-` `%` `\` `/`. */
+const PATH_BODY = String.raw`[A-Za-z0-9_./\\%-]+`;
+
 /**
- * Match /Destiny2/Actions/... endpoint fragments.
- * Character class omits `.` so docstring ellipsis (`/Destiny2/Actions/...`)
- * is not treated as a path.
+ * Capture Destiny2/Actions/... or Actions/Items/... path tokens.
+ * Lookbehind: start or non-identifier so we do not clip mid-word.
+ * Leading slashes optional (covers //Destiny2/... and Destiny2/... ).
  */
-export const DESTINY2_ACTIONS_PATH_RE =
-  /\/Destiny2\/Actions\/[A-Za-z0-9_/]+/gi;
+export const ACTIONS_PATH_FIND_RE = new RegExp(
+  String.raw`(^|[^A-Za-z0-9_])(` +
+    String.raw`/*Destiny2[\\/]+Actions[\\/]+${PATH_BODY}` +
+    String.raw`|` +
+    String.raw`/*Actions[\\/]+Items[\\/]+${PATH_BODY}` +
+    String.raw`)`,
+  "gi",
+);
 
 /** Exact allowlisted Apply write paths (trailing slash normalized). */
 export const ALLOWED_DESTINY2_ACTIONS_PATHS = new Set([
@@ -36,14 +48,74 @@ export const BANNED_DISMANTLE_DELETE = [
   /deleteitem\b/i,
 ];
 
+/**
+ * Valid terminator after a path token (Skeptic boundary).
+ * Closing quotes include `'` `"` and backtick (Dart doc comments).
+ */
+const PATH_TERMINATOR = /['"`\s?#]/;
+
+/**
+ * Decode %XX sequences (so %2e%2e becomes ..) without throwing on junk.
+ */
+export function percentDecodePath(path) {
+  return String(path || "").replace(/%([0-9A-Fa-f]{2})/g, (_, hex) =>
+    String.fromCharCode(parseInt(hex, 16)),
+  );
+}
+
+/**
+ * Normalize an Actions path for exact allowlist comparison.
+ * - `\` → `/`, collapse duplicate `/`
+ * - percent-decode
+ * - `Actions/Items/...` → `/Destiny2/Actions/Items/...`
+ * - `Destiny2/...` → `/Destiny2/...`
+ * - strip leading `/Platform`
+ * - ensure leading + trailing `/`
+ */
 export function normalizeActionsPath(path) {
-  let p = (path || "").replace(/\\/g, "/");
+  let p = percentDecodePath(path).replace(/\\/g, "/");
+  p = p.replace(/\/{2,}/g, "/");
+  if (p.startsWith("/Platform/")) {
+    p = p.slice("/Platform".length);
+  }
+  if (p.startsWith("Actions/") || p.startsWith("/Actions/")) {
+    p = p.startsWith("/") ? `/Destiny2${p}` : `/Destiny2/${p}`;
+  } else if (p.startsWith("Destiny2/")) {
+    p = `/${p}`;
+  } else if (!p.startsWith("/")) {
+    p = `/${p}`;
+  }
   if (!p.endsWith("/")) p += "/";
   return p;
 }
 
+/** True when any path segment contains `.` (after normalize/decode). */
+export function hasDotSegment(path) {
+  const n = normalizeActionsPath(path);
+  return n.split("/").some((seg) => seg.includes("."));
+}
+
 export function isAllowedDestiny2ActionsPath(path) {
+  if (hasDotSegment(path)) return false;
   return ALLOWED_DESTINY2_ACTIONS_PATHS.has(normalizeActionsPath(path));
+}
+
+/**
+ * Extract raw Actions path tokens from text (group 2 of ACTIONS_PATH_FIND_RE).
+ * Also records the index after each match for terminator checks.
+ */
+export function extractActionsPathMatches(text) {
+  const out = [];
+  const re = new RegExp(ACTIONS_PATH_FIND_RE.source, ACTIONS_PATH_FIND_RE.flags);
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    const raw = m[2];
+    const end = m.index + m[0].length;
+    out.push({ raw, end, full: m[0] });
+    // Avoid zero-length loops if any
+    if (m[0].length === 0) re.lastIndex += 1;
+  }
+  return out;
 }
 
 export function isScannedDartPath(path) {
@@ -54,9 +126,11 @@ export function isScannedDartPath(path) {
 
 export function findViolationsInText(text, filePath = "") {
   const out = [];
-  for (const match of text.matchAll(DESTINY2_ACTIONS_PATH_RE)) {
-    const raw = match[0];
-    if (!isAllowedDestiny2ActionsPath(raw)) {
+  for (const { raw, end } of extractActionsPathMatches(text)) {
+    const next = end < text.length ? text[end] : "";
+    const badTerminator = next !== "" && !PATH_TERMINATOR.test(next);
+    const notAllowed = !isAllowedDestiny2ActionsPath(raw);
+    if (notAllowed || badTerminator) {
       out.push({
         path: filePath,
         rule: "actions-path-not-allowlisted",

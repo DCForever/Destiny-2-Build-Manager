@@ -7,8 +7,10 @@ import {
   ALLOWED_DESTINY2_ACTIONS_PATHS,
   BANNED_INSERT,
   findViolationsInText,
+  hasDotSegment,
   isAllowedDestiny2ActionsPath,
   isScannedDartPath,
+  normalizeActionsPath,
   scanBungieWrites,
 } from "../../scripts/ci/check-bungie-writes.mjs";
 
@@ -17,9 +19,64 @@ function ok(name, fn) {
   console.log(`PASS ${name}`);
 }
 
+function expectAllowlistMiss(label, text) {
+  const f = findViolationsInText(text);
+  if (!f.some((x) => x.rule === "actions-path-not-allowlisted")) {
+    throw new Error(
+      `${label}: expected actions-path-not-allowlisted, got ${JSON.stringify(f)}`,
+    );
+  }
+}
+
+/**
+ * Prefix-style allow (the mutation Skeptic named). Must NOT be used in prod.
+ * Uses allowlist stems without requiring a trailing `/` after the action name
+ * so TransferItemX / EquipItem-Pull / TransferItem/../ wrongly pass — proving
+ * why exact Set.has is required.
+ */
+function prefixWouldAllow(path) {
+  const n = normalizeActionsPath(path);
+  for (const a of ALLOWED_DESTINY2_ACTIONS_PATHS) {
+    const stem = a.replace(/\/$/, "");
+    if (
+      n.startsWith(a) ||
+      n.startsWith(stem) ||
+      a.startsWith(n) ||
+      stem.startsWith(n.replace(/\/$/, ""))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 ok("InsertSocketPlugFree allowed", () => {
   if (findViolationsInText("insertSocketPlugFree(InsertSocketPlugFreeArgs());").length) {
     throw new Error("Free must be allowed");
+  }
+});
+
+ok("allowlist is exactly the four production Actions paths", () => {
+  const expected = [
+    "/Destiny2/Actions/Items/TransferItem/",
+    "/Destiny2/Actions/Items/EquipItem/",
+    "/Destiny2/Actions/Items/EquipItems/",
+    "/Destiny2/Actions/Items/InsertSocketPlugFree/",
+  ];
+  if (ALLOWED_DESTINY2_ACTIONS_PATHS.size !== 4) {
+    throw new Error(
+      `allowlist size ${ALLOWED_DESTINY2_ACTIONS_PATHS.size}, want 4`,
+    );
+  }
+  for (const p of expected) {
+    if (!ALLOWED_DESTINY2_ACTIONS_PATHS.has(p)) {
+      throw new Error(`missing allowlist entry: ${p}`);
+    }
+  }
+  for (const p of ALLOWED_DESTINY2_ACTIONS_PATHS) {
+    if (!expected.includes(p)) {
+      throw new Error(`unexpected allowlist entry: ${p}`);
+    }
   }
 });
 
@@ -64,30 +121,105 @@ ok("dismantleItem banned", () => {
 });
 
 ok("DeleteItem endpoint not allowlisted", () => {
-  const f = findViolationsInText("'/Destiny2/Actions/Items/DeleteItem/'");
-  if (!f.some((x) => x.rule === "actions-path-not-allowlisted")) {
-    throw new Error(JSON.stringify(f));
-  }
+  expectAllowlistMiss(
+    "DeleteItem",
+    "'/Destiny2/Actions/Items/DeleteItem/'",
+  );
 });
 
 ok("PullFromPostmaster Actions path must fail allowlist", () => {
-  const f = findViolationsInText("'/Destiny2/Actions/Items/PullFromPostmaster/'");
-  if (!f.some((x) => x.rule === "actions-path-not-allowlisted")) {
-    throw new Error(
-      `expected PullFromPostmaster to fail allowlist, got ${JSON.stringify(f)}`,
-    );
-  }
+  expectAllowlistMiss(
+    "PullFromPostmaster",
+    "'/Destiny2/Actions/Items/PullFromPostmaster/'",
+  );
   if (isAllowedDestiny2ActionsPath("/Destiny2/Actions/Items/PullFromPostmaster/")) {
     throw new Error("PullFromPostmaster must not be allowlisted");
   }
 });
 
-ok("docstring ellipsis Actions path not flagged", () => {
-  const f = findViolationsInText(
-    "/// Relative call-site paths (`/Destiny2/Actions/...`) are normalized",
+ok("dot-traversal ../ after TransferItem must fail", () => {
+  const path = "/Destiny2/Actions/Items/TransferItem/../PullFromPostmaster/";
+  expectAllowlistMiss("dot-traversal", `'${path}'`);
+  if (!hasDotSegment(path)) throw new Error("expected dot segment");
+  if (!prefixWouldAllow(path)) {
+    throw new Error("mutation oracle: prefix should wrongly allow ../");
+  }
+  if (isAllowedDestiny2ActionsPath(path)) {
+    throw new Error("../ must not be allowlisted");
+  }
+});
+
+ok("percent-encoded %2e%2e traversal must fail", () => {
+  const path =
+    "/Destiny2/Actions/Items/TransferItem/%2e%2e/PullFromPostmaster/";
+  expectAllowlistMiss("percent-traversal", `'${path}'`);
+  if (!hasDotSegment(path)) throw new Error("expected decoded dot segment");
+  if (!prefixWouldAllow(path)) {
+    throw new Error("mutation oracle: prefix should wrongly allow %2e%2e");
+  }
+});
+
+ok("EquipItem-PullFromPostmaster hyphen suffix must fail", () => {
+  const path = "/Destiny2/Actions/Items/EquipItem-PullFromPostmaster/";
+  expectAllowlistMiss("hyphen-suffix", `'${path}'`);
+  if (!prefixWouldAllow(path)) {
+    throw new Error("mutation oracle: prefix should wrongly allow hyphen suffix");
+  }
+  if (isAllowedDestiny2ActionsPath(path)) {
+    throw new Error("hyphen suffix must not be allowlisted");
+  }
+});
+
+ok("EquipItem.Pull dot suffix must fail", () => {
+  const path = "/Destiny2/Actions/Items/EquipItem.Pull/";
+  expectAllowlistMiss("dot-suffix", `'${path}'`);
+  if (!hasDotSegment(path)) throw new Error("expected dot in segment");
+  if (!prefixWouldAllow(path)) {
+    throw new Error("mutation oracle: prefix should wrongly allow dot suffix");
+  }
+  if (isAllowedDestiny2ActionsPath(path)) {
+    throw new Error("dot suffix must not be allowlisted");
+  }
+});
+
+ok("no-leading-slash Destiny2/Actions PullFromPostmaster must fail", () => {
+  expectAllowlistMiss(
+    "no-leading-slash Destiny2",
+    "'Destiny2/Actions/Items/PullFromPostmaster/'",
   );
-  if (f.some((x) => x.rule === "actions-path-not-allowlisted")) {
-    throw new Error(`ellipsis must not fail: ${JSON.stringify(f)}`);
+});
+
+ok("no-leading-slash Actions/Items PullFromPostmaster must fail", () => {
+  expectAllowlistMiss(
+    "no-leading-slash Actions",
+    "'Actions/Items/PullFromPostmaster/'",
+  );
+});
+
+ok("backslash Actions path must fail allowlist", () => {
+  expectAllowlistMiss(
+    "backslash",
+    "'\\Destiny2\\Actions\\Items\\PullFromPostmaster\\'",
+  );
+});
+
+ok("double-slash Destiny2 Actions path must fail when not allowlisted", () => {
+  expectAllowlistMiss(
+    "double-slash",
+    "'//Destiny2/Actions/Items/PullFromPostmaster/'",
+  );
+});
+
+ok("TransferItemX must fail (not a prefix allow)", () => {
+  const path = "/Destiny2/Actions/Items/TransferItemX/";
+  expectAllowlistMiss("TransferItemX", `'${path}'`);
+  if (!prefixWouldAllow(path)) {
+    throw new Error(
+      "mutation oracle: prefix would wrongly allow TransferItemX",
+    );
+  }
+  if (isAllowedDestiny2ActionsPath(path)) {
+    throw new Error("TransferItemX must not be allowlisted");
   }
 });
 
