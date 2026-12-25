@@ -298,7 +298,6 @@ void main() {
       final rail = tester.widget<NavigationRail>(
         find.byKey(const Key('host_nav_rail')),
       );
-      expect(rail.onDestinationSelected, isNotNull);
       rail.onDestinationSelected!(Destiny2WindowsApp.setsNavIndex);
       await _pumpFrames(tester);
       expect(find.byKey(const Key('sets_library_search')), findsOneWidget);
