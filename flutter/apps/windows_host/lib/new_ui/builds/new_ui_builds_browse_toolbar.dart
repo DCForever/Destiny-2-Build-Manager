@@ -1,3 +1,4 @@
+import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
 import 'package:flutter/material.dart';
 
 import '../../builds_mock/builds_mock_models.dart';
@@ -42,10 +43,13 @@ class NewUiBuildsSortDropdown extends StatelessWidget {
           isExpanded: true,
           isDense: true,
           dropdownColor: tokens.panelRaised,
-          style: TextStyle(color: tokens.foreground, fontSize: 11),
+          // Pin Inter via neonBody — a bare TextStyle(color/size) becomes
+          // DefaultTextStyle inside DropdownButton and drops ThemeData.fontFamily
+          // (Ahem under flutter_test; platform default in release).
+          style: neonBody(color: tokens.foreground, fontSize: 11),
           decoration: InputDecoration(
             labelText: 'Sort',
-            labelStyle: TextStyle(color: tokens.muted, fontSize: 10),
+            labelStyle: neonBody(color: tokens.muted, fontSize: 10),
             isDense: true,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: NewUiTokens.spaceSm,
@@ -64,7 +68,10 @@ class NewUiBuildsSortDropdown extends StatelessWidget {
             for (final option in BuildsMockSort.values)
               DropdownMenuItem(
                 value: option,
-                child: Text(labelFor(option)),
+                child: Text(
+                  labelFor(option),
+                  style: neonBody(color: tokens.foreground, fontSize: 11),
+                ),
               ),
           ],
           onChanged: onChanged,
