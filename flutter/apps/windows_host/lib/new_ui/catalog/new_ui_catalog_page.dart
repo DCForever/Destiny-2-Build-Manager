@@ -59,6 +59,9 @@ class NewUiCatalogPage extends StatefulWidget {
   final ValueChanged<String>? onApplyCollection;
   final VoidCallback? onSaveFilters;
   final bool loading;
+
+  /// Non-null triggers the load-error surface. Display copy is always
+  /// [NewUiEmptyState.kNewUiCatalogLoadErrorMessage] — never [error.toString()].
   final String? error;
 
   /// Host Catalog action toast (sign-in / save / apply errors).
@@ -213,12 +216,9 @@ class _NewUiCatalogPageState extends State<NewUiCatalogPage> {
                             ),
                           )
                         : widget.error != null
-                            ? Center(
-                                child: Text(
-                                  widget.error!,
-                                  key: const Key('new_ui_catalog_error'),
-                                  style: TextStyle(color: tokens.muted),
-                                ),
+                            ? NewUiEmptyState.catalogLoadError(
+                                onReload: widget.onReload,
+                                onOpenSettings: widget.onOpenSettings,
                               )
                             : filtered.isEmpty
                                 ? _emptyBody(filteredEmpty: true)
