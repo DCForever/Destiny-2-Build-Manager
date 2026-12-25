@@ -1,6 +1,6 @@
 import 'package:destiny2_domain/destiny2_domain.dart';
 
-/// Pure display helpers for Armor optimizer workspace UI (DART-036).
+/// Pure display helpers for Armor optimizer UI (DART-036).
 ///
 /// Suggestions are display-only until explicit user confirm. Soft goals never
 /// encode hard-block semantics.
@@ -10,10 +10,10 @@ const String kOptimizerAdvisoryCaption =
     'Suggestions are not applied until you confirm. '
     'Find kits never writes sets. Soft thresholds never auto-apply kits.';
 
-/// Default number of kits shown in the **legacy** OptimizerWorkspace top strip.
+/// Default number of kits shown in the Builds optimize results top strip.
 ///
-/// Sets board Optimize shell always uses the full [OptimizerController.combinations]
-/// list (not this window). Keep 3 only for the old dual workspace strip.
+/// Sets board Optimize shell uses the full [OptimizerController.combinations]
+/// list (not this window).
 const int kOptimizerTopCompareCount = 3;
 
 /// Default maxResults for Find kits requests (engine clamp 1..50).
