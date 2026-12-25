@@ -146,6 +146,10 @@ class SqliteEnsureUpgradeExecutor implements EnsureUpgradeExecutor {
 /// Test-only: invoked immediately after `DROP TABLE builds` inside the
 /// identity-rebuild transaction (before rename/commit). Throw to abort and
 /// prove ROLLBACK leaves builds + children unchanged.
+///
+/// Not re-exported from `destiny2_db.dart` — import `src/ensure_upgrades.dart`
+/// from package tests only.
+@visibleForTesting
 Future<void> Function()? failAfterBuildsIdentityDropForTest;
 
 /// Apply all product-mirroring ensure* upgrades (idempotent).
