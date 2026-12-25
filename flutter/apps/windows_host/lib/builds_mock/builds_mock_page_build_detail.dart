@@ -610,8 +610,9 @@ extension _BuildsMockBuildDetail on _BuildsMockPageState {
   }
 
   Future<void> _runOptimizePanel(BuildContext context, MockBuild build) async {
-    // FEAT-20261224-029: load item defs only when Optimize needs plug stats.
+    // FEAT-20261224-029: load item defs when Optimize needs plug stats.
     await _ensureArmorPoolPlugResolver();
+    if (!mounted) return;
     await _optimize.runOptimize(
       build: build,
       mode: BuildsOptimizeMode.panel,

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:destiny2_app/destiny2_app.dart';
@@ -337,15 +338,17 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
     _ensureCatalogIcons();
     _ensureModSlotCategories();
     // FEAT-20261224-029: do not load DestinyInventoryItemDefinition (~190MB)
-    // on Builds open — defer to Optimize / plug lookup via
+    // on Builds list open. Load on build-detail (option a) / Optimize via
     // [_ensureArmorPoolPlugResolver].
   }
 
   /// Local DestinyInventoryItemDefinition → plug resolver for base+tuning pool
   /// stats (BUG-022). No Bungie network — reads the already-downloaded manifest.
   ///
-  /// FEAT-20261224-029: call only from Optimize / plug paths — not `_activate`.
-  /// Shared in-flight: first caller loads; later callers reuse the resolver.
+  /// FEAT-20261224-029: not from `_activate` (list open). Call from build-detail
+  /// first show (option a — stats must match main once detail is visible) and
+  /// from Optimize / Fill-In Optimize / Bulk Optimize. Shared in-flight Future;
+  /// failed loads leave the resolver unset so the next caller retries.
   Future<void> _ensureArmorPoolPlugResolver() async {
     if (_optimize.armorPoolPlugResolver != null) return;
     final pending = _armorPoolPlugResolverLoad;
@@ -1418,7 +1421,21 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
     if (_activated) {
       _rebuildSynergyCorporaIfNeeded();
     }
+    // FEAT-20261224-029 option (a): when build-detail stats are first shown,
+    // load item defs via the shared Future and re-sync armor pool stats so
+    // displayed numbers match main. List open alone still does not load.
+    if (_controller.showingBuildDetail) {
+      _scheduleArmorPoolPlugResolverForDetail();
+    }
     if (mounted) setState(() {});
+  }
+
+  /// Fire-and-forget ensure for option (a); guarded so build()/listener
+  /// storms cannot start overlapping loads beyond the shared Future.
+  void _scheduleArmorPoolPlugResolverForDetail() {
+    if (_optimize.armorPoolPlugResolver != null) return;
+    if (_armorPoolPlugResolverLoad != null) return;
+    unawaited(_ensureArmorPoolPlugResolver());
   }
 
   bool _sameSynergyLoadouts(List<CachedDimLoadout?> next) {
