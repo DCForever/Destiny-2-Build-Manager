@@ -178,6 +178,62 @@ Map<String, int> buildsMockDerivedNameDuplicateIndices({
   return out;
 }
 
+/// Memoizes [buildsMockDerivedNameDuplicateIndices] across widget rebuilds.
+///
+/// Recomputes only when [visibleBuildsEpoch], [dimLoadoutsEpoch], or enrichment
+/// map sizes change — not on every [State.build] / card builder call.
+class BuildsMockDerivedNameDuplicateIndexCache {
+  int? _visibleBuildsEpoch;
+  int? _dimLoadoutsEpoch;
+  int? _catalogSlotCount;
+  int? _manifestBucketCount;
+  Map<String, int>? _indices;
+  int _computeCount = 0;
+
+  /// How many times the underlying map was rebuilt (tests / profiling).
+  int get computeCount => _computeCount;
+
+  Map<String, int> indicesFor({
+    required int visibleBuildsEpoch,
+    required int dimLoadoutsEpoch,
+    required int catalogSlotCount,
+    required int manifestBucketCount,
+    required List<MockBuild> builds,
+    required MockBuild Function(MockBuild) enrich,
+    CachedDimLoadout? Function(MockBuild)? loadoutFor,
+    String? Function(MockBuild)? synergyFor,
+  }) {
+    final hit = _indices;
+    if (hit != null &&
+        _visibleBuildsEpoch == visibleBuildsEpoch &&
+        _dimLoadoutsEpoch == dimLoadoutsEpoch &&
+        _catalogSlotCount == catalogSlotCount &&
+        _manifestBucketCount == manifestBucketCount) {
+      return hit;
+    }
+    _computeCount++;
+    _visibleBuildsEpoch = visibleBuildsEpoch;
+    _dimLoadoutsEpoch = dimLoadoutsEpoch;
+    _catalogSlotCount = catalogSlotCount;
+    _manifestBucketCount = manifestBucketCount;
+    _indices = buildsMockDerivedNameDuplicateIndices(
+      builds: builds,
+      enrich: enrich,
+      loadoutFor: loadoutFor,
+      synergyFor: synergyFor,
+    );
+    return _indices!;
+  }
+
+  void invalidate() {
+    _visibleBuildsEpoch = null;
+    _dimLoadoutsEpoch = null;
+    _catalogSlotCount = null;
+    _manifestBucketCount = null;
+    _indices = null;
+  }
+}
+
 /// Combine set-bonus rows: one box for an active 4pc (2pc+4pc text), else
 /// separate boxes only for distinct 2pc sets.
 List<MockSetBonus> combineBuildsMockSetBonuses(List<MockSetBonus> raw) {

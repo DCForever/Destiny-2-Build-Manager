@@ -14,11 +14,7 @@ extension _BuildsMockBuildDetail on _BuildsMockPageState {
     final binding = _controller.dimBindingFor(build);
     final loadout = binding.loadout;
     final displayBuild = _enrichBuild(build, loadout);
-    final dupes = buildsMockDerivedNameDuplicateIndices(
-      builds: _controller.visibleBuilds,
-      enrich: _enrichBuild,
-      loadoutFor: _controller.dimLoadoutFor,
-    );
+    final dupes = _derivedNameDupes(_controller.visibleBuilds);
     final derived = deriveBuildsMockName(
       build: displayBuild,
       loadout: loadout,

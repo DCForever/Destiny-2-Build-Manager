@@ -68,6 +68,15 @@ class BuildsMockController extends ChangeNotifier {
   bool _matrixLoading = false;
   bool _disposed = false;
 
+  /// Cached [visibleBuilds] result; cleared when filter inputs change.
+  List<MockBuild>? _visibleBuildsCache;
+
+  /// Bumps when [visibleBuilds] membership/order may change.
+  int _visibleBuildsEpoch = 0;
+
+  /// Bumps when adopted DIM loadouts change (derived names depend on them).
+  int _dimLoadoutsEpoch = 0;
+
   BuildsMockFixture get fixture => _fixture;
   List<MockSetReadiness> get readiness => _readiness;
   String get query => _query;
@@ -92,6 +101,12 @@ class BuildsMockController extends ChangeNotifier {
   /// Visible after search/filters (X in "Showing X of Y").
   int get visibleBuildCount => visibleBuilds.length;
 
+  /// Epoch for derived-name dupe cache invalidation (filters / fixture).
+  int get visibleBuildsEpoch => _visibleBuildsEpoch;
+
+  /// Epoch for derived-name dupe cache invalidation (DIM catalog adopt).
+  int get dimLoadoutsEpoch => _dimLoadoutsEpoch;
+
   /// Replace the build list after a read-only matrix parse (display only).
   void adoptFixture(
     BuildsMockFixture fixture, {
@@ -113,6 +128,7 @@ class BuildsMockController extends ChangeNotifier {
       _selectedId = _fixture.builds.first.id;
     }
     _pruneFilters();
+    _invalidateVisibleBuilds();
     notifyListeners();
   }
 
@@ -131,6 +147,7 @@ class BuildsMockController extends ChangeNotifier {
     _selectedId = null;
     _swapDecisions.clear();
     _pruneFilters();
+    _invalidateVisibleBuilds();
     notifyListeners();
   }
 
@@ -141,6 +158,7 @@ class BuildsMockController extends ChangeNotifier {
   }) {
     _dimStatus = status;
     _dimLoadouts = List<CachedDimLoadout>.unmodifiable(loadouts);
+    _dimLoadoutsEpoch++;
     notifyListeners();
   }
 
@@ -175,7 +193,8 @@ class BuildsMockController extends ChangeNotifier {
     return dimBindingFor(build).loadout;
   }
 
-  List<MockBuild> get visibleBuilds => filterMockBuilds(
+  List<MockBuild> get visibleBuilds =>
+      _visibleBuildsCache ??= filterMockBuilds(
         builds: _fixture.builds,
         query: _query,
         exoticArmor: _filterExoticArmor,
@@ -195,6 +214,7 @@ class BuildsMockController extends ChangeNotifier {
       for (final e in plans.entries)
         if (buildsMockHasFillIn(e.value)) e.key,
     };
+    _invalidateVisibleBuilds();
     notifyListeners();
   }
 
@@ -233,31 +253,37 @@ class BuildsMockController extends ChangeNotifier {
 
   void setQuery(String value) {
     _query = value;
+    _invalidateVisibleBuilds();
     notifyListeners();
   }
 
   void setFilterExoticArmor(String? value) {
     _filterExoticArmor = _emptyToNull(value);
+    _invalidateVisibleBuilds();
     notifyListeners();
   }
 
   void setFilterExoticWeapon(String? value) {
     _filterExoticWeapon = _emptyToNull(value);
+    _invalidateVisibleBuilds();
     notifyListeners();
   }
 
   void setFilterSubclass(String? value) {
     _filterSubclass = _emptyToNull(value);
+    _invalidateVisibleBuilds();
     notifyListeners();
   }
 
   void setFilterSetId(String? value) {
     _filterSetId = _emptyToNull(value);
+    _invalidateVisibleBuilds();
     notifyListeners();
   }
 
   void setFilterReadiness(MockReadiness? value) {
     _filterReadiness = value;
+    _invalidateVisibleBuilds();
     notifyListeners();
   }
 
@@ -345,7 +371,13 @@ class BuildsMockController extends ChangeNotifier {
       swaps: _fixture.swaps,
     );
     _readiness = computeAllReadiness(_fixture);
+    _invalidateVisibleBuilds();
     notifyListeners();
+  }
+
+  void _invalidateVisibleBuilds() {
+    _visibleBuildsCache = null;
+    _visibleBuildsEpoch++;
   }
 
   void _pruneFilters() {
