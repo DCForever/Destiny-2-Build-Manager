@@ -67,6 +67,22 @@ bool needsBuildsIdentityRebuild(String dbPath) {
   }
 }
 
+/// Rejects [stampOverride] values that could escape the DB directory.
+///
+/// Test-only stamps must stay basename-safe: no `/`, `\`, or `..`.
+void _assertSafeStampOverride(String? stampOverride) {
+  if (stampOverride == null) return;
+  if (stampOverride.contains('/') ||
+      stampOverride.contains(r'\') ||
+      stampOverride.contains('..')) {
+    throw ArgumentError.value(
+      stampOverride,
+      'stampOverride',
+      'must not contain path separators or ".."',
+    );
+  }
+}
+
 /// Builds `app.db.pre-v<N>-<UTC stamp>` beside [dbPath].
 String preMigrationSnapshotPath({
   required String dbPath,
@@ -74,6 +90,7 @@ String preMigrationSnapshotPath({
   DateTime? utcNow,
   String? stampOverride,
 }) {
+  _assertSafeStampOverride(stampOverride);
   final stamp = stampOverride ??
       (utcNow ?? DateTime.now().toUtc())
           .toIso8601String()
