@@ -356,7 +356,7 @@ class _CatalogPageState extends State<CatalogPage> {
       debugPrint(
         'Catalog load failed: ${sanitizeCatalogLoadErrorForDebug(e)}',
       );
-      debugPrint('$stackTrace');
+      debugPrint(sanitizeCatalogLoadErrorForDebug(stackTrace));
       setState(() {
         _loading = false;
         // Presence-only marker for UI; New UI never renders this string.
