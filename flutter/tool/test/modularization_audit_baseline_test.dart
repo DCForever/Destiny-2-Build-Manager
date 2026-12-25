@@ -73,11 +73,11 @@ void main() {
 
     test('host soft_guidance files re-export package (not independent impl)',
         () {
-      // Windows unmounted Builds library (and its soft_guidance re-export) removed
-      // in FEAT-20261224-002; mobile/web hosts still re-export the package.
+      // Windows unmounted Builds library soft_guidance re-export removed in
+      // FEAT-20261224-002; mobile Builds soft_guidance removed in
+      // FEAT-20261224-004. Web host still re-exports the package.
       for (final path in [
         'apps/web_host/lib/compose/soft_guidance_format.dart',
-        'apps/mobile_host/lib/builds/soft_guidance_format.dart',
       ]) {
         final src = _read(path);
         expect(src, contains("export 'package:destiny2_app/destiny2_app.dart'"));
@@ -93,6 +93,16 @@ void main() {
         ).existsSync(),
         isFalse,
         reason: 'Windows Builds library soft_guidance re-export deleted',
+      );
+      expect(
+        File(
+          p.join(
+            root.path,
+            'apps/mobile_host/lib/builds/soft_guidance_format.dart',
+          ),
+        ).existsSync(),
+        isFalse,
+        reason: 'mobile Builds soft_guidance re-export deleted',
       );
     });
   });
@@ -213,12 +223,10 @@ void main() {
       expect(src, contains('selectVariant'));
     });
 
-    test('mobile/web thin-wrap BuildsComposeSession for compose', () {
-      // Windows BuildsLibraryController deleted with unmounted library UI
-      // (FEAT-20261224-002). Shared session stays in destiny2_app; mobile/web
-      // hosts still thin-wrap it. Live Windows Builds path is BuildsMockPage.
-      final mobile =
-          _read('apps/mobile_host/lib/builds/builds_controller.dart');
+    test('web thin-wrap BuildsComposeSession for compose', () {
+      // Windows BuildsLibraryController deleted (FEAT-20261224-002); mobile
+      // BuildsController deleted (FEAT-20261224-004). Shared session stays in
+      // destiny2_app; web host still thin-wraps it.
       final web = _read('apps/web_host/lib/builds/builds_controller.dart');
       expect(
         File(
@@ -229,9 +237,18 @@ void main() {
         ).existsSync(),
         isFalse,
       );
+      expect(
+        File(
+          p.join(
+            root.path,
+            'apps/mobile_host/lib/builds/builds_controller.dart',
+          ),
+        ).existsSync(),
+        isFalse,
+        reason: 'mobile BuildsController deleted with unmounted Builds UI',
+      );
 
       for (final entry in {
-        'mobile': mobile,
         'web': web,
       }.entries) {
         final src = entry.value;
@@ -252,11 +269,8 @@ void main() {
       }
 
       // View models live in package code; hosts re-export, not redefine.
-      expect(mobile, isNot(contains('class DraftSynergyType')));
       expect(web, isNot(contains('class DraftSynergyType')));
-      expect(mobile, isNot(contains('class SlotPinView')));
       expect(web, isNot(contains('class SlotPinView')));
-      expect(mobile, isNot(contains('class AttachmentView {')));
       expect(web, isNot(contains('class AttachmentView {')));
     });
   });
