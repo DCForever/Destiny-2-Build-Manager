@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:destiny2_app/destiny2_app.dart';
@@ -241,6 +242,9 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
   final SharedRetryableLoad<Map<int, int>> _manifestBucketLoad =
       SharedRetryableLoad<Map<int, int>>(isSuccess: (m) => m.isNotEmpty);
 
+  /// In-flight DestinyInventoryItemDefinition plug-resolver load (Optimize path).
+  Future<void>? _armorPoolPlugResolverLoad;
+
   /// Offline catalog base rows (shared in-flight; retry when empty/failed).
   final SharedRetryableLoad<List<CatalogItem>> _catalogBaseLoad =
       SharedRetryableLoad<List<CatalogItem>>(isSuccess: (items) => items.isNotEmpty);
@@ -333,12 +337,37 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
     _refreshApplyTarget();
     _ensureCatalogIcons();
     _ensureModSlotCategories();
-    _ensureArmorPoolPlugResolver();
+    // FEAT-20261224-029: do not load DestinyInventoryItemDefinition (~190MB)
+    // on Builds list open. Load on build-detail (option a) / Optimize via
+    // [_ensureArmorPoolPlugResolver].
   }
 
   /// Local DestinyInventoryItemDefinition → plug resolver for base+tuning pool
   /// stats (BUG-022). No Bungie network — reads the already-downloaded manifest.
+  ///
+  /// FEAT-20261224-029: not from `_activate` (list open). Call from build-detail
+  /// first show (option a — stats must match main once detail is visible) and
+  /// from Optimize / Fill-In Optimize / Bulk Optimize. Shared in-flight Future;
+  /// failed loads leave the resolver unset so the next caller retries.
   Future<void> _ensureArmorPoolPlugResolver() async {
+    if (_optimize.armorPoolPlugResolver != null) return;
+    final pending = _armorPoolPlugResolverLoad;
+    if (pending != null) {
+      await pending;
+      return;
+    }
+    final future = _loadArmorPoolPlugResolver();
+    _armorPoolPlugResolverLoad = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_armorPoolPlugResolverLoad, future)) {
+        _armorPoolPlugResolverLoad = null;
+      }
+    }
+  }
+
+  Future<void> _loadArmorPoolPlugResolver() async {
     final services = widget.services;
     if (services == null) return;
     final refresh = services.manifestRefresh;
@@ -1392,7 +1421,21 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
     if (_activated) {
       _rebuildSynergyCorporaIfNeeded();
     }
+    // FEAT-20261224-029 option (a): when build-detail stats are first shown,
+    // load item defs via the shared Future and re-sync armor pool stats so
+    // displayed numbers match main. List open alone still does not load.
+    if (_controller.showingBuildDetail) {
+      _scheduleArmorPoolPlugResolverForDetail();
+    }
     if (mounted) setState(() {});
+  }
+
+  /// Fire-and-forget ensure for option (a); guarded so build()/listener
+  /// storms cannot start overlapping loads beyond the shared Future.
+  void _scheduleArmorPoolPlugResolverForDetail() {
+    if (_optimize.armorPoolPlugResolver != null) return;
+    if (_armorPoolPlugResolverLoad != null) return;
+    unawaited(_ensureArmorPoolPlugResolver());
   }
 
   bool _sameSynergyLoadouts(List<CachedDimLoadout?> next) {
@@ -1533,6 +1576,9 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
   }
 
   Future<void> _openBulkOptimize(BuildContext context) async {
+    if (!context.mounted) return;
+    // FEAT-20261224-029: load item defs only when Optimize needs plug stats.
+    await _ensureArmorPoolPlugResolver();
     if (!context.mounted) return;
     await showBulkOptimizeDialog(
       context: context,
