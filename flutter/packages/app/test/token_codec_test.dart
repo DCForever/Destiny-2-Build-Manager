@@ -122,5 +122,42 @@ void main() {
       });
       expect(decodeBungieTokens(raw), isNull);
     });
+
+    test('empty access_token returns null', () {
+      final now = DateTime.utc(2026, 7, 24, 12);
+      final raw = jsonEncode({
+        'access_token': '',
+        'refresh_token': 'fake-refresh-token',
+        'expires_at': now.add(const Duration(hours: 1)).toIso8601String(),
+        'refresh_expires_at':
+            now.add(const Duration(days: 90)).toIso8601String(),
+        'membership_id': 'fake-memb-1',
+      });
+      expect(decodeBungieTokens(raw), isNull);
+    });
+
+    test('missing membership_id returns null', () {
+      final now = DateTime.utc(2026, 7, 24, 12);
+      final raw = jsonEncode({
+        'access_token': 'fake-access-token',
+        'refresh_token': 'fake-refresh-token',
+        'expires_at': now.add(const Duration(hours: 1)).toIso8601String(),
+        'refresh_expires_at':
+            now.add(const Duration(days: 90)).toIso8601String(),
+      });
+      expect(decodeBungieTokens(raw), isNull);
+    });
+
+    test('unparseable refresh_expires_at returns null', () {
+      final now = DateTime.utc(2026, 7, 24, 12);
+      final raw = jsonEncode({
+        'access_token': 'fake-access-token',
+        'refresh_token': 'fake-refresh-token',
+        'expires_at': now.add(const Duration(hours: 1)).toIso8601String(),
+        'refresh_expires_at': 'not-a-date',
+        'membership_id': 'fake-memb-1',
+      });
+      expect(decodeBungieTokens(raw), isNull);
+    });
   });
 }

@@ -23,6 +23,13 @@ BungieTokens _sampleTokens({
 }
 
 void main() {
+  group('storage key pin', () {
+    test('web localStorage key is frozen', () {
+      // Literal pin: renaming kBungieTokenStorageKey must fail this test.
+      expect(kBungieTokenStorageKey, 'destiny2.bungie.oauth.tokens');
+    });
+  });
+
   group('MemoryTokenStore US1', () {
     test('write then read round-trips membership and tokens', () async {
       final store = MemoryTokenStore();
