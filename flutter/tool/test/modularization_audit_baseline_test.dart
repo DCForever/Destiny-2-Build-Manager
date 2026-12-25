@@ -73,23 +73,60 @@ void main() {
 
     test('host format re-export shims are deleted; callers use destiny2_app',
         () {
-      // Windows unmounted Builds library soft_guidance removed in
+      // Windows unmounted Builds library soft_guidance re-export removed in
       // FEAT-20261224-002; mobile Builds soft_guidance removed in
-      // FEAT-20261224-004; remaining web compose re-export shims removed in
-      // FEAT-20261224-009. Hosts/tests import destiny2_app directly.
-      for (final path in [
-        'apps/windows_host/lib/builds/soft_guidance_format.dart',
-        'apps/mobile_host/lib/builds/soft_guidance_format.dart',
-        'apps/web_host/lib/compose/soft_guidance_format.dart',
-        'apps/web_host/lib/compose/finish_gaps_format.dart',
-        'apps/web_host/lib/compose/variant_compose_format.dart',
-      ]) {
-        expect(
-          File(p.join(root.path, path)).existsSync(),
-          isFalse,
-          reason: 'pass-through format re-export deleted: $path',
-        );
-      }
+      // FEAT-20261224-004. Remaining web compose re-export shims removed in
+      // FEAT-20261224-009 — hosts/tests import destiny2_app directly.
+      expect(
+        File(
+          p.join(
+            root.path,
+            'apps/windows_host/lib/builds/soft_guidance_format.dart',
+          ),
+        ).existsSync(),
+        isFalse,
+        reason: 'Windows Builds library soft_guidance re-export deleted',
+      );
+      expect(
+        File(
+          p.join(
+            root.path,
+            'apps/mobile_host/lib/builds/soft_guidance_format.dart',
+          ),
+        ).existsSync(),
+        isFalse,
+        reason: 'mobile Builds soft_guidance re-export deleted',
+      );
+      expect(
+        File(
+          p.join(
+            root.path,
+            'apps/web_host/lib/compose/soft_guidance_format.dart',
+          ),
+        ).existsSync(),
+        isFalse,
+        reason: 'web soft_guidance re-export deleted',
+      );
+      expect(
+        File(
+          p.join(
+            root.path,
+            'apps/web_host/lib/compose/finish_gaps_format.dart',
+          ),
+        ).existsSync(),
+        isFalse,
+        reason: 'web finish_gaps re-export deleted',
+      );
+      expect(
+        File(
+          p.join(
+            root.path,
+            'apps/web_host/lib/compose/variant_compose_format.dart',
+          ),
+        ).existsSync(),
+        isFalse,
+        reason: 'web variant_compose re-export deleted',
+      );
     });
   });
 
