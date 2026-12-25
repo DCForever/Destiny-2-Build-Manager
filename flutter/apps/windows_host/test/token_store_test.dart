@@ -483,6 +483,51 @@ void main() {
     });
 
     test(
+      'SecureTokenStore write/read round-trip via TestFlutterSecureStoragePlatform',
+      () async {
+        // FEAT-20261224-034 / AUDIT-TASK-033 — Credential Locker happy path.
+        final previous = FlutterSecureStoragePlatform.instance;
+        addTearDown(() {
+          FlutterSecureStoragePlatform.instance = previous;
+        });
+        final data = <String, String>{};
+        FlutterSecureStoragePlatform.instance =
+            TestFlutterSecureStoragePlatform(data);
+        final store = SecureTokenStore(storage: const FlutterSecureStorage());
+
+        const access = 'fake-token-0000-access';
+        const refresh = 'fake-token-0000-refresh';
+        const membership = 'FAKE-membership-0000';
+        final tokens = sampleTokens(
+          access: access,
+          refresh: refresh,
+          membership: membership,
+        );
+
+        await store.write(tokens);
+
+        final loaded = await store.read();
+        expect(loaded!.accessToken, access);
+        expect(loaded.refreshToken, refresh);
+        expect(loaded.bungieMembershipId, membership);
+        expect(loaded.expiresAt.toUtc(), tokens.expiresAt.toUtc());
+        expect(
+          loaded.refreshExpiresAt.toUtc(),
+          tokens.refreshExpiresAt.toUtc(),
+        );
+        expect(data.containsKey(kBungieTokenStorageKey), isTrue);
+        // Shape / redaction only — never print token values.
+        expect(loaded.toString(), contains('[redacted]'));
+        expect(loaded.toString(), isNot(contains(access)));
+        expect(loaded.toString(), isNot(contains(refresh)));
+
+        await store.clear();
+        expect(await store.read(), isNull);
+        expect(data.containsKey(kBungieTokenStorageKey), isFalse);
+      },
+    );
+
+    test(
       '(4) SecureTokenStore garbage FlutterSecureStorage throws corrupt',
       () async {
         final previous = FlutterSecureStoragePlatform.instance;
