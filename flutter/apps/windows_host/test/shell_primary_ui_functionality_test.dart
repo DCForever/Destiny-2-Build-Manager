@@ -5,13 +5,12 @@
 /// broken or blocked UI. See scratch `ui_functionality_issues.md` for the log.
 ///
 /// Coverage map (shell.nav destinations → cases in this file):
-/// - Loadouts: signed-out gate + CTA; signed-in list/filters/detail toggle
-/// - Build: create (auto-add type) → list/select → detail zones/chrome
-/// - Synergy: create → list → detail designation + identity fields
+/// - Catalog / Sets / Builds / Settings: shell destination labels + page keys
 /// - Sets: create → list → detail type/slots; search/type filters
-/// - Catalog: query/scope/mode/reload; select row → detail chrome
 /// - Settings: OAuth card, inventory sync, manifest refresh/status
-/// - Sign-in: loadouts CTA → Settings; seeded session signed-in chrome; fake OAuth
+/// - Sign-in: Settings OAuth chrome; seeded session; fake OAuth
+/// - Skipped (stale keys / wrong index): catalog primary filter + detail
+/// - Deleted (UI gone): legacy BuildsLibrary / SynergiesLibrary shell-mounted groups
 library;
 
 import 'dart:convert';
@@ -19,7 +18,6 @@ import 'dart:io';
 
 import 'package:destiny2_bungie/destiny2_bungie.dart';
 import 'package:destiny2_db/destiny2_db.dart';
-import 'package:destiny2_domain/destiny2_domain.dart';
 import 'package:destiny2_manifest/destiny2_manifest.dart';
 import 'package:destiny2_storage/destiny2_storage.dart';
 import 'package:destiny2_windows_host/app.dart';
@@ -134,38 +132,6 @@ Future<void> _selectNav(WidgetTester tester, int index) async {
 Future<void> _surface(WidgetTester tester) async {
   await tester.binding.setSurfaceSize(const Size(1400, 1000));
   addTearDown(() => tester.binding.setSurfaceSize(null));
-}
-
-/// Pump until one of [keys] is present or [maxFrames] elapses.
-///
-/// Uses [WidgetTester.runAsync] so real File I/O (loadout presentation tables)
-/// can complete under the test binding.
-Future<void> _pumpUntilAny(
-  WidgetTester tester,
-  List<Key> keys, {
-  int maxFrames = 60,
-}) async {
-  for (var i = 0; i < maxFrames; i++) {
-    for (final k in keys) {
-      if (find.byKey(k).evaluate().isNotEmpty) return;
-    }
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 20)),
-    );
-    await tester.pump(const Duration(milliseconds: 20));
-  }
-}
-
-/// Invoke a FilledButton by key even when partially clipped in a scroll view.
-Future<void> _pressFilled(WidgetTester tester, Key key) async {
-  final finder = find.byKey(key);
-  expect(finder, findsOneWidget);
-  await tester.ensureVisible(finder);
-  await _pump(tester);
-  final btn = tester.widget<FilledButton>(finder);
-  expect(btn.onPressed, isNotNull, reason: 'button $key disabled');
-  btn.onPressed!();
-  await _pump(tester);
 }
 
 void main() {
@@ -345,164 +311,6 @@ void main() {
     });
   });
 
-  group('build primary create flow (shell-mounted)',
-      skip: true, () {
-    testWidgets(
-        'Create with empty chips auto-adds selected type and shows detail chrome',
-        (tester) async {
-      await _surface(tester);
-      await tester.pumpWidget(Destiny2WindowsApp(services: services));
-      await _pump(tester);
-      await _selectNav(tester, 1);
-
-      // Empty library auto-expands create strip; only toggle if collapsed.
-      var createBtn = find.byKey(const Key('builds_create_button'));
-      if (createBtn.evaluate().isEmpty) {
-        final toggle = find.byKey(const Key('builds_create_toggle'));
-        expect(toggle, findsOneWidget);
-        await tester.ensureVisible(toggle);
-        await tester.tap(toggle);
-        await _pump(tester);
-        createBtn = find.byKey(const Key('builds_create_button'));
-      }
-      expect(createBtn, findsOneWidget);
-      expect(find.byKey(const Key('builds_create_step_class')), findsOneWidget);
-      expect(find.byKey(const Key('builds_create_step_synergy')), findsOneWidget);
-      expect(find.byKey(const Key('builds_create_step_name')), findsOneWidget);
-      expect(find.byKey(const Key('builds_create_synergy_type')), findsOneWidget);
-
-      // Product UX: Create auto-adds dropdown type when chips empty (not disabled).
-      // Domain still requires ≥1 synergy on write — satisfied by auto-add path.
-      final btn = tester.widget<FilledButton>(createBtn);
-      expect(
-        btn.onPressed,
-        isNotNull,
-        reason: 'Create should be tappable; auto-adds selected type',
-      );
-      // Document intentional design (not ISSUE-001 hard-disabled expectation).
-      expect(
-        find.byElementPredicate((e) {
-          final key = e.widget.key;
-          return key == const Key('builds_create_types_hint') ||
-              key == const Key('builds_create_synergy_chips');
-        }),
-        findsWidgets,
-      );
-
-      final nameField = find.byKey(const Key('builds_create_name'));
-      await tester.enterText(nameField, 'Shell UI Build');
-      await _pump(tester);
-      await _pressFilled(tester, const Key('builds_create_button'));
-      await _pumpUntilAny(tester, [
-        const Key('builds_list'),
-        const Key('builds_detail'),
-        const Key('builds_status'),
-      ]);
-
-      expect(find.byKey(const Key('builds_list')), findsOneWidget);
-      expect(find.text('Shell UI Build'), findsWidgets);
-      expect(find.byKey(const Key('builds_detail')), findsOneWidget);
-      expect(find.byKey(const Key('builds_detail_title')), findsOneWidget);
-      expect(find.byKey(const Key('builds_detail_class')), findsOneWidget);
-      expect(find.byKey(const Key('builds_detail_synergy_types')), findsOneWidget);
-      expect(find.byKey(const Key('builds_zone_identity')), findsOneWidget);
-      expect(find.byKey(const Key('builds_zone_loadout')), findsOneWidget);
-      expect(find.byKey(const Key('builds_zone_readiness')), findsOneWidget);
-      expect(find.byKey(const Key('builds_save_identity')), findsOneWidget);
-      expect(find.byKey(const Key('builds_slot_pins_list')), findsOneWidget);
-      expect(find.byKey(const Key('builds_subclass_kit_summary')), findsOneWidget);
-    });
-
-    testWidgets('Add another type chip path still creates via UI',
-        (tester) async {
-      await _surface(tester);
-      await tester.pumpWidget(Destiny2WindowsApp(services: services));
-      await _pump(tester);
-      await _selectNav(tester, 1);
-
-      if (find.byKey(const Key('builds_create_button')).evaluate().isEmpty) {
-        await tester.ensureVisible(find.byKey(const Key('builds_create_toggle')));
-        await tester.tap(find.byKey(const Key('builds_create_toggle')));
-        await _pump(tester);
-      }
-
-      final addBtn = find.byKey(const Key('builds_create_add_synergy'));
-      expect(addBtn, findsOneWidget);
-      await tester.ensureVisible(addBtn);
-      await tester.tap(addBtn);
-      await _pump(tester);
-      expect(find.byKey(const Key('builds_create_synergy_chips')), findsOneWidget);
-
-      await tester.enterText(
-        find.byKey(const Key('builds_create_name')),
-        'Chip Path Build',
-      );
-      await _pump(tester);
-      await _pressFilled(tester, const Key('builds_create_button'));
-      await _pumpUntilAny(tester, [
-        const Key('builds_list'),
-        const Key('builds_detail'),
-      ]);
-
-      expect(find.byKey(const Key('builds_list')), findsOneWidget);
-      expect(find.text('Chip Path Build'), findsWidgets);
-      expect(find.byKey(const Key('builds_detail')), findsOneWidget);
-    });
-  });
-
-  group('synergy primary create/list/detail (shell-mounted)',
-      skip: true, () {
-    testWidgets('create synergy appears in list with designation detail',
-        (tester) async {
-      await _surface(tester);
-      await tester.pumpWidget(Destiny2WindowsApp(services: services));
-      await _pump(tester);
-      await _selectNav(tester, 2);
-
-      expect(find.byKey(const Key('synergies_list_empty')), findsOneWidget);
-      expect(find.byKey(const Key('synergies_search')), findsOneWidget);
-      expect(find.byKey(const Key('synergies_type_filters')), findsOneWidget);
-
-      if (find.byKey(const Key('synergies_create_button')).evaluate().isEmpty) {
-        await tester.tap(find.byKey(const Key('synergies_create_toggle')));
-        await _pump(tester);
-      }
-      expect(find.byKey(const Key('synergies_create_button')), findsOneWidget);
-      expect(find.byKey(const Key('synergies_create_name')), findsOneWidget);
-      expect(find.byKey(const Key('synergies_create_type')), findsOneWidget);
-      expect(find.byKey(const Key('synergies_create_subtype')), findsOneWidget);
-
-      await tester.enterText(
-        find.byKey(const Key('synergies_create_name')),
-        'Shell Melee Combo',
-      );
-      await tester.enterText(
-        find.byKey(const Key('synergies_create_subtype')),
-        'Base',
-      );
-      await tester.tap(find.byKey(const Key('synergies_create_button')));
-      await _pump(tester);
-
-      expect(find.byKey(const Key('synergies_list')), findsOneWidget);
-      expect(find.text('Shell Melee Combo'), findsWidgets);
-      expect(find.byKey(const Key('synergies_detail')), findsOneWidget);
-      expect(find.byKey(const Key('synergies_detail_designation')), findsOneWidget);
-      expect(find.byKey(const Key('synergies_designation_locked')), findsOneWidget);
-      expect(find.byKey(const Key('synergies_edit_name')), findsOneWidget);
-      expect(find.byKey(const Key('synergies_save_identity')), findsOneWidget);
-      expect(find.byKey(const Key('synergies_delete_button')), findsOneWidget);
-      // Links panel present (empty offline).
-      expect(
-        find.byElementPredicate((e) {
-          final key = e.widget.key;
-          return key == const Key('synergies_links_empty') ||
-              key == const Key('synergies_links_list');
-        }),
-        findsWidgets,
-      );
-    });
-  });
-
   group('sets primary create/list/detail (shell-mounted)', () {
     testWidgets('weapon set shows non-armor thin detail', (tester) async {
       await _surface(tester);
@@ -570,7 +378,9 @@ void main() {
     });
   });
 
-  // Catalog is back in shell; host smoke covers primary path. Keep this suite skipped (legacy shell-mounted assertions).
+  // Keep skipped: asserts legacy keys (catalog_query / catalog_list / scope_chip_*)
+  // and nav index 4; live CatalogPage chrome differs. Host catalog smoke covers
+  // the mounted path. Unskip only with a rewrite against current keys.
   group('catalog primary filter + detail',
       skip: true, () {
     testWidgets('query, mode, scope, reload and select row show detail',

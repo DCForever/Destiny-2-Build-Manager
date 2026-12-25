@@ -279,16 +279,19 @@ void main() {
     expect(find.byKey(const Key('sets_owned_compare_signed_out')), findsOneWidget);
   });
 
-  // Sets is mounted on shell nav (Catalog · Sets · Settings); page tests cover SetsLibraryPage.
+  // Sets is mounted on shell nav (Catalog · Sets · Builds · Settings).
   testWidgets(
     'US3 Sets nav destination shows library page',
-    skip: true,
     (tester) async {
       await tester.pumpWidget(
         Destiny2WindowsApp(services: services),
       );
       await _pumpFrames(tester);
       expect(find.text('Catalog'), findsWidgets);
+      expect(find.text('Sets'), findsWidgets);
+      await tester.tap(find.text('Sets'));
+      await _pumpFrames(tester);
+      expect(find.byKey(const Key('sets_library_search')), findsOneWidget);
     },
   );
 
