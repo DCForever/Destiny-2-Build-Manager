@@ -1,6 +1,8 @@
 /// BUG-20261218-022 regression: the Optimize armor pool should come from the
 /// live inventory sync (local Drift copy) when a sync exists.
 ///
+/// FEAT-20261224-033: pool reuses the host [AppDatabase] (no second open).
+///
 /// Daniel, Dec 19, 2026 2:25 PM ET: "Live inventory replaces the CSV".
 /// Local database only; no Bungie calls.
 library;
@@ -8,12 +10,12 @@ library;
 import 'dart:io';
 
 import 'package:destiny2_db/destiny2_db.dart';
-import 'package:destiny2_domain/destiny2_domain.dart';
 import 'package:destiny2_storage/destiny2_storage.dart';
 import 'package:destiny2_windows_host/builds_mock/builds_mock_controller.dart';
 import 'package:destiny2_windows_host/builds_mock/builds_mock_models.dart';
 import 'package:destiny2_windows_host/builds_mock/builds_mock_page.dart';
 import 'package:destiny2_windows_host/optimize/builds_optimize_controller.dart';
+import 'package:destiny2_windows_host/optimize/builds_optimize_inventory_pool.dart';
 import 'package:destiny2_windows_host/theme/flap_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -65,9 +67,15 @@ Future<Directory> _tempRoot(WidgetTester tester) async {
 }
 
 /// Seed the local synced inventory: one Warlock armor per slot, ids synced-*.
-Future<void> _seedSyncedInventory(WidgetTester tester, StorageRoot root) async {
+///
+/// Returns the open host [AppDatabase] (caller owns lifetime / close).
+Future<AppDatabase> _seedSyncedInventory(
+  WidgetTester tester,
+  StorageRoot root,
+) async {
+  late AppDatabase db;
   await tester.runAsync(() async {
-    final db = await openAppDatabaseGuarded(root.appDbPath);
+    db = await openAppDatabaseGuarded(root.appDbPath);
     final user = await ensureUser(
       db,
       bungieMembershipId: 'synthetic-local-user',
@@ -90,8 +98,11 @@ Future<void> _seedSyncedInventory(WidgetTester tester, StorageRoot root) async {
       ],
       now: '2026-12-18T00:00:00Z',
     );
+  });
+  addTearDown(() async {
     await db.close();
   });
+  return db;
 }
 
 Future<void> _writeCsvCache(WidgetTester tester, StorageRoot root) async {
@@ -164,14 +175,81 @@ Future<void> _openArmorPoolTab(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test(
+      'FEAT-033 loadSyncedArmorPoolItems uses injected AppDatabase, '
+      'opens no new connection, and leaves the host DB open', () async {
+    // On main the pool called openAppDatabaseGuarded + close itself. After
+    // FEAT-033 it takes the host [AppDatabase] and must not open or close.
+    // Source guard below fails on main; this case proves armor still loads.
+    final hostDb = AppDatabase.memory();
+    addTearDown(hostDb.close);
+
+    final user = await ensureUser(
+      hostDb,
+      bungieMembershipId: 'synthetic-local-user',
+      membershipType: 0,
+    );
+    var i = 0;
+    await replaceInventoryBatch(
+      hostDb,
+      user.id,
+      items: [
+        for (final e in _buckets.entries)
+          InventoryItemRecord(
+            instanceId: 'synced-${e.key}',
+            itemHash: 30000 + (i++),
+            bucket: e.value,
+            location: 'vault',
+            statValues: const {'Weapons': 20, 'Health': 15},
+            syncedAt: '2026-12-18T00:00:00Z',
+          ),
+      ],
+      now: '2026-12-18T00:00:00Z',
+    );
+
+    final items = await loadSyncedArmorPoolItems(db: hostDb);
+
+    expect(
+      items?.map((e) => e.instanceId).toSet(),
+      {for (final k in _buckets.keys) 'synced-$k'},
+      reason: 'FEAT-033: pool still loads seeded synced armor from the host DB',
+    );
+
+    // Lifetime stays with the host — pool must not close.
+    final stillThere = await findLastSyncedBungieUser(hostDb);
+    expect(
+      stillThere?.bungieMembershipId,
+      'synthetic-local-user',
+      reason: 'FEAT-033: host AppDatabase remains open after pool load',
+    );
+  });
+
+  test('FEAT-033 pool source must not open or close a database', () {
+    // Fails on main: builds_optimize_inventory_pool.dart:38-41 opened via
+    // openAppDatabaseGuarded and closed in finally.
+    final src = File(
+      'lib/optimize/builds_optimize_inventory_pool.dart',
+    ).readAsStringSync();
+    expect(
+      src.contains('openAppDatabaseGuarded'),
+      isFalse,
+      reason: 'FEAT-033: pool must reuse the host DB, not openAppDatabaseGuarded',
+    );
+    expect(
+      RegExp(r'\.close\s*\(').hasMatch(src),
+      isFalse,
+      reason: 'FEAT-033: pool must not close the host AppDatabase',
+    );
+  });
+
   testWidgets(
       'Optimize pool comes from synced inventory when a sync exists and no CSV is imported',
       (tester) async {
     final root = StorageRoot(basePath: (await _tempRoot(tester)).path);
-    await _seedSyncedInventory(tester, root);
+    final hostDb = await _seedSyncedInventory(tester, root);
     final controller = _buildsController();
     addTearDown(controller.dispose);
-    final optimize = BuildsOptimizeController();
+    final optimize = BuildsOptimizeController()..appDatabase = hostDb;
     addTearDown(optimize.dispose);
     await _openArmorPoolTab(tester, controller, optimize, root);
 
@@ -197,7 +275,7 @@ void main() {
       'synced inventory replaces an imported DIM Armor CSV in the Optimize pool',
       (tester) async {
     final root = StorageRoot(basePath: (await _tempRoot(tester)).path);
-    await _seedSyncedInventory(tester, root);
+    final hostDb = await _seedSyncedInventory(tester, root);
     await _writeCsvCache(tester, root);
     final controller = _buildsController();
     addTearDown(controller.dispose);
@@ -207,7 +285,7 @@ void main() {
         final result = await DimArmorCsvImporter(root: root).loadCache();
         return result.isOk ? result.items : null;
       },
-    );
+    )..appDatabase = hostDb;
     addTearDown(optimize.dispose);
     await _openArmorPoolTab(tester, controller, optimize, root);
 
@@ -275,27 +353,25 @@ void main() {
       'loading the Optimize pool from a sync does not write inventory rows',
       (tester) async {
     final root = StorageRoot(basePath: (await _tempRoot(tester)).path);
-    await _seedSyncedInventory(tester, root);
+    final hostDb = await _seedSyncedInventory(tester, root);
 
     late int itemCountBefore;
     late int syncVersionBefore;
     await tester.runAsync(() async {
-      final db = await openAppDatabaseGuarded(root.appDbPath);
-      final user = await findLastSyncedBungieUser(db);
+      final user = await findLastSyncedBungieUser(hostDb);
       expect(
         user?.bungieMembershipId,
         'synthetic-local-user',
         reason: 'setup: synced synthetic user present',
       );
-      final status = await getInventoryStatus(db, user!.id);
+      final status = await getInventoryStatus(hostDb, user!.id);
       itemCountBefore = status!.itemCount;
       syncVersionBefore = status.syncVersion;
-      await db.close();
     });
 
     final controller = _buildsController();
     addTearDown(controller.dispose);
-    final optimize = BuildsOptimizeController();
+    final optimize = BuildsOptimizeController()..appDatabase = hostDb;
     addTearDown(optimize.dispose);
     await _openArmorPoolTab(tester, controller, optimize, root);
 
@@ -306,9 +382,8 @@ void main() {
     );
 
     await tester.runAsync(() async {
-      final db = await openAppDatabaseGuarded(root.appDbPath);
-      final user = await findLastSyncedBungieUser(db);
-      final status = await getInventoryStatus(db, user!.id);
+      final user = await findLastSyncedBungieUser(hostDb);
+      final status = await getInventoryStatus(hostDb, user!.id);
       expect(
         status!.itemCount,
         itemCountBefore,
@@ -319,7 +394,6 @@ void main() {
         syncVersionBefore,
         reason: 'BUG-022: pool load must not bump inventory_sync_meta',
       );
-      await db.close();
     });
   });
 }
