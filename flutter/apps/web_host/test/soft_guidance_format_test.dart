@@ -1,5 +1,5 @@
 import 'package:destiny2_domain/destiny2_domain.dart';
-import 'package:destiny2_web_host/compose/soft_guidance_format.dart';
+import 'package:destiny2_app/destiny2_app.dart';
 import 'package:test/test.dart';
 
 void main() {
