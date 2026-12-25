@@ -100,7 +100,9 @@ flutter run -d windows `
 ```powershell
 flutter test
 # Sets library slice:
-flutter test test/set_slot_mapping_test.dart test/sets_library_page_test.dart
+# set slot mapping lives in destiny2_domain (from flutter/ Melos root):
+#   dart test packages/domain/test/set_slot_mapping_test.dart
+flutter test test/sets_library_page_test.dart
 # Live Builds path is BuildsMockPage (legacy BuildsLibraryPage / SynergiesLibraryPage deleted):
 flutter test test/builds_mock_page_test.dart test/shell_nav_loadouts_test.dart
 # Armor optimizer controller + format (DART-036; OptimizerWorkspace deleted):

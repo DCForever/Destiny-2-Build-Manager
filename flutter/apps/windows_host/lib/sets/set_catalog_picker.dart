@@ -4,13 +4,13 @@ import 'package:destiny2_app/destiny2_app.dart'
         isArmorBoardSlot,
         selectedPerksFromInstance;
 import 'package:destiny2_db/destiny2_db.dart';
+import 'package:destiny2_domain/destiny2_domain.dart';
 import 'package:destiny2_manifest/destiny2_manifest.dart';
 import 'package:flutter/material.dart';
 
 import '../catalog/owned_catalog_bridge.dart';
 import '../host_bootstrap.dart';
 import '../widgets/entity_icon.dart';
-import 'set_slot_mapping.dart';
 import 'sets_library_controller.dart';
 
 
