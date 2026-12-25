@@ -50,7 +50,6 @@ export const NEW_UI_OUTSIDE_ALLOWLIST = [
   "flutter/packages/domain/lib/destiny2_domain.dart",
   "flutter/packages/domain/lib/src/dim_loadouts/dim_share_url.dart",
   "flutter/packages/domain/lib/src/dim_loadouts/match_cached_dim_loadout.dart",
-  "flutter/packages/domain/lib/src/pilot_review/pilot_review.dart",
 ];
 
 /** Prefix/glob allow for builds_mock entry files. */
