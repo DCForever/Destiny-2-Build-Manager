@@ -1,12 +1,14 @@
-import 'package:destiny2_domain/destiny2_domain.dart';
-
-/// Pure set-slot helpers for Sets library UI (DART-030).
+/// Pure set-slot helpers for Sets library UI (shared Windows + web).
 ///
 /// Parity with product `slotsForSetType` / catalog bucket maps in
 /// `src/lib/catalog/setPlacementFromHit.ts` and `src/lib/sets/schemas.ts`.
 ///
-/// [slotsForSetType] / [isSlotValidForSetType] come from `destiny2_domain`
-/// (set composition constraints).
+/// [slotsForSetType] / [isSlotValidForSetType] live in
+/// [destiny_set_constraints.dart] (set composition constraints).
+library;
+
+import '../models/equipment.dart';
+import 'destiny_set_constraints.dart';
 
 String _normalizeBucketKey(String raw) {
   return raw.trim().toLowerCase().replaceAllMapped(
@@ -36,14 +38,9 @@ String? mapCatalogBucketToSetSlot(String? catalogSlot, SetType setType) {
         'heavy': 'heavy',
       };
       final mapped = weaponMap[bare] ?? weaponMap[compact] ?? weaponMap[key];
-      if (mapped != null) {
-        if (setType == SetType.pair) {
-          // Pair exotic weapon fill still uses exotic_weapon as storage slot when
-          // picking exotics; bucket map is useful for weapon-type sets.
-          return mapped;
-        }
-        return mapped;
-      }
+      if (mapped != null) return mapped;
+      // Pair exotic weapon fill still uses exotic_weapon as storage slot when
+      // picking exotics; bucket map is useful for weapon-type sets.
       if (setType == SetType.pair &&
           (bare.contains('exotic') || key.contains('exotic'))) {
         return EquipmentSlot.exoticWeapon.wireName;

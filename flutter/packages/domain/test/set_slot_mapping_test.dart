@@ -1,6 +1,5 @@
 import 'package:destiny2_domain/destiny2_domain.dart';
-import 'package:destiny2_windows_host/sets/set_slot_mapping.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'package:test/test.dart';
 
 void main() {
   group('slotsForSetType', () {
@@ -73,6 +72,56 @@ void main() {
       expect(mapCatalogBucketToSetSlot('Gauntlets', SetType.armor), 'arms');
       expect(mapCatalogBucketToSetSlot('Chest Armor', SetType.armor), 'chest');
       expect(mapCatalogBucketToSetSlot('Class Item', SetType.armor), 'class_item');
+    });
+
+    test('pair Kinetic maps to primary; exotic label maps to exotic_weapon', () {
+      expect(
+        mapCatalogBucketToSetSlot('Kinetic', SetType.pair),
+        'primary',
+      );
+      expect(
+        mapCatalogBucketToSetSlot('Exotic Weapon', SetType.pair),
+        'exotic_weapon',
+      );
+    });
+
+    test('fashion wire names and spaced labels map to FashionSlot', () {
+      expect(
+        mapCatalogBucketToSetSlot('ghost', SetType.fashion),
+        'ghost',
+      );
+      expect(
+        mapCatalogBucketToSetSlot('shader ornament', SetType.fashion),
+        'shader_ornament',
+      );
+      expect(
+        mapCatalogBucketToSetSlot('Helmet', SetType.fashion),
+        isNull,
+      );
+    });
+  });
+
+  group('catalogBucketLabelsForSetSlot', () {
+    test('pair exotic slots have no bucket facet constraint', () {
+      expect(catalogBucketLabelsForSetSlot('exotic_weapon'), isEmpty);
+      expect(catalogBucketLabelsForSetSlot('exotic_armor'), isEmpty);
+    });
+  });
+
+  group('setSlotDisplayLabel', () {
+    test('fashion slots use Windows human labels (not raw wire names)', () {
+      expect(setSlotDisplayLabel('shader_ornament'), 'Shader / Ornament');
+      expect(setSlotDisplayLabel('ghost'), 'Ghost');
+      expect(setSlotDisplayLabel('sparrow'), 'Sparrow');
+      expect(setSlotDisplayLabel('ship'), 'Ship');
+      expect(setSlotDisplayLabel('emblem'), 'Emblem');
+      expect(setSlotDisplayLabel('finisher'), 'Finisher');
+    });
+
+    test('combat and exotic slots keep title labels', () {
+      expect(setSlotDisplayLabel('primary'), 'Primary');
+      expect(setSlotDisplayLabel('exotic_weapon'), 'Exotic Weapon');
+      expect(setSlotDisplayLabel('class_item'), 'Class Item');
     });
   });
 

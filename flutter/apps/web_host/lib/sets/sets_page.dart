@@ -22,7 +22,6 @@ import 'package:jaspr/jaspr.dart';
 import '../builds/builds_page.dart' show BuildsPage;
 import '../catalog/owned_catalog_bridge.dart';
 import '../compose/compose_styles.dart';
-import '../compose/set_slot_mapping.dart';
 import 'sets_controller.dart';
 
 /// Optional plug → stats resolver (raw item defs when available on host).

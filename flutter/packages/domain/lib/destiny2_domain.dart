@@ -38,6 +38,9 @@ export 'src/evaluators/destiny_build_constraints.dart';
 // Set composition hard constraints (BR-SLOT-008/009 / DBR-CMP-007 kit hygiene)
 export 'src/evaluators/destiny_set_constraints.dart';
 
+// Catalog bucket ↔ set slot mapping + display labels (Sets UI, shared hosts)
+export 'src/evaluators/set_slot_mapping.dart';
+
 // Set package minimum occupancy (DBR-CMP-008–010 / BR-SLOT-011–014)
 export 'src/evaluators/set_minimum_occupancy.dart';
 
