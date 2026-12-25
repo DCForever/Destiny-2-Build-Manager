@@ -1,11 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:destiny2_app/destiny2_app.dart'
+    show decodeBungieTokens, encodeBungieTokens;
 import 'package:destiny2_bungie/destiny2_bungie.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path/path.dart' as p;
-
-import 'token_codec.dart';
 
 /// Secure persistence port for [BungieTokens] (DART-023).
 ///

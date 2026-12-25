@@ -24,6 +24,7 @@ export 'src/improvement_suggestions.dart';
 export 'src/library_filters.dart';
 export 'src/manifest_readiness.dart';
 export 'src/mappers.dart';
+export 'src/oauth/token_codec.dart';
 export 'src/optimizer_constraints_json.dart';
 export 'src/optimizer_isolate.dart';
 export 'src/optimizer_use_cases.dart';

@@ -1,10 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:destiny2_app/destiny2_app.dart'
+    show decodeBungieTokens, encodeBungieTokens;
 import 'package:destiny2_bungie/destiny2_bungie.dart';
 import 'package:destiny2_db/destiny2_db.dart';
 import 'package:destiny2_storage/destiny2_storage.dart';
-import 'package:destiny2_windows_host/auth/token_codec.dart';
 import 'package:destiny2_windows_host/auth/token_store.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
@@ -153,15 +154,59 @@ void main() {
 
   group('token codec', () {
     test('round-trips BungieTokens', () {
-      final tokens = sampleTokens();
-      final encoded = encodeBungieTokens(tokens);
-      final decoded = decodeBungieTokens(encoded);
-      expect(decoded, isNotNull);
-      expect(decoded!.accessToken, tokens.accessToken);
-      expect(decoded.refreshToken, tokens.refreshToken);
-      expect(decoded.bungieMembershipId, tokens.bungieMembershipId);
-      expect(decoded.expiresAt.toUtc(), tokens.expiresAt.toUtc());
-      expect(decoded.refreshExpiresAt.toUtc(), tokens.refreshExpiresAt.toUtc());
+      final tokens = sampleTokens(
+        access: 'rt-acc-fake',
+        refresh: 'rt-ref-fake',
+        membership: 'rt-memb-1',
+      );
+      final decoded = decodeBungieTokens(encodeBungieTokens(tokens));
+      expect(decoded?.accessToken, 'rt-acc-fake');
+      expect(decoded?.refreshToken, 'rt-ref-fake');
+      expect(decoded?.bungieMembershipId, 'rt-memb-1');
+      expect(decoded?.expiresAt.toUtc(), DateTime.utc(2026, 7, 24, 13));
+      expect(decoded?.refreshExpiresAt.toUtc(), DateTime.utc(2026, 10, 22, 12));
+    });
+
+    test('encode uses stable storage keys (wire format)', () {
+      final tokens = sampleTokens(
+        access: 'wire-acc-fake',
+        refresh: 'wire-ref-fake',
+        membership: 'wire-memb-1',
+      );
+      final map = jsonDecode(encodeBungieTokens(tokens)) as Map<String, dynamic>;
+      expect(map.keys.toList()..sort(), [
+        'access_token',
+        'expires_at',
+        'membership_id',
+        'refresh_expires_at',
+        'refresh_token',
+      ]);
+      expect(map['access_token'], 'wire-acc-fake');
+      expect(map['refresh_token'], 'wire-ref-fake');
+      expect(map['membership_id'], 'wire-memb-1');
+      expect(map['expires_at'], '2026-07-24T13:00:00.000Z');
+      expect(map['refresh_expires_at'], '2026-10-22T12:00:00.000Z');
+    });
+
+    test('decodes frozen historical storage payload', () {
+      // Pins on-disk / Credential Locker JSON shape used before codec consolidation.
+      const frozen =
+          '{"access_token":"hist-acc-fake","refresh_token":"hist-ref-fake",'
+          '"expires_at":"2026-07-24T13:00:00.000Z",'
+          '"refresh_expires_at":"2026-10-22T12:00:00.000Z",'
+          '"membership_id":"hist-memb-9"}';
+      final decoded = decodeBungieTokens(frozen);
+      expect(decoded?.accessToken, 'hist-acc-fake');
+      expect(decoded?.refreshToken, 'hist-ref-fake');
+      expect(decoded?.bungieMembershipId, 'hist-memb-9');
+      expect(
+        decoded?.expiresAt.toUtc().toIso8601String(),
+        '2026-07-24T13:00:00.000Z',
+      );
+      expect(
+        decoded?.refreshExpiresAt.toUtc().toIso8601String(),
+        '2026-10-22T12:00:00.000Z',
+      );
     });
 
     test('corrupt JSON returns null', () {
@@ -172,29 +217,30 @@ void main() {
     });
 
     test('empty refresh_token still decodes (Bungie Public clients)', () {
-      final tokens = sampleTokens(refresh: '');
-      final encoded = encodeBungieTokens(tokens);
-      final decoded = decodeBungieTokens(encoded);
-      expect(decoded, isNotNull);
-      expect(decoded!.accessToken, tokens.accessToken);
-      expect(decoded.refreshToken, isEmpty);
-      expect(decoded.bungieMembershipId, tokens.bungieMembershipId);
+      final tokens = sampleTokens(
+        access: 'empty-ref-acc-fake',
+        refresh: '',
+        membership: 'empty-ref-memb',
+      );
+      final decoded = decodeBungieTokens(encodeBungieTokens(tokens));
+      expect(decoded?.accessToken, 'empty-ref-acc-fake');
+      expect(decoded?.refreshToken.length, 0);
+      expect(decoded?.bungieMembershipId, 'empty-ref-memb');
     });
 
     test('omitted refresh_token key still decodes', () {
       final now = DateTime.utc(2026, 7, 24, 12);
       final raw = jsonEncode({
-        'access_token': 'acc-only',
+        'access_token': 'omit-ref-acc-fake',
         'expires_at': now.add(const Duration(hours: 1)).toIso8601String(),
         'refresh_expires_at':
             now.add(const Duration(hours: 1)).toIso8601String(),
-        'membership_id': 'm-only',
+        'membership_id': 'omit-ref-memb',
       });
       final decoded = decodeBungieTokens(raw);
-      expect(decoded, isNotNull);
-      expect(decoded!.accessToken, 'acc-only');
-      expect(decoded.refreshToken, isEmpty);
-      expect(decoded.bungieMembershipId, 'm-only');
+      expect(decoded?.accessToken, 'omit-ref-acc-fake');
+      expect(decoded?.refreshToken, isEmpty);
+      expect(decoded?.bungieMembershipId, 'omit-ref-memb');
     });
   });
 
