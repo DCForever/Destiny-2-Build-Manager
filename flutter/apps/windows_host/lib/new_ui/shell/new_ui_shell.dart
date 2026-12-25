@@ -1,3 +1,4 @@
+import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/new_ui_tokens.dart';
@@ -34,12 +35,15 @@ class NewUiShell extends StatelessWidget {
           indicatorColor: tokens.signalDim,
           selectedIconTheme: IconThemeData(color: tokens.signal),
           unselectedIconTheme: IconThemeData(color: tokens.muted),
-          selectedLabelTextStyle: TextStyle(
+          // Pin Inter via neonBody — bare TextStyle(color/size) leaves
+          // fontFamily null on NavigationRail's DefaultTextStyle (tofu /
+          // Ahem wrap at railWidth 80 under flutter_tester).
+          selectedLabelTextStyle: neonBody(
             color: tokens.signal,
             fontSize: 12,
             fontWeight: FontWeight.w600,
           ),
-          unselectedLabelTextStyle: TextStyle(
+          unselectedLabelTextStyle: neonBody(
             color: tokens.muted,
             fontSize: 12,
           ),
