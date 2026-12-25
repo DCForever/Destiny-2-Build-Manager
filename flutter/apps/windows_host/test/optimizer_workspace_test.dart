@@ -10,8 +10,6 @@ import 'package:destiny2_windows_host/auth/browser_launcher.dart';
 import 'package:destiny2_windows_host/auth/token_store.dart';
 import 'package:destiny2_windows_host/host_bootstrap.dart';
 import 'package:destiny2_windows_host/optimizer/optimizer_controller.dart';
-import 'package:destiny2_windows_host/optimizer/optimizer_format.dart';
-import 'package:destiny2_windows_host/optimizer/optimizer_workspace.dart';
 import 'package:destiny2_windows_host/sets/sets_library_controller.dart';
 import 'package:destiny2_windows_host/sets/sets_library_page.dart';
 import 'package:destiny2_windows_host/theme/flap_theme.dart';
@@ -165,7 +163,8 @@ void main() {
   }
 
   group('US1 Find kits never writes', () {
-    testWidgets('advisory caption present on armor set', (tester) async {
+    testWidgets('armor set uses board Optimize, not inline workspace',
+        (tester) async {
       final pair = await pumpSetsWithOptimizer(tester);
       final uid = await pair.sets.resolveLibraryUserId();
       await createUserSet(
@@ -181,7 +180,7 @@ void main() {
       await pair.sets.selectSet('armor-1');
       await _pumpFrames(tester);
 
-      // Armor Sets MVP: optimizer is board-modal only (not inline workspace).
+      // Armor Sets MVP: optimizer is board-modal only (OptimizerWorkspace deleted).
       expect(find.byKey(const Key('optimizer_workspace')), findsNothing);
       expect(find.byKey(const Key('sets_open_board')), findsOneWidget);
       expect(
@@ -195,13 +194,7 @@ void main() {
       expect(find.byKey(const Key('sets_optimize_primary')), findsOneWidget);
     });
 
-    testWidgets('Find kits shows suggestions without writing set items',
-        (tester) async {
-      // Legacy OptimizerWorkspace still used by Finish embed; drive it
-      // directly with injectable candidates (board path overwrites inject).
-      await tester.binding.setSurfaceSize(const Size(1200, 1400));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-
+    test('findKits shows combinations without writing set items', () async {
       final sets = SetsLibraryController(
         db: services.db,
         session: services.oauthSession,
@@ -226,34 +219,8 @@ void main() {
       );
       optimizer.bindTargetSet(setId: 'armor-empty', setName: 'Empty Armor');
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildFlapTheme(),
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: OptimizerWorkspace(controller: optimizer),
-            ),
-          ),
-        ),
-      );
-      await _pumpFrames(tester);
-
-      expect(find.byKey(const Key('optimizer_workspace')), findsOneWidget);
-      expect(find.byKey(const Key('optimizer_advisory')), findsOneWidget);
-      expect(find.text(kOptimizerAdvisoryCaption), findsOneWidget);
-
-      await tester.ensureVisible(find.byKey(const Key('optimizer_find_kits')));
-      await _pumpFrames(tester);
-      await tester.tap(find.byKey(const Key('optimizer_find_kits')));
-      await _pumpFrames(tester);
-      await tester.pump(const Duration(milliseconds: 100));
-      await _pumpFrames(tester);
-
+      await optimizer.findKits();
       expect(optimizer.combinations, isNotEmpty);
-      await tester.ensureVisible(
-        find.byKey(const Key('optimizer_suggestion_0')),
-      );
-      expect(find.byKey(const Key('optimizer_suggestion_0')), findsOneWidget);
 
       final detail = await getSetDetail(services.db, uid, 'armor-empty');
       expect(detail!.activeItems, isEmpty);
@@ -266,7 +233,7 @@ void main() {
       sets.dispose();
     });
 
-    testWidgets('weapon set hides optimizer workspace', (tester) async {
+    testWidgets('weapon set does not mount optimizer workspace', (tester) async {
       final pair = await pumpSetsWithOptimizer(tester);
       final uid = await pair.sets.resolveLibraryUserId();
       await createUserSet(
@@ -287,143 +254,6 @@ void main() {
   });
 
   group('US2 confirm apply / cancel', () {
-    testWidgets('cancel confirm leaves set unchanged', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1200, 1400));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-
-      final sets = SetsLibraryController(
-        db: services.db,
-        session: services.oauthSession,
-        inventorySync: services.inventorySync,
-      );
-      final optimizer = OptimizerController(
-        db: services.db,
-        resolveUserId: () => sets.resolveLibraryUserId(),
-        optimizeRunner: (req) async => optimizeArmorLocal(req),
-        initialCandidates: fixtureBoard(),
-        initialHasInventory: true,
-      );
-      final uid = await sets.resolveLibraryUserId();
-      await createUserSet(
-        services.db,
-        uid,
-        const CreateSetCommand(
-          id: 'armor-cancel',
-          name: 'Cancel Armor',
-          type: SetType.armor,
-        ),
-      );
-      optimizer.bindTargetSet(setId: 'armor-cancel', setName: 'Cancel Armor');
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildFlapTheme(),
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: OptimizerWorkspace(controller: optimizer),
-            ),
-          ),
-        ),
-      );
-      await _pumpFrames(tester);
-
-      await optimizer.findKits();
-      await _pumpFrames(tester);
-      expect(optimizer.combinations, isNotEmpty);
-
-      final detailBefore =
-          await getSetDetail(services.db, uid, 'armor-cancel');
-      expect(detailBefore!.activeItems, isEmpty);
-
-      await tester.ensureVisible(find.byKey(const Key('optimizer_apply_0')));
-      await tester.tap(find.byKey(const Key('optimizer_apply_0')));
-      await _pumpFrames(tester);
-      expect(find.byKey(const Key('optimizer_confirm_dialog')), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('optimizer_confirm_cancel')));
-      await _pumpFrames(tester);
-
-      final detail = await getSetDetail(services.db, uid, 'armor-cancel');
-      expect(detail!.activeItems, isEmpty);
-      expect(optimizer.pending, isNull);
-      expect(optimizer.status, contains('unchanged'));
-
-      optimizer.dispose();
-      sets.dispose();
-    });
-
-    testWidgets('confirm apply writes five armor slots', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1200, 1400));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-
-      final sets = SetsLibraryController(
-        db: services.db,
-        session: services.oauthSession,
-        inventorySync: services.inventorySync,
-      );
-      final optimizer = OptimizerController(
-        db: services.db,
-        resolveUserId: () => sets.resolveLibraryUserId(),
-        optimizeRunner: (req) async => optimizeArmorLocal(req),
-        initialCandidates: fixtureBoard(),
-        initialHasInventory: true,
-      );
-      final uid = await sets.resolveLibraryUserId();
-      await createUserSet(
-        services.db,
-        uid,
-        const CreateSetCommand(
-          id: 'armor-apply',
-          name: 'Apply Armor',
-          type: SetType.armor,
-        ),
-      );
-      optimizer.bindTargetSet(setId: 'armor-apply', setName: 'Apply Armor');
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildFlapTheme(),
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: OptimizerWorkspace(controller: optimizer),
-            ),
-          ),
-        ),
-      );
-      await _pumpFrames(tester);
-
-      await optimizer.findKits();
-      await _pumpFrames(tester);
-
-      // Pre-confirm: still empty
-      var detail = await getSetDetail(services.db, uid, 'armor-apply');
-      expect(detail!.activeItems, isEmpty);
-
-      await tester.ensureVisible(find.byKey(const Key('optimizer_apply_0')));
-      await tester.tap(find.byKey(const Key('optimizer_apply_0')));
-      await _pumpFrames(tester);
-
-      await tester.tap(find.byKey(const Key('optimizer_confirm_accept')));
-      await _pumpFrames(tester);
-      await tester.pump(const Duration(milliseconds: 100));
-      await _pumpFrames(tester);
-
-      detail = await getSetDetail(services.db, uid, 'armor-apply');
-      expect(detail!.activeItems, hasLength(5));
-      final slots = detail.activeItems.map((i) => i.slot).toSet();
-      expect(slots, {
-        'helmet',
-        'arms',
-        'chest',
-        'legs',
-        'class_item',
-      });
-      expect(optimizer.status, contains('Applied'));
-
-      optimizer.dispose();
-      sets.dispose();
-    });
-
     test('controller confirm-only: findKits does not write; confirm does',
         () async {
       final sets = SetsLibraryController(
@@ -559,8 +389,7 @@ void main() {
       sets.dispose();
     });
 
-    testWidgets('empty candidates surfaces empty guidance without write',
-        (tester) async {
+    test('empty candidates surfaces empty guidance without write', () async {
       final sets = SetsLibraryController(
         db: services.db,
         session: services.oauthSession,
@@ -574,20 +403,7 @@ void main() {
         initialHasInventory: false,
       );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildFlapTheme(),
-          home: Scaffold(
-            body: OptimizerWorkspace(controller: optimizer),
-          ),
-        ),
-      );
-      await _pumpFrames(tester);
-
-      await tester.tap(find.byKey(const Key('optimizer_find_kits')));
-      await _pumpFrames(tester);
-      await tester.pump(const Duration(milliseconds: 50));
-      await _pumpFrames(tester);
+      await optimizer.findKits();
 
       expect(optimizer.combinations, isEmpty);
       expect(optimizer.status, isNotNull);
