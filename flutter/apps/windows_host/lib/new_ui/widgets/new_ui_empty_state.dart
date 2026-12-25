@@ -110,6 +110,9 @@ class NewUiEmptyState extends StatelessWidget {
                           backgroundColor: tokens.signal,
                           foregroundColor: tokens.panel,
                           visualDensity: VisualDensity.compact,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(2),
+                          ),
                         ),
                         child: Text(primaryLabel!),
                       ),
@@ -121,6 +124,9 @@ class NewUiEmptyState extends StatelessWidget {
                           foregroundColor: tokens.foreground,
                           side: BorderSide(color: tokens.hairlineStrong),
                           visualDensity: VisualDensity.compact,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(2),
+                          ),
                         ),
                         child: Text(secondaryLabel!),
                       ),
