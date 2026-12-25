@@ -4,7 +4,7 @@
 
 > **Maintenance (required):** Update this file in the same change whenever you modify Flutter verification entrypoints, dry-run Apply flows, Driver capture, or related offline Bungie boundaries.
 
-**Last reviewed:** 2026-12-18 (Node web app removed; Flutter-only)
+**Last reviewed:** 2026-12-25 (FEAT-20261224-018: document ungated mobile_host + widgetbook tests)
 
 ---
 
@@ -56,10 +56,26 @@ node scripts/ci/check-synergy-coverage.mjs
 
 | Host | Path | Notes |
 |------|------|-------|
-| Windows Flutter | `flutter/apps/windows_host` | Primary desktop product |
+| Windows Flutter | `flutter/apps/windows_host` | Primary desktop product; `flutter test` gated in CI (`flutter · dart test`) |
 | Jaspr web | `flutter/apps/web_host` | Dart web host (not a Node app) |
-| Mobile Flutter | `flutter/apps/mobile_host` | Optional |
-| Widgetbook | `flutter/apps/widgetbook` | Component gallery |
+| Mobile Flutter | `flutter/apps/mobile_host` | Optional; **tests not run by CI (ungated)** — run locally |
+| Widgetbook | `flutter/apps/widgetbook` | Component gallery; **tests not run by CI (ungated)** — run locally |
+
+### Ungated host tests (local only)
+
+CI (`flutter · dart test`) runs package `dart test` for domain…ui_tokens, `flutter test` for `ui_flutter`, and `flutter test` for `windows_host` only. It does **not** run `mobile_host` or `widgetbook` tests. That exclusion is intentional for this ticket (docs-only; no new CI jobs).
+
+Run them locally from each app directory (Melos root is `flutter/`):
+
+```bash
+# mobile_host — measured 2026-12-25 on main@13e3a193: 12 passed
+cd flutter/apps/mobile_host && flutter test
+
+# widgetbook — measured 2026-12-25 on main@13e3a193: 21 passed
+cd flutter/apps/widgetbook && flutter test
+```
+
+Also useful locally: `flutter analyze` in those same directories.
 
 ---
 
