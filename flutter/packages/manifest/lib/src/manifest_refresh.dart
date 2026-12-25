@@ -70,6 +70,9 @@ class WindowsManifestRefresh implements ManifestRefreshApi {
       );
     }
 
+    // Stamp current version only after a successful rebuild so a failed
+    // refresh leaves the previous version pointer intact (fail-closed).
+    await service.writeCurrentVersion(version);
     return service.getStatus();
   }
 }

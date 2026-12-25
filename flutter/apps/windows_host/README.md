@@ -101,12 +101,8 @@ flutter run -d windows `
 flutter test
 # Sets library slice:
 flutter test test/set_slot_mapping_test.dart test/sets_library_page_test.dart
-# Synergy library slice:
-flutter test test/synergy_designation_test.dart test/synergies_library_page_test.dart
-# Builds identity + variant compose + soft guidance:
-flutter test test/build_identity_format_test.dart test/builds_library_page_test.dart
-flutter test test/variant_compose_format_test.dart test/variant_compose_page_test.dart
-flutter test test/soft_guidance_format_test.dart test/soft_guidance_page_test.dart
+# Live Builds path is BuildsMockPage (legacy BuildsLibraryPage / SynergiesLibraryPage deleted):
+flutter test test/builds_mock_page_test.dart test/shell_nav_loadouts_test.dart
 # Armor optimizer workspace (DART-036):
 flutter test test/optimizer_format_test.dart test/optimizer_workspace_test.dart
 # Apply-to-character lives on Builds mock (Equip panel / Copy DIM JSON panel retired).

@@ -5,10 +5,44 @@
 import { execSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 
+/**
+ * If `src[i]` opens a `'…'` / `"…"` literal, append it to `out` (optional)
+ * and return the index after the closing quote; otherwise return -1.
+ */
+function consumeStringLiteral(src, i, out) {
+  const q = src[i];
+  if (q !== "'" && q !== '"') return -1;
+  if (out) out.push(q);
+  let j = i + 1;
+  while (j < src.length && src[j] !== q) {
+    if (src[j] === "\\") {
+      if (out) out.push(src[j]);
+      j += 1;
+      if (j < src.length) {
+        if (out) out.push(src[j]);
+        j += 1;
+      }
+      continue;
+    }
+    if (out) out.push(src[j]);
+    j += 1;
+  }
+  if (j < src.length) {
+    if (out) out.push(src[j]);
+    j += 1;
+  }
+  return j;
+}
+
 export function stripComments(src) {
-  let out = "";
+  const out = [];
   let i = 0;
   while (i < src.length) {
+    const afterStr = consumeStringLiteral(src, i, out);
+    if (afterStr >= 0) {
+      i = afterStr;
+      continue;
+    }
     if (src[i] === "/" && src[i + 1] === "/") {
       i += 2;
       while (i < src.length && src[i] !== "\n") i += 1;
@@ -20,9 +54,9 @@ export function stripComments(src) {
       i += 2;
       continue;
     }
-    out += src[i++];
+    out.push(src[i++]);
   }
-  return out;
+  return out.join("");
 }
 
 const ASSERT_RE = /\b(expectLater|expect|verify|assert\w*)\s*\(/;
@@ -237,6 +271,11 @@ function findTestCallbackBodyOpen(clean, callStart) {
   let i = openParen + 1;
   let depth = 1;
   while (i < clean.length && depth > 0) {
+    const afterStr = consumeStringLiteral(clean, i, null);
+    if (afterStr >= 0) {
+      i = afterStr;
+      continue;
+    }
     const ch = clean[i];
     if (ch === "(") depth += 1;
     else if (ch === ")") {
@@ -252,17 +291,26 @@ function findTestCallbackBodyOpen(clean, callStart) {
 
 /**
  * Brace-match a `{` at bodyOpen; return end index of matching `}` or -1.
+ * String literals are skipped so `{` / `}` inside quotes do not affect depth
+ * (needed for expects like `contains('class AttachmentView {')`).
  * @param {string} clean
  * @param {number} bodyOpen
  */
 function findMatchingBraceEnd(clean, bodyOpen) {
   let brace = 0;
-  for (let j = bodyOpen; j < clean.length; j++) {
+  let j = bodyOpen;
+  while (j < clean.length) {
+    const afterStr = consumeStringLiteral(clean, j, null);
+    if (afterStr >= 0) {
+      j = afterStr;
+      continue;
+    }
     if (clean[j] === "{") brace += 1;
     else if (clean[j] === "}") {
       brace -= 1;
       if (brace === 0) return j;
     }
+    j += 1;
   }
   return -1;
 }
@@ -598,6 +646,361 @@ export function extractDartPublicTopLevelNames(src) {
   return names;
 }
 
+/**
+ * Exact deleted-production path forms: repo-relative and flutter/-relative.
+ * No prefix / substring / glob — callers must exact-match a quoted literal.
+ */
+export function deletedProductionPathExactForms(deletedProd) {
+  const forms = new Set();
+  for (const raw of deletedProd) {
+    const n = String(raw || "").replace(/\\/g, "/");
+    if (!n) continue;
+    forms.add(n);
+    if (n.startsWith("flutter/")) forms.add(n.slice("flutter/".length));
+  }
+  return forms;
+}
+
+/** Quoted string literal values from comment-stripped source (exact contents). */
+export function extractQuotedStringLiterals(cleanSrc) {
+  const out = [];
+  const re = /(['"])((?:\\.|(?!\1).)*)\1/g;
+  let m;
+  while ((m = re.exec(cleanSrc || ""))) {
+    out.push(m[2].replace(/\\(.)/g, "$1").replace(/\\/g, "/"));
+  }
+  return out;
+}
+
+/**
+ * True when comment-stripped text quotes a deleted production path exactly
+ * (repo-relative or relative to flutter/).
+ */
+export function textQuotesDeletedProductionPath(cleanSrc, deletedProd) {
+  const forms = deletedProductionPathExactForms(deletedProd);
+  if (!forms.size) return false;
+  for (const lit of extractQuotedStringLiterals(cleanSrc)) {
+    if (forms.has(lit)) return true;
+  }
+  return false;
+}
+
+/** @deprecated use textQuotesDeletedProductionPath */
+export function testQuotesDeletedProductionPath(cleanSrc, deletedProd) {
+  return textQuotesDeletedProductionPath(cleanSrc, deletedProd);
+}
+
+/**
+ * Consume one Dart string literal at `i` (optional r/R, ' "/ ''' / """, escapes).
+ * @returns {number} index after the literal, or -1
+ */
+export function consumeDartStringLiteral(src, i) {
+  if (i < 0 || i >= src.length) return -1;
+  let j = i;
+  let raw = false;
+  if ((src[j] === "r" || src[j] === "R") && (src[j + 1] === "'" || src[j + 1] === '"')) {
+    raw = true;
+    j += 1;
+  }
+  const q = src[j];
+  if (q !== "'" && q !== '"') return -1;
+  const triple = src[j + 1] === q && src[j + 2] === q;
+  if (triple) {
+    j += 3;
+    while (j < src.length) {
+      if (src[j] === q && src[j + 1] === q && src[j + 2] === q) return j + 3;
+      j += 1;
+    }
+    return -1;
+  }
+  j += 1;
+  while (j < src.length) {
+    if (!raw && src[j] === "\\") {
+      j += 2;
+      continue;
+    }
+    if (src[j] === q) return j + 1;
+    j += 1;
+  }
+  return -1;
+}
+
+/**
+ * Consume a Dart string expression: one or more adjacent string literals
+ * (whitespace-separated), e.g. `'x' 'path'` or `r'''a''' """b"""`.
+ * @returns {number} index after the expression, or -1
+ */
+export function consumeDartStringExpression(src, i) {
+  let end = consumeDartStringLiteral(src, i);
+  if (end < 0) return -1;
+  for (;;) {
+    let k = end;
+    while (k < src.length && /\s/.test(src[k])) k += 1;
+    const next = consumeDartStringLiteral(src, k);
+    if (next < 0) return end;
+    end = next;
+  }
+}
+
+/**
+ * Consume a named-arg value expression starting at `i` (just after `:`).
+ * Advances until the next `,` or `)` at paren/bracket/brace depth 0,
+ * skipping Dart string literals (so commas/parens inside quotes do not
+ * terminate). Handles nested (), [], {}, `+`, raw/triple/adjacent strings.
+ * @returns {number} index of the terminating `,`/`)`, or src.length
+ */
+export function consumeNamedArgValueExpression(src, i) {
+  let paren = 0;
+  let bracket = 0;
+  let brace = 0;
+  let j = i;
+  while (j < src.length) {
+    const afterStr = consumeDartStringLiteral(src, j);
+    if (afterStr >= 0) {
+      j = afterStr;
+      continue;
+    }
+    const ch = src[j];
+    if (ch === "(") {
+      paren += 1;
+      j += 1;
+      continue;
+    }
+    if (ch === "[") {
+      bracket += 1;
+      j += 1;
+      continue;
+    }
+    if (ch === "{") {
+      brace += 1;
+      j += 1;
+      continue;
+    }
+    if (ch === ")") {
+      if (paren === 0 && bracket === 0 && brace === 0) return j;
+      paren = Math.max(0, paren - 1);
+      j += 1;
+      continue;
+    }
+    if (ch === "]") {
+      if (paren === 0 && bracket === 0 && brace === 0) return j;
+      bracket = Math.max(0, bracket - 1);
+      j += 1;
+      continue;
+    }
+    if (ch === "}") {
+      if (paren === 0 && bracket === 0 && brace === 0) return j;
+      brace = Math.max(0, brace - 1);
+      j += 1;
+      continue;
+    }
+    if (
+      ch === "," &&
+      paren === 0 &&
+      bracket === 0 &&
+      brace === 0
+    ) {
+      return j;
+    }
+    j += 1;
+  }
+  return j;
+}
+
+/**
+ * Strip named args that are not the assert actual/matcher — at least
+ * `reason:` and `skip:`. Strips each as a whole expression (from `:` to the
+ * next depth-0 `,` or `)`), so parenthesized values, `+` concat, raw/triple/
+ * adjacent strings, and nested brackets cannot smuggle a deleted path.
+ */
+export function stripNonValueMatcherNamedArgs(src) {
+  const s = String(src || "");
+  const re = /\b(reason|skip)\s*:/gi;
+  let out = "";
+  let last = 0;
+  let m;
+  while ((m = re.exec(s))) {
+    out += s.slice(last, m.index);
+    let i = m.index + m[0].length;
+    while (i < s.length && /\s/.test(s[i])) i += 1;
+    const end = consumeNamedArgValueExpression(s, i);
+    last = end;
+    re.lastIndex = end;
+  }
+  out += s.slice(last);
+  return out;
+}
+
+/** @deprecated use stripNonValueMatcherNamedArgs */
+export function stripReasonNamedArgs(src) {
+  return stripNonValueMatcherNamedArgs(src);
+}
+
+/**
+ * Assert-line source for string-path credit: value / matcher expressions only.
+ * Drops non-value/matcher named args (`reason:`, `skip:`, …) and lines that
+ * are only a quoted string (optional comma).
+ */
+export function assertLineSourceForStringPathCredit(src) {
+  let s = stripNonValueMatcherNamedArgs(stripComments(src || ""));
+  // Lone string lines inside a multi-line expect are not value/matcher exprs.
+  s = s.replace(/^[ \t]*(?:r|R)?(['"])((?:\\.|(?!\1).)*)\1[ \t]*,?[ \t]*$/gm, "");
+  return s;
+}
+
+function normalizeDartLineForMatch(line) {
+  return stripComments(line || "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Line ranges (1-based, inclusive) of `test(` / `testWidgets(` callback bodies.
+ * Does not include `group(` — identical-assert padding and string-path credit
+ * must not widen past one test.
+ * @returns {{ start: number, end: number }[]}
+ */
+export function findDartTestCallbackBodyLineRanges(src) {
+  const clean = stripComments(src || "");
+  const ranges = [];
+  const openerRe = /\b(testWidgets|test)\s*\(/g;
+  let m;
+  while ((m = openerRe.exec(clean))) {
+    const bodyOpen = findTestCallbackBodyOpen(clean, m.index);
+    if (bodyOpen < 0) continue;
+    const bodyEnd = findMatchingBraceEnd(clean, bodyOpen);
+    if (bodyEnd < 0) continue;
+    ranges.push({
+      start: lineNumberAtIndex(clean, bodyOpen),
+      end: lineNumberAtIndex(clean, bodyEnd),
+    });
+    openerRe.lastIndex = bodyEnd + 1;
+  }
+  return ranges;
+}
+
+/**
+ * Bodies of `test(` / `testWidgets(` callbacks in comment-stripped source.
+ * Does not include `group(` (string-path credit must not widen past one test).
+ * @returns {string[]}
+ */
+export function findDartTestCallbackBodies(src) {
+  const clean = stripComments(src || "");
+  const bodies = [];
+  const openerRe = /\b(testWidgets|test)\s*\(/g;
+  let m;
+  while ((m = openerRe.exec(clean))) {
+    const bodyOpen = findTestCallbackBodyOpen(clean, m.index);
+    if (bodyOpen < 0) continue;
+    const bodyEnd = findMatchingBraceEnd(clean, bodyOpen);
+    if (bodyEnd < 0) continue;
+    bodies.push(clean.slice(bodyOpen, bodyEnd + 1));
+    openerRe.lastIndex = bodyEnd + 1;
+  }
+  return bodies;
+}
+
+/**
+ * Scope key for identical-assert padding: innermost test/testWidgets body
+ * containing `line`, or "__file__" when outside any body / unknown line.
+ * @param {number|null|undefined} line
+ * @param {{ start: number, end: number }[]} bodyRanges
+ */
+export function identicalAssertScopeKey(line, bodyRanges) {
+  if (line == null || !bodyRanges?.length) return "__file__";
+  let best = null;
+  for (const b of bodyRanges) {
+    if (line >= b.start && line <= b.end) {
+      if (!best || b.end - b.start < best.end - best.start) best = b;
+    }
+  }
+  return best ? `body:${best.start}-${best.end}` : "__file__";
+}
+
+/**
+ * Enclosing test/testWidgets body that contains `lineText`, or null.
+ * Innermost body wins when nested.
+ */
+export function findEnclosingTestBodyForLine(baseSrc, lineText) {
+  const needle = normalizeDartLineForMatch(lineText);
+  if (!needle) return null;
+  let best = null;
+  for (const body of findDartTestCallbackBodies(baseSrc)) {
+    const lines = body.split("\n").map(normalizeDartLineForMatch);
+    if (!lines.some((l) => l === needle || (needle.length >= 12 && l.includes(needle)))) {
+      continue;
+    }
+    if (!best || body.length <= best.length) best = body;
+  }
+  return best;
+}
+
+/**
+ * String-path retirement credit for one removed assert line:
+ * (1) the assert's value/matcher expressions exact-quote a deleted path, or
+ * (2) the enclosing `test`/`testWidgets` body in BASE exact-quotes one
+ *     (including `_read('…')` / setup) after stripping non-value named args
+ *     (`reason:`, `skip:` as whole expressions to depth-0 `,`/`)`).
+ * Top-level constants and sibling tests do not count.
+ *
+ * KNOWN LIMIT: a deleted path named once in a setup line inside the
+ * enclosing test body still credits every removed assert from that same
+ * body (sibling expects with no path of their own). Not tightened here.
+ */
+export function removedAssertCoveredByStringPath(
+  removedLine,
+  baseSrc,
+  deletedProd,
+) {
+  if (!removedLine || !baseSrc) return false;
+  const deleted =
+    deletedProd instanceof Set ? deletedProd : new Set(deletedProd || []);
+  if (!deleted.size) return false;
+  // Assert-line route: value/matcher only — reason:/skip:/lone strings earn nothing.
+  if (
+    textQuotesDeletedProductionPath(
+      assertLineSourceForStringPathCredit(removedLine),
+      deleted,
+    )
+  ) {
+    return true;
+  }
+  // Body route (known limit: setup path credits sibling asserts in that body).
+  const body = findEnclosingTestBodyForLine(baseSrc, removedLine);
+  if (!body) return false;
+  return textQuotesDeletedProductionPath(
+    stripNonValueMatcherNamedArgs(body),
+    deleted,
+  );
+}
+
+/**
+ * Count removed asserts not covered by the string-path route.
+ * @returns {{ coveredRm: number, uncoveredRm: number }}
+ */
+export function countStringPathAssertCoverage(
+  removedAssertLines,
+  baseSrc,
+  deletedProd,
+) {
+  let coveredRm = 0;
+  let uncoveredRm = 0;
+  for (const entry of removedAssertLines || []) {
+    const count = entry?.count || 0;
+    if (count <= 0) continue;
+    if (removedAssertCoveredByStringPath(entry.text, baseSrc, deletedProd)) {
+      coveredRm += count;
+    } else {
+      uncoveredRm += count;
+    }
+  }
+  return { coveredRm, uncoveredRm };
+}
+
+/**
+ * Dart-import / barrel route only. String-path retirement is per-assert in
+ * analyzeWeakenedDiff (removedAssertCoveredByStringPath).
+ */
 export function testImportsDeletedProduction(
   testPath,
   baseTestSource,
@@ -695,6 +1098,7 @@ export function analyzeWeakenedDiff(diff, nameStatusLines = [], options = {}) {
         hit: false,
         deletedFile: false,
         addedAssertLines: [],
+        removedAssertLines: [],
       });
     }
     return files.get(p);
@@ -751,7 +1155,9 @@ export function analyzeWeakenedDiff(diff, nameStatusLines = [], options = {}) {
     st.hit = true;
     if (line.startsWith("-") && !line.startsWith("---")) {
       const body = line.slice(1);
-      st.rm += countAsserts(body);
+      const n = countAsserts(body);
+      st.rm += n;
+      if (n > 0) st.removedAssertLines.push({ text: body, count: n });
       hunkRemoved.push(body);
     } else if (line.startsWith("+") && !line.startsWith("+++")) {
       const body = line.slice(1);
@@ -765,13 +1171,51 @@ export function analyzeWeakenedDiff(diff, nameStatusLines = [], options = {}) {
   }
   endHunk();
 
+  // Line-numbered added asserts for identical-assert body scoping (and
+  // assert-in-skipped below). Falls back to file-scope when unavailable.
+  const addedAssertHits = findAddedAssertLinesWithNumbers(diff);
+  const addedAssertHitsByPath = new Map();
+  for (const hit of addedAssertHits) {
+    if (!addedAssertHitsByPath.has(hit.path)) {
+      addedAssertHitsByPath.set(hit.path, []);
+    }
+    addedAssertHitsByPath.get(hit.path).push(hit);
+  }
+  const headSrcCache = new Map();
+  const loadHeadSrc = (path) => {
+    if (!readHeadFile) return null;
+    if (headSrcCache.has(path)) return headSrcCache.get(path);
+    let headSrc = null;
+    try {
+      headSrc = readHeadFile(path);
+    } catch {
+      headSrc = null;
+    }
+    headSrcCache.set(path, headSrc);
+    return headSrc;
+  };
+
   const findings = [];
   for (const [path, st] of files) {
     if (!st.hit || isCiGatePath(path)) continue;
 
-    const padNorms = new Map();
-    for (const al of st.addedAssertLines) {
-      const clean = stripComments(al);
+    // identical-assert-xN: count duplicates per test/testWidgets body when
+    // HEAD source is available; otherwise (and for asserts outside any body)
+    // keep whole-file scope as before.
+    const headSrcForPad = loadHeadSrc(path);
+    const bodyRanges = headSrcForPad
+      ? findDartTestCallbackBodyLineRanges(headSrcForPad)
+      : [];
+    const numberedHits = addedAssertHitsByPath.get(path) || [];
+    const padCandidates =
+      numberedHits.length > 0
+        ? numberedHits.map((h) => ({ text: h.text, line: h.line }))
+        : st.addedAssertLines.map((text) => ({ text, line: null }));
+
+    /** @type {Map<string, Map<string, number>>} */
+    const padNormsByScope = new Map();
+    for (const al of padCandidates) {
+      const clean = stripComments(al.text);
       if (!ASSERT_RE.test(clean) && !TAUTOLOGY_ISA_RE.test(clean)) continue;
       const tautology = classifyTautologicalAssert(clean);
       if (tautology) {
@@ -796,25 +1240,32 @@ export function analyzeWeakenedDiff(diff, nameStatusLines = [], options = {}) {
         });
         continue;
       }
-      const norm = normalizeAssertForPadCompare(al);
+      const norm = normalizeAssertForPadCompare(al.text);
       if (!norm || !ASSERT_RE.test(norm)) continue;
       if (/^(expectLater|expect|verify|assert\w*)\s*\(\s*$/i.test(norm)) continue;
       if (norm.length < 24) continue;
+      const scope = identicalAssertScopeKey(al.line, bodyRanges);
+      if (!padNormsByScope.has(scope)) padNormsByScope.set(scope, new Map());
+      const padNorms = padNormsByScope.get(scope);
       padNorms.set(norm, (padNorms.get(norm) || 0) + 1);
     }
-    for (const [norm, count] of padNorms) {
-      if (count >= 2) {
-        findings.push({
-          path,
-          kind: "padding-assert",
-          detail: `identical-assert-x${count}: ${norm.slice(0, 100)}`,
-        });
+    for (const padNorms of padNormsByScope.values()) {
+      for (const [norm, count] of padNorms) {
+        if (count >= 2) {
+          findings.push({
+            path,
+            kind: "padding-assert",
+            detail: `identical-assert-x${count}: ${norm.slice(0, 100)}`,
+          });
+        }
       }
     }
 
     const dropped = st.rm > 0 && st.add - st.rm < 0;
     const fileDeleted = st.deletedFile || st.loose.includes("test-file-deleted");
     let retired = false;
+    /** When set, dropped-asserts uses uncovered string-path rm only. */
+    let droppedRm = st.rm;
     if ((dropped || fileDeleted) && deletedProd.size && readBaseFile) {
       let baseSrc = null;
       try {
@@ -826,6 +1277,7 @@ export function analyzeWeakenedDiff(diff, nameStatusLines = [], options = {}) {
         baseSrc &&
         testImportsDeletedProduction(path, baseSrc, deletedProd, readBaseFile)
       ) {
+        // Dart-import / barrel route: whole-file retirement (unchanged).
         retired = true;
         findings.push({
           path,
@@ -834,14 +1286,31 @@ export function analyzeWeakenedDiff(diff, nameStatusLines = [], options = {}) {
             ? "test-file-deleted; imported production file deleted in this PR"
             : `assert-drop rm ${st.rm} add ${st.add}; imported production file deleted in this PR`,
         });
+      } else if (dropped && baseSrc) {
+        // String-path route: credit per removed assert (enclosing test only).
+        const { coveredRm, uncoveredRm } = countStringPathAssertCoverage(
+          st.removedAssertLines,
+          baseSrc,
+          deletedProd,
+        );
+        if (coveredRm > 0 && uncoveredRm === 0) {
+          retired = true;
+          findings.push({
+            path,
+            kind: "retired-test",
+            detail: `assert-drop rm ${st.rm} add ${st.add}; quoted deleted production path in removed assert or enclosing test`,
+          });
+        } else if (uncoveredRm > 0) {
+          droppedRm = uncoveredRm;
+        }
       }
     }
 
-    if (!retired && dropped) {
+    if (!retired && dropped && st.add - droppedRm < 0) {
       findings.push({
         path,
         kind: "dropped-asserts",
-        detail: `rm ${st.rm} add ${st.add}`,
+        detail: `rm ${droppedRm} add ${st.add}`,
       });
     }
     for (const tip of st.loose) {
@@ -868,25 +1337,11 @@ export function analyzeWeakenedDiff(diff, nameStatusLines = [], options = {}) {
   // skip: true/'…'/<expr>, @Skip(...), markTestSkipped, early return;.
   // Also: NEW skip: / @Skip on a group/test that already has asserts.
   if (readHeadFile) {
-    const headCache = new Map();
-    const loadHead = (path) => {
-      if (headCache.has(path)) return headCache.get(path);
-      let headSrc = null;
-      try {
-        headSrc = readHeadFile(path);
-      } catch {
-        headSrc = null;
-      }
-      headCache.set(path, headSrc);
-      return headSrc;
-    };
-
-    const added = findAddedAssertLinesWithNumbers(diff);
     const rangesByPath = new Map();
     const unreachableByPath = new Map();
-    for (const hit of added) {
+    for (const hit of addedAssertHits) {
       if (!rangesByPath.has(hit.path)) {
-        const headSrc = loadHead(hit.path);
+        const headSrc = loadHeadSrc(hit.path);
         rangesByPath.set(
           hit.path,
           headSrc ? findSkippedBodyLineRanges(headSrc) : [],
@@ -920,7 +1375,7 @@ export function analyzeWeakenedDiff(diff, nameStatusLines = [], options = {}) {
 
     // NEW skip: / @Skip added onto a group/test that already has asserts.
     for (const skipHit of findAddedSkipLinesWithNumbers(diff)) {
-      const headSrc = loadHead(skipHit.path);
+      const headSrc = loadHeadSrc(skipHit.path);
       if (!headSrc) continue;
       const ranges = findSkippedBodyLineRanges(headSrc);
       for (const range of ranges) {
