@@ -7,6 +7,7 @@ import 'package:destiny2_windows_host/auth/browser_launcher.dart';
 import 'package:destiny2_windows_host/auth/loopback_callback_server.dart';
 import 'package:destiny2_windows_host/auth/token_store.dart';
 import 'package:destiny2_windows_host/auth/windows_oauth_session.dart';
+import 'package:destiny2_windows_host/builds_mock/apply_character_picker_dialog.dart';
 import 'package:destiny2_windows_host/builds_mock/builds_mock_apply.dart';
 import 'package:destiny2_windows_host/builds_mock/builds_mock_controller.dart';
 import 'package:destiny2_windows_host/builds_mock/builds_mock_models.dart';
@@ -325,6 +326,8 @@ void main() {
     );
     await session.restore();
 
+    // Single Warlock → resolve ok shows Applies-to (DBR-EQP-005 single match).
+    // CHANGED (BUG-20261224-009): was two Warlocks + auto-pick first.
     final profile = FakeProfileClient(
       characters: const [
         CharacterSummary(
@@ -334,11 +337,6 @@ void main() {
         ),
         CharacterSummary(
           characterId: 'char-warlock-4821',
-          classType: 'Warlock',
-          light: 2010,
-        ),
-        CharacterSummary(
-          characterId: 'char-warlock-9999',
           classType: 'Warlock',
           light: 2010,
         ),
@@ -368,9 +366,7 @@ void main() {
       find.byKey(const Key('builds_mock_apply_target_b01')),
       findsOneWidget,
     );
-    // First Warlock wins; last-4 disambiguates same-light twins.
     expect(find.text('Applies to: Warlock 2010 · …4821'), findsOneWidget);
-    expect(find.textContaining('…9999'), findsNothing);
 
     final apply = tester.widget<FilledButton>(
       find.byKey(const Key('builds_mock_apply_character_b01')),
@@ -397,6 +393,80 @@ void main() {
     expect(find.textContaining('never Mario files'), findsOneWidget);
     expect(find.textContaining('Undo fill in restores it'), findsOneWidget);
   });
+
+  testWidgets(
+    'BUG-20261224-009: two Warlocks → Apply enabled without label; picker on tap',
+    (tester) async {
+      final tokenStore = MemoryTokenStore();
+      await seedSignedIn(tokenStore);
+      final session = WindowsOAuthSession(
+        clientId: 'test-client',
+        redirectUri: kDefaultWindowsRedirectUri,
+        tokenStore: tokenStore,
+        oauthClient: BungieOAuthClient(
+          clientId: 'test-client',
+          redirectUri: kDefaultWindowsRedirectUri,
+          transport: (_) async => throw StateError('unused'),
+        ),
+        browserLauncher: FakeBrowserLauncher(),
+      );
+      await session.restore();
+
+      final profile = FakeProfileClient(
+        characters: const [
+          CharacterSummary(
+            characterId: 'char-warlock-4821',
+            classType: 'Warlock',
+            light: 2010,
+          ),
+          CharacterSummary(
+            characterId: 'char-warlock-9999',
+            classType: 'Warlock',
+            light: 2010,
+          ),
+        ],
+      );
+
+      final controller = BuildsMockController();
+      await pumpMock(
+        tester,
+        controller: controller,
+        applyPorts: BuildsMockApplyPorts(
+          oauthSession: session,
+          profileClient: profile,
+          writeClient: createMockWriteClient(),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      await tester.tap(find.byKey(const Key('builds_mock_card_b01')).first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      // No auto-picked Applies-to label when choice is required.
+      expect(find.textContaining('Applies to:'), findsNothing);
+      expect(
+        find.byKey(const Key('builds_mock_apply_target_b01')),
+        findsNothing,
+      );
+
+      // Enabled Apply is proven by the tap opening the picker (no isNotNull pad).
+      await tester.tap(find.byKey(const Key('builds_mock_apply_character_b01')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('apply_character_picker')), findsOneWidget);
+      expect(find.text('Warlock 2010 · …4821'), findsOneWidget);
+      expect(find.text('Warlock 2010 · …9999'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('apply_character_picker_cancel')));
+      await tester.pumpAndSettle();
+
+      // Cancel dismisses picker and still leaves no Applies-to label.
+      expect(find.text(kApplyCharacterPickerTitle), findsNothing);
+      expect(find.textContaining('Applies to: Warlock'), findsNothing);
+    },
+  );
 
   testWidgets(
       'Apply enabled when signed out — opens Bungie sign-in dialog (mockup)',

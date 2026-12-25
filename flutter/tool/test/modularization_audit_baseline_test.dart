@@ -73,16 +73,37 @@ void main() {
 
     test('host soft_guidance files re-export package (not independent impl)',
         () {
+      // Windows unmounted Builds library soft_guidance re-export removed in
+      // FEAT-20261224-002; mobile Builds soft_guidance removed in
+      // FEAT-20261224-004. Web host still re-exports the package.
       for (final path in [
-        'apps/windows_host/lib/builds/soft_guidance_format.dart',
         'apps/web_host/lib/compose/soft_guidance_format.dart',
-        'apps/mobile_host/lib/builds/soft_guidance_format.dart',
       ]) {
         final src = _read(path);
         expect(src, contains("export 'package:destiny2_app/destiny2_app.dart'"));
         expect(src.contains('coverageTierToneKey('), isFalse,
             reason: 'no local function body in $path');
       }
+      expect(
+        File(
+          p.join(
+            root.path,
+            'apps/windows_host/lib/builds/soft_guidance_format.dart',
+          ),
+        ).existsSync(),
+        isFalse,
+        reason: 'Windows Builds library soft_guidance re-export deleted',
+      );
+      expect(
+        File(
+          p.join(
+            root.path,
+            'apps/mobile_host/lib/builds/soft_guidance_format.dart',
+          ),
+        ).existsSync(),
+        isFalse,
+        reason: 'mobile Builds soft_guidance re-export deleted',
+      );
     });
   });
 
@@ -123,32 +144,70 @@ void main() {
       expect(catalog, contains('ItemRichnessPanel'));
     });
 
-    test('LibraryWorkspace used by three library pages', () {
+    test('LibraryWorkspace used by Sets library page', () {
       final kit =
           _read('packages/ui_flutter/lib/src/library_workspace.dart');
       expect(kit, contains('class LibraryWorkspace'));
-      for (final path in [
-        'apps/windows_host/lib/builds/builds_library_page.dart',
-        'apps/windows_host/lib/sets/sets_library_page.dart',
-        'apps/windows_host/lib/synergies/synergies_library_page.dart',
-      ]) {
-        expect(_read(path), contains('LibraryWorkspace'), reason: path);
-      }
-    });
-
-    test('builds library page is split into part files', () {
+      // BuildsLibraryPage + SynergiesLibraryPage deleted (FEAT-20261224-002);
+      // Sets library remains mounted on the Windows shell.
       expect(
-        File(p.join(root.path, 'apps/windows_host/lib/builds/builds_library_page_rail.dart'))
-            .existsSync(),
-        isTrue,
+        _read('apps/windows_host/lib/sets/sets_library_page.dart'),
+        contains('LibraryWorkspace'),
       );
       expect(
-        File(p.join(root.path, 'apps/windows_host/lib/builds/builds_library_page_compose.dart'))
-            .existsSync(),
-        isTrue,
+        File(
+          p.join(
+            root.path,
+            'apps/windows_host/lib/builds/builds_library_page.dart',
+          ),
+        ).existsSync(),
+        isFalse,
       );
-      final main = _read('apps/windows_host/lib/builds/builds_library_page.dart');
-      expect(main, contains("part 'builds_library_page_rail.dart'"));
+      expect(
+        File(
+          p.join(
+            root.path,
+            'apps/windows_host/lib/builds/builds_library_page_rail.dart',
+          ),
+        ).existsSync(),
+        isFalse,
+      );
+      expect(
+        File(
+          p.join(
+            root.path,
+            'apps/windows_host/lib/builds/builds_library_page_compose.dart',
+          ),
+        ).existsSync(),
+        isFalse,
+      );
+      expect(
+        File(
+          p.join(
+            root.path,
+            'apps/windows_host/lib/builds/builds_library_page_detail.dart',
+          ),
+        ).existsSync(),
+        isFalse,
+      );
+      expect(
+        File(
+          p.join(
+            root.path,
+            'apps/windows_host/lib/synergies/synergies_library_page.dart',
+          ),
+        ).existsSync(),
+        isFalse,
+      );
+      expect(
+        File(
+          p.join(
+            root.path,
+            'apps/windows_host/lib/synergies/synergy_designation.dart',
+          ),
+        ).existsSync(),
+        isFalse,
+      );
     });
   });
 
@@ -164,16 +223,32 @@ void main() {
       expect(src, contains('selectVariant'));
     });
 
-    test('mobile/windows/web thin-wrap BuildsComposeSession for compose', () {
-      final mobile =
-          _read('apps/mobile_host/lib/builds/builds_controller.dart');
-      final windows =
-          _read('apps/windows_host/lib/builds/builds_library_controller.dart');
+    test('web thin-wrap BuildsComposeSession for compose', () {
+      // Windows BuildsLibraryController deleted (FEAT-20261224-002); mobile
+      // BuildsController deleted (FEAT-20261224-004). Shared session stays in
+      // destiny2_app; web host still thin-wraps it.
       final web = _read('apps/web_host/lib/builds/builds_controller.dart');
+      expect(
+        File(
+          p.join(
+            root.path,
+            'apps/windows_host/lib/builds/builds_library_controller.dart',
+          ),
+        ).existsSync(),
+        isFalse,
+      );
+      expect(
+        File(
+          p.join(
+            root.path,
+            'apps/mobile_host/lib/builds/builds_controller.dart',
+          ),
+        ).existsSync(),
+        isFalse,
+        reason: 'mobile BuildsController deleted with unmounted Builds UI',
+      );
 
       for (final entry in {
-        'mobile': mobile,
-        'windows': windows,
         'web': web,
       }.entries) {
         final src = entry.value;
@@ -194,14 +269,8 @@ void main() {
       }
 
       // View models live in package code; hosts re-export, not redefine.
-      expect(mobile, isNot(contains('class DraftSynergyType')));
-      expect(windows, isNot(contains('class DraftSynergyType')));
       expect(web, isNot(contains('class DraftSynergyType')));
-      expect(mobile, isNot(contains('class SlotPinView')));
-      expect(windows, isNot(contains('class SlotPinView')));
       expect(web, isNot(contains('class SlotPinView')));
-      expect(mobile, isNot(contains('class AttachmentView {')));
-      expect(windows, isNot(contains('class AttachmentView {')));
       expect(web, isNot(contains('class AttachmentView {')));
     });
   });
