@@ -60,6 +60,10 @@ class BungieManifestService {
   }
 
   /// Downloads tables for the latest remote version.
+  ///
+  /// Does **not** stamp [writeCurrentVersion] — callers that rebuild entity
+  /// stores (e.g. [WindowsManifestRefresh.refresh]) must write the version
+  /// only after a successful rebuild so a failed refresh stays fail-closed.
   Future<String> ensureCurrent({bool forceFullDownload = false}) async {
     final key = apiKey;
     if (key == null || key.isEmpty) {
@@ -71,7 +75,6 @@ class BungieManifestService {
       metadata,
       forceFullDownload: forceFullDownload,
     );
-    await writeCurrentVersion(metadata.version);
     _rawTableCache.clear();
     return metadata.version;
   }
@@ -189,10 +192,24 @@ class BungieManifestService {
 
     for (final table in tablesToDownload) {
       final destination = storageRoot.rawTablePath(metadata.version, table);
-      if (!forceFullDownload && await text_file.textFileExists(destination)) {
+      if (!forceFullDownload && await _rawTableFileIsValid(destination)) {
         continue;
       }
       await downloadTable(key, metadata, table, destination);
+    }
+  }
+
+  /// Existing raw table files count as present only when they parse as a JSON
+  /// object — truncated or corrupt files are re-fetched.
+  Future<bool> _rawTableFileIsValid(String path) async {
+    if (!await text_file.textFileExists(path)) return false;
+    final content = await text_file.readTextFile(path);
+    if (content == null) return false;
+    try {
+      final parsed = jsonDecode(content);
+      return parsed is Map;
+    } catch (_) {
+      return false;
     }
   }
 
