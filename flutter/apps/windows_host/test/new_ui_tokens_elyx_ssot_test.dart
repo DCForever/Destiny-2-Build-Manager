@@ -59,13 +59,15 @@ void _expectColorMap(
   required String face,
 }) {
   void check(String name, Color actual) {
-    final expected = elyx[name];
-    expect(expected, isNotNull, reason: '$face missing elyx token `$name`');
+    if (!elyx.containsKey(name)) {
+      fail('$face missing elyx token `$name`');
+    }
+    final expected = elyx[name]!;
     expect(
       actual.toARGB32(),
       expected,
       reason: '$face `$name` NewUiTokens=${_hex(actual.toARGB32())} '
-          'elyx=${_hex(expected!)}',
+          'elyx=${_hex(expected)}',
     );
   }
 
@@ -123,7 +125,9 @@ Map<String, int> _parseElyxRgbTokens(File file) {
   for (final m in named.allMatches(text)) {
     out[m.group(1)!] = m.group(2) == 'white' ? 0xFFFFFFFF : 0xFF000000;
   }
-  expect(out, isNotEmpty, reason: 'no rgb tokens in ${file.path}');
+  if (out.isEmpty) {
+    throw StateError('no rgb tokens in ${file.path}');
+  }
   return out;
 }
 
@@ -139,12 +143,18 @@ Map<String, double> _parseElyxNumberTokens(File file) {
     r'export\s+lengths\s*=\s*tokens\s*\{([^}]*)\}',
     dotAll: true,
   ).firstMatch(text);
-  expect(block, isNotNull, reason: 'lengths block missing in ${file.path}');
+  if (block == null) {
+    throw StateError('lengths block missing in ${file.path}');
+  }
   final out = <String, double>{};
   final entry = RegExp(r'(\w+)\s*:\s*(-?[0-9]+(?:\.[0-9]+)?)');
-  for (final m in entry.allMatches(block!.group(1)!)) {
+  for (final m in entry.allMatches(block.group(1)!)) {
     out[m.group(1)!] = double.parse(m.group(2)!);
   }
-  expect(out, isNotEmpty, reason: 'no length tokens in ${file.path}');
+  if (out.length < 8) {
+    throw StateError(
+      'expected ≥8 length tokens in ${file.path}, got ${out.length}',
+    );
+  }
   return out;
 }
