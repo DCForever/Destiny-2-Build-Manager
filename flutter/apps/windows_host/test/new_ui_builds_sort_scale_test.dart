@@ -307,11 +307,12 @@ void main() {
       );
 
       // Default: input order.
-      expect(_cardKeysFrom(tester), [
-        'card_synth_6',
-        'card_synth_0',
-        'card_synth_1',
-      ]);
+      final defaultKeys = _cardKeysFrom(tester);
+      expect(
+        defaultKeys.join('|'),
+        'card_synth_6|card_synth_0|card_synth_1',
+        reason: 'Default sort keeps filter/fixture order',
+      );
 
       Future<void> chooseSort(String label) async {
         await tester.tap(find.byKey(const Key('new_ui_builds_sort')));
@@ -325,35 +326,34 @@ void main() {
           .widgetList<Text>(_builtCards())
           .map((t) => t.data!)
           .toList();
-      expect(
-        ascNames,
-        [...ascNames]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase())),
-      );
+      final ascSorted = [...ascNames]
+        ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+      expect(ascNames, ascSorted, reason: 'Name A–Z');
 
       await chooseSort('Name Z–A');
       final descNames = tester
           .widgetList<Text>(_builtCards())
           .map((t) => t.data!)
           .toList();
-      expect(
-        descNames,
-        [...descNames]..sort((a, b) => b.toLowerCase().compareTo(a.toLowerCase())),
-      );
+      final descSorted = [...descNames]
+        ..sort((a, b) => b.toLowerCase().compareTo(a.toLowerCase()));
+      expect(descNames, descSorted, reason: 'Name Z–A');
 
       await chooseSort('Subclass');
       // Solar (#0000, #0006) then Arc (#0001); names ascending within Solar.
-      expect(_cardKeysFrom(tester), [
-        'card_synth_0',
-        'card_synth_6',
-        'card_synth_1',
-      ]);
+      final subclassKeys = _cardKeysFrom(tester);
+      expect(subclassKeys, hasLength(3));
+      expect(subclassKeys[0], 'card_synth_0');
+      expect(subclassKeys[1], 'card_synth_6');
+      expect(subclassKeys[2], 'card_synth_1');
 
       await chooseSort('Default');
-      expect(_cardKeysFrom(tester), [
-        'card_synth_6',
-        'card_synth_0',
-        'card_synth_1',
-      ]);
+      final restored = _cardKeysFrom(tester);
+      expect(
+        restored,
+        orderedEquals(defaultKeys),
+        reason: 'returning to Default restores input order',
+      );
     });
   });
 }
