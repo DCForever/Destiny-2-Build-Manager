@@ -12,10 +12,6 @@
     "reason": "Destiny definition raw['itemType'] — not compiled DIM-link decode."
   },
   {
-    "path": "flutter/packages/domain/lib/src/pilot_review/pilot_matrix.dart",
-    "reason": "Offline pilot matrix fixture parse — not compiled DIM-link decode."
-  },
-  {
     "path": "flutter/packages/domain/lib/src/warlock_matrix/parse_warlock_matrix.dart",
     "reason": "Warlock community matrix JSON/CSV parse — not compiled DIM-link decode."
   }

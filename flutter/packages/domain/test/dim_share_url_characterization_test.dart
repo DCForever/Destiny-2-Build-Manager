@@ -78,62 +78,6 @@ void main() {
     });
   });
 
-  group('pilotLinkParts (pilot path / code split)', () {
-    test('splits https dim.gg into code and path', () {
-      const url = 'https://dim.gg/share-aaa/Some-Title';
-      final parts = pilotLinkParts(url);
-      expect(parts.code, 'share-aaa');
-      expect(parts.path, '/share-aaa/Some-Title');
-    });
-
-    test('single-segment dim.gg path is code with leading slash path', () {
-      const url = 'https://dim.gg/share-bbb';
-      final parts = pilotLinkParts(url);
-      expect(parts.code, 'share-bbb');
-      expect(parts.path, '/share-bbb');
-    });
-
-    test('accepts http dim.gg (no https gate on this caller)', () {
-      const url = 'http://dim.gg/share-http';
-      final parts = pilotLinkParts(url);
-      expect(parts.code, 'share-http');
-      expect(parts.path, '/share-http');
-    });
-
-    test('schemeless dim.gg is not treated as dim host', () {
-      const raw = 'dim.gg/share-ccc';
-      final parts = pilotLinkParts(raw);
-      expect(parts.code == null && parts.path == raw, isTrue);
-    });
-
-    test('www.dim.gg is not treated as dim host', () {
-      const raw = 'https://www.dim.gg/share-www';
-      final parts = pilotLinkParts(raw);
-      expect('${parts.code}|${parts.path}', 'null|$raw');
-    });
-
-    test('non-dim host returns null code and trimmed raw path', () {
-      const raw = '  https://example.com/x  ';
-      final parts = pilotLinkParts(raw);
-      expect(parts.path, 'https://example.com/x');
-      expect(parts.code == null, isTrue);
-    });
-
-    test('bare dim.gg host yields null code and empty path', () {
-      const bare = 'https://dim.gg';
-      const slash = 'https://dim.gg/';
-      final bareParts = pilotLinkParts(bare);
-      final slashParts = pilotLinkParts(slash);
-      expect(
-        <String, (String?, String)>{
-          'bare': (bareParts.code, bareParts.path),
-          'slash': (slashParts.code, slashParts.path),
-        },
-        <String, (String?, String)>{
-          'bare': (null, ''),
-          'slash': (null, ''),
-        },
-      );
-    });
-  });
+  // pilotLinkParts group retired with pilot_review (FEAT-20261224-005).
+  // Shared DIM parse coverage remains in parseDimGgShareId above.
 }

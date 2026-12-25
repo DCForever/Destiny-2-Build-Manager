@@ -64,5 +64,5 @@ flutter:
     # docs/synergy/; CI/domain tests assert byte-identical sync.
     - assets/synergy/coverage-table.csv
     - assets/synergy/build-loops.json
-    # assets/pilot/*.json|csv kept on disk for domain pilot unit tests only;
-    # not bundled — Offline pilot UI removed (Builds supersedes Warlocks).
+    # assets/pilot/contrast_matrix.json kept on disk for weapon_recommend_benchmark
+    # corpus fallback only; not bundled — Offline pilot UI/domain stack removed.
