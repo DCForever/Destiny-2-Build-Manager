@@ -7,6 +7,8 @@
  *   any `.` segment after percent-decode is rejected.
  * - Also matches no-leading-slash / backslash / double-slash forms.
  * - Comments blanked; adjacent / `+` string literals joined before scan.
+ * - Blunt rule: in files that reference /Destiny2/Actions/ (post-blank), flag
+ *   string literals with `..` / %2e forms (`actions-file-dotdot-literal`).
  * - Unterminated `/*` fails closed.
  * - Identifier bans: paid InsertSocketPlug (not Free), dismantleItem, deleteItem.
  * Self-tests: test/ci/check-bungie-writes.self-test.mjs
@@ -335,6 +337,120 @@ export function prepareActionsScanText(text, opts = {}) {
 }
 
 /**
+ * Pinned exemptions for `actions-file-dotdot-literal` (relative Dart imports that
+ * contain `..` in Actions-referencing files). Exact path + literal match only.
+ */
+export const DOTDOT_LITERAL_EXEMPTIONS = [
+  {
+    path: "flutter/packages/bungie/lib/src/write/bungie_write_allowlist.dart",
+    literal: "../bungie_errors.dart",
+  },
+  {
+    path: "flutter/packages/bungie/lib/src/write/write_client.dart",
+    literal: "../bungie_http_client.dart",
+  },
+  {
+    path: "flutter/packages/bungie/lib/src/write/write_client.dart",
+    literal: "../platform_error_codes.dart",
+  },
+];
+
+/** True when blanked source references `/Destiny2/Actions/`. */
+export function blankedReferencesDestiny2Actions(blanked) {
+  return /\/Destiny2\/Actions\//i.test(String(blanked || ""));
+}
+
+/**
+ * True when a string literal body is a path-traversal / %2e form Skeptic named:
+ * contains `..`, `%2e%2e` (any case), `.%2e` / `%2e.`, or starts with `/../`.
+ */
+export function isDotDotRiskyLiteral(content) {
+  const c = String(content || "");
+  if (c.startsWith("/../")) return true;
+  if (c.includes("..")) return true;
+  const lower = c.toLowerCase();
+  if (lower.includes("%2e%2e")) return true;
+  if (lower.includes(".%2e") || lower.includes("%2e.")) return true;
+  return false;
+}
+
+/**
+ * Extract ' / " / r' / r" string literal bodies from text (no triple-quotes).
+ * @returns {{ content: string, start: number, end: number }[]}
+ */
+export function extractStringLiterals(text) {
+  const src = String(text || "");
+  const n = src.length;
+  const out = [];
+  let i = 0;
+  while (i < n) {
+    if (
+      (src[i] === "r" || src[i] === "R") &&
+      (src[i + 1] === "'" || src[i + 1] === '"') &&
+      (i === 0 || !/[A-Za-z0-9_]/.test(src[i - 1]))
+    ) {
+      i += 1;
+    }
+    if (src[i] === "'" || src[i] === '"') {
+      const q = src[i];
+      const start = i;
+      i += 1;
+      let content = "";
+      while (i < n && src[i] !== q) {
+        if (src[i] === "\n") break;
+        if (src[i] === "\\" && i + 1 < n) {
+          content += src.slice(i, i + 2);
+          i += 2;
+          continue;
+        }
+        content += src[i];
+        i += 1;
+      }
+      if (i < n && src[i] === q) {
+        i += 1;
+        out.push({ content, start, end: i });
+      }
+      continue;
+    }
+    i += 1;
+  }
+  return out;
+}
+
+function isDotDotExempt(filePath, literal) {
+  const n = (filePath || "").replace(/\\/g, "/");
+  return DOTDOT_LITERAL_EXEMPTIONS.some(
+    (e) => e.path === n && e.literal === literal,
+  );
+}
+
+/**
+ * Blunt rule (Skeptic option b): in a file that references /Destiny2/Actions/
+ * after comment blanking, flag every non-exempt string literal with `..` / %2e.
+ */
+export function findDotDotLiteralViolations(text, filePath = "", opts = {}) {
+  if (opts.dotdotLiteral === false) return [];
+  let blanked;
+  try {
+    blanked = blankOutComments(text);
+  } catch (err) {
+    throw err;
+  }
+  if (!blankedReferencesDestiny2Actions(blanked)) return [];
+  const out = [];
+  for (const { content } of extractStringLiterals(blanked)) {
+    if (!isDotDotRiskyLiteral(content)) continue;
+    if (isDotDotExempt(filePath, content)) continue;
+    out.push({
+      path: filePath,
+      rule: "actions-file-dotdot-literal",
+      matched: content,
+    });
+  }
+  return out;
+}
+
+/**
  * Extract raw Actions path tokens from text (group 2 of ACTIONS_PATH_FIND_RE).
  * Also records the index after each match for terminator checks.
  */
@@ -361,7 +477,12 @@ export function isScannedDartPath(path) {
 /**
  * @param {string} text
  * @param {string} [filePath]
- * @param {{ joinStrings?: boolean, skipParens?: boolean, allowRaw?: boolean }} [opts]
+ * @param {{
+ *   joinStrings?: boolean,
+ *   skipParens?: boolean,
+ *   allowRaw?: boolean,
+ *   dotdotLiteral?: boolean,
+ * }} [opts]
  */
 export function findViolationsInText(text, filePath = "", opts = {}) {
   const out = [];
@@ -379,6 +500,7 @@ export function findViolationsInText(text, filePath = "", opts = {}) {
       });
     }
   }
+  out.push(...findDotDotLiteralViolations(text, filePath, opts));
   if (BANNED_INSERT.test(text)) {
     out.push({ path: filePath, rule: "InsertSocketPlug-not-Free" });
   }

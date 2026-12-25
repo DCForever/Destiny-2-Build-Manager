@@ -402,6 +402,106 @@ ok("unterminated block comment fails closed", () => {
   }
 });
 
+const ACTIONS_ANCHOR =
+  "const p = '/Destiny2/Actions/Items/TransferItem/';\n";
+
+function expectDotDot(label, text) {
+  const f = findViolationsInText(text).filter(
+    (x) => x.rule === "actions-file-dotdot-literal",
+  );
+  if (!f.length) {
+    throw new Error(
+      `${label}: expected actions-file-dotdot-literal, got ${JSON.stringify(
+        findViolationsInText(text),
+      )}`,
+    );
+  }
+}
+
+const DOTDOT_BLUNT_SAMPLES = [
+  {
+    label: "nested-paren-plus-chain",
+    text:
+      ACTIONS_ANCHOR +
+      `'${A}' + ('/../Items/' + 'PullFromPostmaster/')`,
+  },
+  {
+    label: "paren-as-String-cast",
+    text:
+      ACTIONS_ANCHOR +
+      `'${A}' + ('/../Items/PullFromPostmaster/' as String)`,
+  },
+  {
+    label: "plain-dotdot",
+    text: ACTIONS_ANCHOR + "final x = '..';\n",
+  },
+  {
+    label: "percent-mixed-case",
+    text: ACTIONS_ANCHOR + "final x = '%2E%2e';\n",
+  },
+  {
+    label: "percent-lower",
+    text: ACTIONS_ANCHOR + "final x = '%2e%2e';\n",
+  },
+  {
+    label: "dot-percent-mixed",
+    text: ACTIONS_ANCHOR + "final a = '.%2e'; final b = '%2e.';\n",
+  },
+  {
+    label: "join-literal-pieces",
+    text:
+      ACTIONS_ANCHOR +
+      "final u = ['/Destiny2/Actions/Items/TransferItem/', '..', 'x'].join('/');\n",
+  },
+  {
+    label: "stringbuffer-write",
+    text:
+      ACTIONS_ANCHOR +
+      "final b = StringBuffer()..write('/Destiny2/Actions/Items/TransferItem/')..write('..');\n",
+  },
+  {
+    label: "uri-resolve",
+    text:
+      ACTIONS_ANCHOR +
+      "final u = Uri.parse('/Destiny2/Actions/Items/TransferItem/').resolve('../Pull');\n",
+  },
+];
+
+ok("actions-file-dotdot-literal flags nested/as-String/%2e/join forms", () => {
+  for (const { label, text } of DOTDOT_BLUNT_SAMPLES) {
+    expectDotDot(label, text);
+  }
+});
+
+ok("dotdot literal outside Actions file stays clean", () => {
+  const text = "final x = '..';\nfinal y = '%2e%2e';\n";
+  const f = findViolationsInText(text).filter(
+    (x) => x.rule === "actions-file-dotdot-literal",
+  );
+  if (f.length) {
+    throw new Error(`non-Actions file must stay clean: ${JSON.stringify(f)}`);
+  }
+});
+
+ok("dotdot-literal rule required (disable → red)", () => {
+  for (const { label, text } of DOTDOT_BLUNT_SAMPLES) {
+    const on = findViolationsInText(text).filter(
+      (x) => x.rule === "actions-file-dotdot-literal",
+    );
+    const off = findViolationsInText(text, "", { dotdotLiteral: false }).filter(
+      (x) => x.rule === "actions-file-dotdot-literal",
+    );
+    if (!on.length) {
+      throw new Error(`${label}: must flag with rule enabled`);
+    }
+    if (off.length) {
+      throw new Error(
+        `${label}: disable must leave unflagged (got ${JSON.stringify(off)})`,
+      );
+    }
+  }
+});
+
 ok("isScannedDartPath skips tests, includes apps lib", () => {
   if (isScannedDartPath("flutter/packages/app/test/foo_test.dart")) {
     throw new Error("test skipped");
