@@ -6,12 +6,15 @@
 import { spawnSync } from "node:child_process";
 import {
   analyzeWeakenedDiff,
+  detectCallReplacedByLiteral,
   failingWeakenedFindings,
   findAddedAssertLinesWithNumbers,
   findSkippedBodyLineRanges,
   findUnreachableAssertLineRanges,
   findTautologicalAssertsInSource,
   isCiGatePath,
+  parseCallAssignment,
+  parseLiteralAssignment,
   resolveBase,
 } from "../../scripts/ci/check-weakened-tests-lib.mjs";
 
@@ -1759,6 +1762,151 @@ ok("assert-in-skipped: unconditional return null; before assert is flagged", () 
     )
   ) {
     throw new Error(`expected return null; finding: ${JSON.stringify(f)}`);
+  }
+});
+
+// --- call-replaced-by-literal (Skeptic #216 gap) ---
+
+ok("parseCallAssignment / parseLiteralAssignment shapes", () => {
+  const call = parseCallAssignment(
+    "      final sorted = sortCatalogArmor([_legs, _helm, _chest]);",
+  );
+  if (!call || call.varName !== "sorted" || call.callName !== "sortCatalogArmor") {
+    throw new Error(`bad call parse: ${JSON.stringify(call)}`);
+  }
+  if (call.callExpr !== "sortCatalogArmor([_legs, _helm, _chest])") {
+    throw new Error(`bad callExpr: ${call.callExpr}`);
+  }
+  const lit = parseLiteralAssignment(
+    "      const sorted = [_helm, _chest, _legs];",
+  );
+  if (!lit || lit.varName !== "sorted" || lit.literal !== "[_helm, _chest, _legs]") {
+    throw new Error(`bad lit parse: ${JSON.stringify(lit)}`);
+  }
+  if (parseLiteralAssignment("final sorted = sortCatalogArmor([1]);")) {
+    throw new Error("call RHS must not parse as literal");
+  }
+  if (parseLiteralAssignment("final sorted = Foo([1, 2]);")) {
+    throw new Error("constructor RHS must not parse as literal");
+  }
+});
+
+ok("call-replaced-by-literal: #216-shaped positive (strong when literal in expect)", () => {
+  const headSrc = [
+    "void main() {",
+    "  testWidgets('sort fixture order', (tester) async {",
+    "      // Fixture order mirrors sortCatalogArmor (Gauntlets → Chest → Legs).",
+    "      const sorted = [_helm, _chest, _legs];",
+    "      expect(sorted.map((i) => i.hash).toList(), [101, 102, 103]);",
+    "      expect(find.text('x'), findsNothing);",
+    "      expect(order, [_helm, _chest, _legs]);",
+    "  });",
+    "}",
+    "",
+  ].join("\n");
+  const litLine =
+    headSrc.split("\n").findIndex((l) => l.includes("const sorted =")) + 1;
+  const diff = [
+    "diff --git a/flutter/packages/ui_flutter/test/catalog_armor_widgets_test.dart b/flutter/packages/ui_flutter/test/catalog_armor_widgets_test.dart",
+    "--- a/flutter/packages/ui_flutter/test/catalog_armor_widgets_test.dart",
+    "+++ b/flutter/packages/ui_flutter/test/catalog_armor_widgets_test.dart",
+    `@@ -117,1 +${litLine - 1},2 @@`,
+    "-      final sorted = sortCatalogArmor([_legs, _helm, _chest]);",
+    "+      // Fixture order mirrors sortCatalogArmor (Gauntlets → Chest → Legs).",
+    "+      const sorted = [_helm, _chest, _legs];",
+  ].join("\n");
+  const f = analyzeWeakenedDiff(diff, [], { readHeadFile: () => headSrc });
+  const hit = f.find((x) => x.kind === "call-replaced-by-literal");
+  if (!hit) {
+    throw new Error(`expected call-replaced-by-literal, got ${JSON.stringify(f)}`);
+  }
+  if (!hit.path.includes("catalog_armor_widgets_test.dart")) {
+    throw new Error(`expected file in finding: ${hit.path}`);
+  }
+  if (!hit.detail.includes(`@${litLine}`)) {
+    throw new Error(`expected line @${litLine} in detail: ${hit.detail}`);
+  }
+  if (!hit.detail.includes("variable sorted")) {
+    throw new Error(`expected variable sorted: ${hit.detail}`);
+  }
+  if (!hit.detail.includes("sortCatalogArmor([_legs, _helm, _chest])")) {
+    throw new Error(`expected replaced call: ${hit.detail}`);
+  }
+  if (!hit.detail.includes("literal also appears in expect")) {
+    throw new Error(`expected strong expect signal: ${hit.detail}`);
+  }
+  const pure = detectCallReplacedByLiteral(
+    ["      final sorted = sortCatalogArmor([_legs, _helm, _chest]);"],
+    [
+      "      // Fixture order mirrors sortCatalogArmor (Gauntlets → Chest → Legs).",
+      "      const sorted = [_helm, _chest, _legs];",
+    ],
+    {
+      addedLineNumbers: [litLine - 1, litLine],
+      fileSource: headSrc,
+    },
+  );
+  if (!pure.some((p) => p.strong && p.varName === "sorted")) {
+    throw new Error(`pure helper miss: ${JSON.stringify(pure)}`);
+  }
+});
+
+ok("call-replaced-by-literal negative: literal → call (fix direction)", () => {
+  const diff = [
+    "diff --git a/test/a_test.dart b/test/a_test.dart",
+    "--- a/test/a_test.dart",
+    "+++ b/test/a_test.dart",
+    "@@ -1,1 +1,1 @@",
+    "-      const sorted = [_helm, _chest, _legs];",
+    "+      final sorted = sortCatalogArmor([_legs, _helm, _chest]);",
+  ].join("\n");
+  const f = analyzeWeakenedDiff(diff);
+  if (f.some((x) => x.kind === "call-replaced-by-literal")) {
+    throw new Error(`fix direction must not flag: ${JSON.stringify(f)}`);
+  }
+});
+
+ok("call-replaced-by-literal negative: call renamed to another call", () => {
+  const diff = [
+    "diff --git a/test/a_test.dart b/test/a_test.dart",
+    "--- a/test/a_test.dart",
+    "+++ b/test/a_test.dart",
+    "@@ -1,1 +1,1 @@",
+    "-      final sorted = sortCatalogArmor([_legs, _helm, _chest]);",
+    "+      final sorted = sortArmorItems([_legs, _helm, _chest]);",
+  ].join("\n");
+  const f = analyzeWeakenedDiff(diff);
+  if (f.some((x) => x.kind === "call-replaced-by-literal")) {
+    throw new Error(`rename-to-call must not flag: ${JSON.stringify(f)}`);
+  }
+});
+
+ok("call-replaced-by-literal negative: new literal var with no removed call", () => {
+  const diff = [
+    "diff --git a/test/a_test.dart b/test/a_test.dart",
+    "--- a/test/a_test.dart",
+    "+++ b/test/a_test.dart",
+    "@@ -1,0 +1,1 @@",
+    "+      const sorted = [_helm, _chest, _legs];",
+  ].join("\n");
+  const f = analyzeWeakenedDiff(diff);
+  if (f.some((x) => x.kind === "call-replaced-by-literal")) {
+    throw new Error(`new literal alone must not flag: ${JSON.stringify(f)}`);
+  }
+});
+
+ok("call-replaced-by-literal negative: call args changed but call stays", () => {
+  const diff = [
+    "diff --git a/test/a_test.dart b/test/a_test.dart",
+    "--- a/test/a_test.dart",
+    "+++ b/test/a_test.dart",
+    "@@ -1,1 +1,1 @@",
+    "-      final sorted = sortCatalogArmor([_legs, _helm, _chest]);",
+    "+      final sorted = sortCatalogArmor([_helm, _chest, _legs]);",
+  ].join("\n");
+  const f = analyzeWeakenedDiff(diff);
+  if (f.some((x) => x.kind === "call-replaced-by-literal")) {
+    throw new Error(`args-only change must not flag: ${JSON.stringify(f)}`);
   }
 });
 
