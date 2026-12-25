@@ -287,6 +287,18 @@ class BuildsMockController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Clears search + facet filters (browse empty-state CTA).
+  void clearFilters() {
+    _query = '';
+    _filterExoticArmor = null;
+    _filterExoticWeapon = null;
+    _filterSubclass = null;
+    _filterSetId = null;
+    _filterReadiness = null;
+    _invalidateVisibleBuilds();
+    notifyListeners();
+  }
+
   void selectBuild(String id) {
     _selectedId = id;
     notifyListeners();

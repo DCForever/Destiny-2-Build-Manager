@@ -21,6 +21,7 @@ extension _BuildsMockDetail on _BuildsMockPageState {
       cardLayout: _controller.cardLayout,
       onCardLayoutChanged: _controller.setCardLayout,
       gridScrollController: _buildsGridScroll,
+      onClearFilters: builds.isEmpty ? _clearBuildsBrowseFilters : null,
       bulkFillInAction: widget.bulkFillInEnabled
           ? _bulkFillInAction(context, newUiStyle: true)
           : null,
@@ -45,6 +46,11 @@ extension _BuildsMockDetail on _BuildsMockPageState {
         return _newUiBrowseCardFor(build, compact: compact);
       },
     );
+  }
+
+  void _clearBuildsBrowseFilters() {
+    _search.clear();
+    _controller.clearFilters();
   }
 
   Widget _newUiBrowseCardFor(MockBuild build, {required bool compact}) {

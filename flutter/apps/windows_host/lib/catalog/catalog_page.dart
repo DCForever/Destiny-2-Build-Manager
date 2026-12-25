@@ -1276,6 +1276,7 @@ class _CatalogPageState extends State<CatalogPage> {
       _classNames = emptyFacet();
       _archetypes = emptyFacet();
       _synergies = emptyFacet();
+      _setFacet = emptyFacet();
       _exotic = null;
       _groupBy.clear();
       _collapsedGroups.clear();
@@ -1905,6 +1906,11 @@ class _CatalogPageState extends State<CatalogPage> {
   @override
   Widget build(BuildContext context) {
     if (widget.newUiEnabled) {
+      final empty = _newUiEmptyKindAndMessage();
+      final entityEmpty = _emptyReason == CatalogEmptyReason.noVersion ||
+          _emptyReason == CatalogEmptyReason.noStores;
+      final signedIn = widget.services.oauthSession.isSignedIn;
+      final invEmpty = _bridge.inventory.isEmpty && !entityEmpty;
       return NewUiCatalogPage(
         rows: _newUiOwnedArmorRows(),
         collections: _newUiCollectionRows(),
@@ -1924,8 +1930,14 @@ class _CatalogPageState extends State<CatalogPage> {
         onApplyCollection: _applyFilterCollection,
         onSaveFilters: _newUiSaveFilters,
         loading: _loading,
-        error: _error?.toString(),
+        error: _error == null ? null : 'Catalog failed to load. Try again.',
         actionMessage: _actionMessage,
+        emptyKind: empty.kind,
+        emptyMessage: empty.message,
+        onClearFilters: _clearAllFilters,
+        onReload: entityEmpty || invEmpty ? _load : null,
+        onSync: invEmpty && signedIn ? _syncInventory : null,
+        onOpenSettings: widget.onOpenSettings,
       );
     }
 
@@ -2457,6 +2469,48 @@ class _CatalogPageState extends State<CatalogPage> {
       onSync: invEmpty && signedIn ? _syncInventory : null,
       onOpenSettings: widget.onOpenSettings,
     );
+  }
+
+  /// New-UI owned-armor empty kind + plain-language copy (no exception text).
+  ({CatalogEmptyKind kind, String message}) _newUiEmptyKindAndMessage() {
+    final entityEmpty = _emptyReason == CatalogEmptyReason.noVersion ||
+        _emptyReason == CatalogEmptyReason.noStores;
+    final signedIn = widget.services.oauthSession.isSignedIn;
+    final invEmpty = _bridge.inventory.isEmpty && !entityEmpty;
+    final filterEmpty = _emptyReason == CatalogEmptyReason.none &&
+        (_activeFilterCount() > 0 ||
+            _queryController.text.trim().isNotEmpty ||
+            !isFacetEmpty(_setFacet));
+
+    final CatalogEmptyKind kind;
+    if (entityEmpty) {
+      kind = CatalogEmptyKind.missingManifest;
+    } else if (!signedIn) {
+      kind = CatalogEmptyKind.ownedSignedOut;
+    } else if (invEmpty) {
+      kind = CatalogEmptyKind.ownedEmpty;
+    } else if (filterEmpty) {
+      kind = CatalogEmptyKind.zeroMatch;
+    } else {
+      kind = CatalogEmptyKind.generic;
+    }
+
+    final String message;
+    switch (kind) {
+      case CatalogEmptyKind.missingManifest:
+        message =
+            'Manifest data is missing. Open Settings and refresh the manifest.';
+      case CatalogEmptyKind.ownedSignedOut:
+        message = 'Sign in to see your owned armor.';
+      case CatalogEmptyKind.ownedEmpty:
+        message =
+            'No owned armor in local inventory yet. Sync inventory in Settings after you sign in.';
+      case CatalogEmptyKind.zeroMatch:
+        message = 'No items match the current filters.';
+      case CatalogEmptyKind.generic:
+        message = 'Nothing to show in Catalog.';
+    }
+    return (kind: kind, message: message);
   }
 
   String _emptyMessage() {
