@@ -11,6 +11,7 @@ import 'package:destiny2_windows_host/new_ui/builds/new_ui_auto_backup_cleanup_b
 import 'package:destiny2_windows_host/new_ui/builds/new_ui_build_card.dart';
 import 'package:destiny2_windows_host/new_ui/builds/new_ui_builds_browse.dart';
 import 'package:destiny2_windows_host/new_ui/detail/new_ui_build_detail_page.dart';
+import 'package:destiny2_windows_host/new_ui/shell/new_ui_shell.dart';
 import 'package:destiny2_windows_host/new_ui/theme/new_ui_tokens.dart';
 import 'package:destiny2_windows_host/theme/flap_theme.dart';
 import 'package:flutter/material.dart';
@@ -74,8 +75,18 @@ ThemeData _newUiTheme({Brightness brightness = Brightness.dark}) {
   final tokens =
       brightness == Brightness.dark ? NewUiTokens.dark : NewUiTokens.light;
   return buildFlapTheme(brightness: brightness).copyWith(
+    // Match New UI shell canvas so light foreground stays readable.
+    scaffoldBackgroundColor: tokens.panel,
+    canvasColor: tokens.panel,
     extensions: <ThemeExtension<dynamic>>[tokens],
   );
+}
+
+bool _rectFullyInside(Rect outer, Rect inner, {double epsilon = 0.5}) {
+  return inner.left >= outer.left - epsilon &&
+      inner.top >= outer.top - epsilon &&
+      inner.right <= outer.right + epsilon &&
+      inner.bottom <= outer.bottom + epsilon;
 }
 
 /// Load neonBody / display faces so layout measurements are real (not Ahem).
@@ -154,34 +165,43 @@ Future<void> _pumpBrowse(
 }) async {
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
+  final theme = _newUiTheme();
   await tester.pumpWidget(
     MaterialApp(
-      theme: _newUiTheme(),
+      theme: theme,
       builder: (context, child) => _scaleWrap(textScaler, child!),
       home: Scaffold(
-        body: NewUiBuildsBrowse(
-          builds: builds,
-          cardLayout: BuildsMockCardLayout.grid,
-          onCardLayoutChanged: (_) {},
-          cardBuilder: (build, {required bool compact}) {
-            final derived = BuildsMockDerivedName(
-              classLabel: 'Warlock',
-              elementLabel: build.subclass,
-              superLabel: null,
-              exoticArmor: build.exoticArmor,
-              exoticWeapon: build.exoticWeapon,
-              synergy: null,
-              duplicateSuffix: null,
-              sourceName: build.name,
-            );
-            return NewUiBuildCard(
-              loadout: build,
-              derivedName: derived,
-              selected: build.id == selectedId,
-              compact: compact,
-              onSelect: () {},
-            );
-          },
+        backgroundColor: NewUiTokens.dark.panel,
+        body: NewUiShell(
+          selectedIndex: 2,
+          onDestinationSelected: (_) {},
+          child: ColoredBox(
+            color: NewUiTokens.dark.panel,
+            child: NewUiBuildsBrowse(
+              builds: builds,
+              cardLayout: BuildsMockCardLayout.grid,
+              onCardLayoutChanged: (_) {},
+              cardBuilder: (build, {required bool compact}) {
+                final derived = BuildsMockDerivedName(
+                  classLabel: 'Warlock',
+                  elementLabel: build.subclass,
+                  superLabel: null,
+                  exoticArmor: build.exoticArmor,
+                  exoticWeapon: build.exoticWeapon,
+                  synergy: null,
+                  duplicateSuffix: null,
+                  sourceName: build.name,
+                );
+                return NewUiBuildCard(
+                  loadout: build,
+                  derivedName: derived,
+                  selected: build.id == selectedId,
+                  compact: compact,
+                  onSelect: () {},
+                );
+              },
+            ),
+          ),
         ),
       ),
     ),
@@ -252,6 +272,79 @@ void main() {
       expect(find.byKey(const Key('new_ui_build_card_scale-1')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'Builds card last row (footer) fully visible at text scale 2',
+      (tester) async {
+        await _loadRealFonts(tester);
+        // Rich card: loop + set chips + focus chips + footer — clipped when
+        // mainAxisExtent stayed at design 228 under text scale 2.
+        final builds = [
+          _build(id: 'clip-1', armor: 'Dawn Chorus', weapon: 'Ergo Sum'),
+        ];
+        await _pumpBrowse(
+          tester,
+          builds: builds,
+          textScaler: const TextScaler.linear(2.0),
+        );
+
+        final card = find.byKey(const Key('new_ui_build_card_clip-1'));
+        expect(card, findsOneWidget);
+        final cardRect = tester.getRect(card);
+        expect(
+          cardRect.height,
+          closeTo(NewUiTokens.cardGridExtent * 2.0, 0.5),
+          reason: 'grid extent must grow with text scaler (228×2)',
+        );
+
+        final footer =
+            find.byKey(const Key('new_ui_build_card_footer_clip-1'));
+        expect(footer, findsOneWidget);
+        final footerRect = tester.getRect(footer);
+        expect(
+          _rectFullyInside(cardRect, footerRect),
+          isTrue,
+          reason:
+              'footer (creator/subclass) must be fully inside the card rect '
+              'at text scale 2; was card=$cardRect footer=$footerRect',
+        );
+
+        final focus = find.byKey(const Key('new_ui_focus_row_clip-1'));
+        expect(focus, findsOneWidget);
+        expect(
+          _rectFullyInside(cardRect, tester.getRect(focus)),
+          isTrue,
+          reason: 'focus chip row must be fully inside the card at scale 2',
+        );
+
+        final subclass = find.descendant(
+          of: footer,
+          matching: find.byKey(const Key('new_ui_subclass_chip_prismatic')),
+        );
+        expect(subclass, findsOneWidget);
+        expect(
+          _rectFullyInside(cardRect, tester.getRect(subclass)),
+          isTrue,
+          reason: 'subclass chip must be fully inside the card at scale 2',
+        );
+
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'cardGridExtent stays design 228 at text scale 1',
+      (tester) async {
+        await _loadRealFonts(tester);
+        await _pumpBrowse(
+          tester,
+          builds: [_build(id: 'extent-1')],
+          textScaler: TextScaler.noScaling,
+        );
+        final card = find.byKey(const Key('new_ui_build_card_extent-1'));
+        expect(tester.getSize(card).height, NewUiTokens.cardGridExtent);
+      },
+    );
 
     testWidgets('Build detail with Apply error', (tester) async {
       await _loadRealFonts(tester);

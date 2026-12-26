@@ -162,6 +162,9 @@ class _NewUiBuildsBrowseState extends State<NewUiBuildsBrowse> {
                     NewUiBuildsBrowse._kGridTwoColBreakpoint
                 ? 2
                 : 3;
+            // Grow with text scaler so focus chips / footer stay visible
+            // (FEAT-20261224-043). Design extent 228 at scale 1.0.
+            final extent = NewUiTokens.scaledCardGridExtent(context);
             return GridView.builder(
               key: Key('new_ui_builds_grid_$cols'),
               controller: widget.gridScrollController,
@@ -170,7 +173,7 @@ class _NewUiBuildsBrowseState extends State<NewUiBuildsBrowse> {
                 crossAxisCount: cols,
                 mainAxisSpacing: NewUiTokens.spaceMd,
                 crossAxisSpacing: NewUiTokens.spaceMd,
-                mainAxisExtent: NewUiTokens.cardGridExtent,
+                mainAxisExtent: extent,
               ),
               itemCount: builds.length,
               itemBuilder: (context, i) {
@@ -180,18 +183,25 @@ class _NewUiBuildsBrowseState extends State<NewUiBuildsBrowse> {
           },
         );
       case BuildsMockCardLayout.list:
-        return ListView.builder(
-          key: const Key('new_ui_builds_list'),
-          controller: widget.gridScrollController,
-          padding: const EdgeInsets.all(NewUiTokens.spaceMd),
-          itemCount: builds.length,
-          itemBuilder: (context, i) {
-            return Padding(
-              padding: const EdgeInsets.only(bottom: NewUiTokens.spaceMd),
-              child: SizedBox(
-                height: NewUiTokens.cardGridExtent - 28,
-                child: widget.cardBuilder(builds[i], compact: true),
-              ),
+        return LayoutBuilder(
+          builder: (context, _) {
+            final scale = MediaQuery.textScalerOf(context).scale(1.0);
+            final listExtent =
+                (NewUiTokens.cardGridExtent - 28) * scale;
+            return ListView.builder(
+              key: const Key('new_ui_builds_list'),
+              controller: widget.gridScrollController,
+              padding: const EdgeInsets.all(NewUiTokens.spaceMd),
+              itemCount: builds.length,
+              itemBuilder: (context, i) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: NewUiTokens.spaceMd),
+                  child: SizedBox(
+                    height: listExtent,
+                    child: widget.cardBuilder(builds[i], compact: true),
+                  ),
+                );
+              },
             );
           },
         );

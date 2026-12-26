@@ -76,7 +76,16 @@ class NewUiTokens extends ThemeExtension<NewUiTokens> {
   static const double sidebarRowHeight = 28;
 
   /// Browse card grid fixed extent (`design/tokens/lengths.elyx` cardGridExtent).
+  ///
+  /// At text scale 1.0 this is the design value. Prefer
+  /// [scaledCardGridExtent] in layout so large text does not clip card content.
   static const double cardGridExtent = 228;
+
+  /// [cardGridExtent] grown by the ambient text scaler (scale 1 → 228).
+  static double scaledCardGridExtent(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(1.0);
+    return cardGridExtent * scale;
+  }
 
   /// Catalog check-column outline size (`design/tokens/lengths.elyx` checkboxSize).
   static const double checkboxSize = 14;
