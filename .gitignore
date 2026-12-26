@@ -96,3 +96,7 @@ flutter/apps/windows_host/test/failures/
 # Elyx local dependency copies (never commit)
 /elyx_deps/
 
+# CodeGraph local index (per machine)
+.codegraph/
+.codegraph-*/
+
