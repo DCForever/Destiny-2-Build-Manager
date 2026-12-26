@@ -108,6 +108,62 @@ void main() {
     expect(find.byKey(const Key('surface_matrix_row_optimizer')), findsOneWidget);
   });
 
+  testWidgets(
+    'interactive controls expose accessible names via visible text',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildFlapTheme(),
+          home: SettingsPage(
+            services: services,
+            themeMode: ThemeMode.light,
+            onThemeModeChanged: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final handle = tester.ensureSemantics();
+      try {
+        // Theme mode tile: ListTile title "Appearance" + cycle button label.
+        expect(find.byKey(const Key('flap_theme_mode_tile')), findsOneWidget);
+        final themeNode =
+            tester.getSemantics(find.byKey(const Key('flap_theme_mode_tile')));
+        expect(
+          themeNode.label.toLowerCase().contains('appearance'),
+          isTrue,
+          reason: 'theme tile should name Appearance from visible title',
+        );
+
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('refresh_manifest')),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        final refreshNode =
+            tester.getSemantics(find.byKey(const Key('refresh_manifest')));
+        expect(
+          refreshNode.label.toLowerCase().contains('refresh manifest'),
+          isTrue,
+          reason: 'Refresh manifest button must expose its label',
+        );
+
+        final reloadNode =
+            tester.getSemantics(find.byKey(const Key('reload_status')));
+        expect(
+          reloadNode.label.toLowerCase().contains('reload status'),
+          isTrue,
+          reason: 'Reload status button must expose its label',
+        );
+      } finally {
+        handle.dispose();
+      }
+    },
+  );
+
   testWidgets('Refresh manifest updates status and clears empty warning',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 1600));

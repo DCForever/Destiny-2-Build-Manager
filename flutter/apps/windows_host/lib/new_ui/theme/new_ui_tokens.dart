@@ -20,6 +20,7 @@ class NewUiTokens extends ThemeExtension<NewUiTokens> {
     required this.muted,
     required this.tier100Plus,
     required this.tier100PlusHatch,
+    required this.danger,
   });
 
   /// Cyan signal — dark board `#4cc9e0`.
@@ -33,6 +34,12 @@ class NewUiTokens extends ThemeExtension<NewUiTokens> {
 
   /// Gold hatch stroke (diagonal tier fill) `#c9971a` @ ~55%.
   static const int kTier100PlusHatch = 0x8CC9971A;
+
+  /// Danger / Apply error — dark board `#e57373` (`design/tokens/colors.elyx`).
+  static const int kDangerDark = 0xFFE57373;
+
+  /// Danger / Apply error — light board `#b42318` (`colors.light.elyx`).
+  static const int kDangerLight = 0xFFB42318;
 
   /// Dark rail / panel canvas `#0e141b`.
   static const int kPanelDark = 0xFF0E141B;
@@ -88,6 +95,7 @@ class NewUiTokens extends ThemeExtension<NewUiTokens> {
   final Color muted;
   final Color tier100Plus;
   final Color tier100PlusHatch;
+  final Color danger;
 
   /// Dark preview face (default new-UI shell).
   static const NewUiTokens dark = NewUiTokens(
@@ -102,6 +110,7 @@ class NewUiTokens extends ThemeExtension<NewUiTokens> {
     muted: Color(0xFF8B97A5),
     tier100Plus: Color(kTier100Plus),
     tier100PlusHatch: Color(kTier100PlusHatch),
+    danger: Color(kDangerDark),
   );
 
   /// Light preview face.
@@ -117,6 +126,7 @@ class NewUiTokens extends ThemeExtension<NewUiTokens> {
     muted: Color(0xFF5A6572),
     tier100Plus: Color(0xFF9A6F00),
     tier100PlusHatch: Color(0x8C9A6F00),
+    danger: Color(kDangerLight),
   );
 
   static NewUiTokens of(BuildContext context) {
@@ -139,6 +149,7 @@ class NewUiTokens extends ThemeExtension<NewUiTokens> {
     Color? muted,
     Color? tier100Plus,
     Color? tier100PlusHatch,
+    Color? danger,
   }) {
     return NewUiTokens(
       signal: signal ?? this.signal,
@@ -152,6 +163,7 @@ class NewUiTokens extends ThemeExtension<NewUiTokens> {
       muted: muted ?? this.muted,
       tier100Plus: tier100Plus ?? this.tier100Plus,
       tier100PlusHatch: tier100PlusHatch ?? this.tier100PlusHatch,
+      danger: danger ?? this.danger,
     );
   }
 
@@ -171,6 +183,7 @@ class NewUiTokens extends ThemeExtension<NewUiTokens> {
       tier100Plus: Color.lerp(tier100Plus, other.tier100Plus, t)!,
       tier100PlusHatch:
           Color.lerp(tier100PlusHatch, other.tier100PlusHatch, t)!,
+      danger: Color.lerp(danger, other.danger, t)!,
     );
   }
 }
