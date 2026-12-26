@@ -85,6 +85,7 @@ void _expectColorMap(
   check('muted', tokens.muted);
   check('tier100Plus', tokens.tier100Plus);
   check('tier100PlusHatch', tokens.tier100PlusHatch);
+  check('danger', tokens.danger);
 }
 
 String _hex(int argb) =>

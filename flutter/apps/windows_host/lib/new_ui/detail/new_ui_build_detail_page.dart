@@ -382,7 +382,7 @@ class _NewUiBuildDetailPageState extends State<NewUiBuildDetailPage> {
                 widget.applyError!,
                 key: const Key('new_ui_apply_error'),
                 style: TextStyle(
-                  color: Theme.of(context).colorScheme.error,
+                  color: NewUiTokens.of(context).danger,
                   fontSize: 11,
                 ),
               ),

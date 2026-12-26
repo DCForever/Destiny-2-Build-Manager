@@ -224,33 +224,36 @@ class _Footer extends StatelessWidget {
     final subclass = NewUiSubclassChip(subclass: loadout.subclass);
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth > 240) {
-          return Row(
-            children: [
-              Expanded(child: source),
-              if (buildId != null) ...[
-                const SizedBox(width: NewUiTokens.spaceXs),
-                buildId,
-                const SizedBox(width: NewUiTokens.spaceXs),
-              ],
-              subclass,
-            ],
-          );
-        }
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(width: 120, child: source),
-              if (buildId != null) ...[
-                const SizedBox(width: NewUiTokens.spaceXs),
-                buildId,
-                const SizedBox(width: NewUiTokens.spaceXs),
-              ],
-              subclass,
-            ],
-          ),
+        final row = constraints.maxWidth > 240
+            ? Row(
+                children: [
+                  Expanded(child: source),
+                  if (buildId != null) ...[
+                    const SizedBox(width: NewUiTokens.spaceXs),
+                    buildId,
+                    const SizedBox(width: NewUiTokens.spaceXs),
+                  ],
+                  subclass,
+                ],
+              )
+            : SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(width: 120, child: source),
+                    if (buildId != null) ...[
+                      const SizedBox(width: NewUiTokens.spaceXs),
+                      buildId,
+                      const SizedBox(width: NewUiTokens.spaceXs),
+                    ],
+                    subclass,
+                  ],
+                ),
+              );
+        return KeyedSubtree(
+          key: Key('new_ui_build_card_footer_${loadout.id}'),
+          child: row,
         );
       },
     );
