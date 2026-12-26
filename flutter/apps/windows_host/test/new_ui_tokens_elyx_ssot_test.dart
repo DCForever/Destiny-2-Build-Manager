@@ -47,8 +47,11 @@ void main() {
       expect(NewUiTokens.spaceMd, lengths['spaceMd']);
       expect(NewUiTokens.spaceLg, lengths['spaceLg']);
       expect(NewUiTokens.buildsRailWidth, lengths['filterRailWidth']);
+      expect(NewUiTokens.railWidth, lengths['railWidth']);
       expect(NewUiTokens.sidebarRowHeight, lengths['sidebarRowHeight']);
       expect(NewUiTokens.cardGridExtent, lengths['cardGridExtent']);
+      expect(NewUiTokens.checkboxSize, lengths['checkboxSize']);
+      expect(NewUiTokens.hairlineWidth, lengths['hairline']);
     });
   });
 }
