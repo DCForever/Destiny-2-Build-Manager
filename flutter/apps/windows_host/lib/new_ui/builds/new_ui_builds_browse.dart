@@ -53,7 +53,23 @@ class NewUiBuildsBrowse extends StatefulWidget {
   /// Starting sort (tests); production leaves [BuildsMockSort.defaultOrder].
   final BuildsMockSort initialSort;
 
-  static const double _kGridTwoColBreakpoint = 900;
+  /// Minimum card width before dropping a grid column (padding excluded).
+  ///
+  /// Chosen so dual-pane ~500px browse (860 shell) still fits 2 columns, while
+  /// phone-width browse (~330 after shell) collapses to 1 (BUG-20261228-009).
+  static const double minGridCardWidth = 200;
+
+  /// How many grid columns fit in [maxWidth] without going below
+  /// [minGridCardWidth] (accounts for grid padding + gutters). Caps at 3.
+  static int gridColumnCountForWidth(double maxWidth) {
+    final inner = maxWidth - NewUiTokens.spaceMd * 2;
+    final gap = NewUiTokens.spaceMd;
+    if (inner <= 0) return 1;
+    final cols = ((inner + gap) / (minGridCardWidth + gap)).floor();
+    if (cols < 1) return 1;
+    if (cols > 3) return 3;
+    return cols;
+  }
 
   @override
   State<NewUiBuildsBrowse> createState() => _NewUiBuildsBrowseState();
@@ -184,10 +200,8 @@ class _NewUiBuildsBrowseState extends State<NewUiBuildsBrowse> {
       case BuildsMockCardLayout.grid:
         return LayoutBuilder(
           builder: (context, constraints) {
-            final cols = constraints.maxWidth <
-                    NewUiBuildsBrowse._kGridTwoColBreakpoint
-                ? 2
-                : 3;
+            final cols =
+                NewUiBuildsBrowse.gridColumnCountForWidth(constraints.maxWidth);
             // Grow with text scaler so focus chips / footer stay visible
             // (FEAT-20261224-043). Design extent 228 at scale 1.0.
             final extent = NewUiTokens.scaledCardGridExtent(context);

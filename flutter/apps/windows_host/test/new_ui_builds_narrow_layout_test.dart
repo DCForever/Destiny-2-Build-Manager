@@ -305,6 +305,8 @@ void main() {
         find.byKey(const Key('new_ui_builds_filters_open')),
         findsNothing,
       );
+      // Dual-pane browse at 860 must still fit two columns (not collapse to 1).
+      expect(find.byKey(const Key('new_ui_builds_grid_2')), findsOneWidget);
       final titleSize =
           tester.getSize(find.text('Dawn Chorus + Ergo Sum').first);
       expect(titleSize.width, greaterThan(titleSize.height));
