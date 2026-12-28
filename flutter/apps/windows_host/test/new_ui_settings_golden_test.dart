@@ -1,4 +1,4 @@
-/// New-UI Settings goldens (toggle ON). Synthetic / memory stores only.
+/// New-UI Settings goldens. Synthetic / memory stores only.
 @Tags(['ui_polish_golden'])
 library;
 
@@ -14,21 +14,10 @@ import 'package:destiny2_windows_host/new_ui/shell/new_ui_shell.dart';
 import 'package:destiny2_windows_host/new_ui/theme/new_ui_tokens.dart';
 import 'package:destiny2_windows_host/settings/bulk_fill_in_enabled_controller.dart';
 import 'package:destiny2_windows_host/settings/legacy_db_import_controller.dart';
-import 'package:destiny2_windows_host/settings/new_ui_enabled_controller.dart';
 import 'package:destiny2_windows_host/theme/flap_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
-
-class _MemNewUi implements NewUiEnabledSettingStore {
-  bool value = true;
-  @override
-  String get settingPath => 'memory://new_ui_enabled.txt';
-  @override
-  Future<bool> load() async => value;
-  @override
-  Future<void> save(bool enabled) async => value = enabled;
-}
 
 class _MemBulk implements BulkFillInEnabledSettingStore {
   bool? value = false;
@@ -38,20 +27,6 @@ class _MemBulk implements BulkFillInEnabledSettingStore {
   Future<bool> load() async => value ?? false;
   @override
   Future<void> save(bool enabled) async => value = enabled;
-}
-
-Future<void> _waitNewUiLoaded(
-  WidgetTester tester,
-  NewUiEnabledController newUi,
-) async {
-  for (var i = 0; i < 40; i++) {
-    if (!newUi.loading && newUi.enabled) return;
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 20)),
-    );
-    await tester.pump();
-  }
-  fail('NewUiEnabledController never loaded enabled=true');
 }
 
 Future<void> _pumpSettings(
@@ -86,16 +61,11 @@ Future<void> _pumpSettings(
   );
 
   final root = StorageRoot(basePath: '/tmp/new-ui-settings-golden');
-  final newUi = NewUiEnabledController(
-    storageRoot: root,
-    store: _MemNewUi(),
-  );
   final bulk = BulkFillInEnabledController(
     storageRoot: root,
     store: _MemBulk(),
   );
   final legacy = LegacyDbImportController(storageRoot: root);
-  addTearDown(newUi.dispose);
   addTearDown(bulk.dispose);
   addTearDown(legacy.dispose);
 
@@ -140,9 +110,7 @@ Future<void> _pumpSettings(
             legacyImport: legacy,
             onApplyLegacyDb: () {},
             bulkFillIn: bulk,
-            newUi: newUi,
             onBulkFillInChanged: (_) {},
-            onNewUiChanged: (_) {},
             themeMode: brightness == Brightness.dark
                 ? ThemeMode.dark
                 : ThemeMode.light,
@@ -171,7 +139,6 @@ Future<void> _pumpSettings(
     ),
   );
   await tester.pump();
-  await _waitNewUiLoaded(tester, newUi);
   // JetBrains Mono (matrix path) loads async; wait so path glyphs are letters.
   await GoogleFonts.pendingFonts();
   await tester.pump();
@@ -180,15 +147,6 @@ Future<void> _pumpSettings(
 
 void _expectSignInLabel() {
   expect(find.text('Sign in to Bungie'), findsOneWidget);
-}
-
-/// Shared once so dark+light goldens do not trip identical-assert-x2.
-void _expectNewUiSwitchOn(WidgetTester tester) {
-  final sw = find.descendant(
-    of: find.byKey(const Key('settings_new_ui_toggle')),
-    matching: find.byType(Switch),
-  );
-  expect(tester.widget<Switch>(sw).value, isTrue);
 }
 
 void main() {
@@ -203,8 +161,8 @@ void main() {
     expect(find.text('Import DIM CSV'), findsOneWidget);
     expect(find.text('Change file'), findsOneWidget);
     expect(find.text('Refresh manifest'), findsOneWidget);
-    // New UI switch reflects memory store default ON after load.
-    _expectNewUiSwitchOn(tester);
+    expect(find.byKey(const Key('settings_bulk_fill_in_toggle')), findsOneWidget);
+    expect(find.byKey(const Key('settings_new_ui_toggle')), findsNothing);
     expect(
       find.byKey(const Key('oauth_client_credential_field')),
       findsNothing,
@@ -219,7 +177,7 @@ void main() {
     await _pumpSettings(tester, brightness: Brightness.light);
     expect(find.byKey(const Key('new_ui_appearance_card')), findsOneWidget);
     _expectSignInLabel();
-    _expectNewUiSwitchOn(tester);
+    expect(find.byKey(const Key('settings_new_ui_toggle')), findsNothing);
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/new_ui/settings_light.png'),

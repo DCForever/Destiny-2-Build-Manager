@@ -8,6 +8,8 @@ import 'package:destiny2_windows_host/auth/browser_launcher.dart';
 import 'package:destiny2_windows_host/auth/token_store.dart';
 import 'package:destiny2_windows_host/auth/windows_oauth_session.dart';
 import 'package:destiny2_windows_host/host_bootstrap.dart';
+import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
+import 'package:destiny2_windows_host/new_ui/theme/new_ui_tokens.dart';
 import 'package:destiny2_windows_host/settings/dim_csv_import_controller.dart';
 import 'package:destiny2_windows_host/settings/inventory_sync_controller.dart';
 import 'package:destiny2_windows_host/settings/settings_page.dart';
@@ -15,6 +17,7 @@ import 'package:destiny2_windows_host/settings/warlock_matrix_path_controller.da
 import 'package:destiny2_windows_host/theme/flap_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'test_material_theme.dart';
 
 import 'inventory_sync_test_fakes.dart';
@@ -68,6 +71,29 @@ Future<void> _pumpFrames(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 50));
   await tester.pump(const Duration(milliseconds: 50));
   await tester.pump(const Duration(milliseconds: 50));
+}
+
+Future<void> _drainFontCallbacks(WidgetTester tester) async {
+  await GoogleFonts.pendingFonts();
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 100));
+  await tester.pump(const Duration(milliseconds: 100));
+}
+
+ThemeData _settingsTheme({Brightness brightness = Brightness.light}) {
+  final base = brightness == Brightness.light
+      ? testMaterialTheme()
+      : buildFlapTheme(brightness: Brightness.dark)
+          .copyWith(splashFactory: NoSplash.splashFactory);
+  final flap = base.extension<FlapPalette>();
+  final tokens =
+      brightness == Brightness.dark ? NewUiTokens.dark : NewUiTokens.light;
+  return base.copyWith(
+    extensions: <ThemeExtension<dynamic>>[
+      if (flap != null) flap,
+      tokens,
+    ],
+  );
 }
 
 WindowsOAuthSession _emptySession() {
@@ -144,6 +170,7 @@ Widget _settingsUnderTest(AppServices services) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  GoogleFonts.config.allowRuntimeFetching = false;
 
   late Directory tempDir;
   late AppServices services;
@@ -190,63 +217,71 @@ void main() {
     }
   });
 
-  testWidgets('shows OAuth card + inventory sync + manifest status',
+  testWidgets('shows New UI Settings chrome (account, features, manifest)',
       (tester) async {
-    // Tall surface so ListView builds account + inventory + matrix + DIM + manifest.
-    await tester.binding.setSurfaceSize(const Size(800, 2800));
+    await tester.binding.setSurfaceSize(const Size(1200, 2800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: testMaterialTheme(),
+        theme: _settingsTheme(),
         home: _settingsUnderTest(services),
       ),
     );
     await _pumpFrames(tester);
 
-    expect(find.byKey(const Key('oauth_account_card')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_settings_page')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_account_panel')), findsOneWidget);
     expect(find.byKey(const Key('oauth_sign_in')), findsOneWidget);
-    expect(find.byKey(const Key('no_oauth_note')), findsNothing);
-    // Toggle defaults OFF → old "Builds" header (not "Features").
-    expect(find.text('Builds'), findsOneWidget);
-    expect(find.text('Features'), findsNothing);
+    expect(find.byKey(const Key('oauth_sign_out')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_secrets_notice')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_features_card')), findsOneWidget);
     expect(find.byKey(const Key('settings_bulk_fill_in_toggle')), findsOneWidget);
-    expect(find.byKey(const Key('settings_new_ui_toggle')), findsOneWidget);
-    expect(find.byKey(const Key('inventory_sync_card')), findsOneWidget);
-    expect(find.byKey(const Key('inventory_sync_signed_out')), findsOneWidget);
+    expect(find.text('Bulk Fill In'), findsOneWidget);
+    expect(find.byKey(const Key('settings_new_ui_toggle')), findsNothing);
+    expect(find.text('New UI (preview)'), findsNothing);
+    expect(find.byKey(const Key('new_ui_inventory_card')), findsOneWidget);
+    expect(find.byKey(const Key('inventory_last_sync')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_dim_armor_status')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_dim_weapons_status')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_matrix_card')), findsOneWidget);
+    expect(find.byKey(const Key('warlock_matrix_path_field')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_matrix_status')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_appearance_card')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_appearance_System')), findsOneWidget);
     expect(
-      find.byKey(const Key('settings_warlock_matrix_path_card')),
+      find.byKey(const Key('new_ui_appearance_Neutral charcoal')),
       findsOneWidget,
     );
     expect(
-      find.byKey(const Key('settings_dim_armor_csv_import_card')),
+      find.byKey(const Key('new_ui_appearance_Neutral stage')),
       findsOneWidget,
     );
-    expect(
-      find.byKey(const Key('settings_dim_weapons_csv_import_card')),
-      findsOneWidget,
-    );
-    expect(find.byKey(const Key('manifest_status_card')), findsOneWidget);
-    expect(find.byKey(const Key('cached_version')), findsOneWidget);
-    expect(find.text('v1'), findsWidgets);
-    expect(find.text('v2'), findsOneWidget);
-    expect(find.text('stale'), findsOneWidget);
-    // DART-068 / GAP-UI-SETTINGS-01 readiness badge + store chips.
-    expect(find.byKey(const Key('manifest_readiness_badge')), findsOneWidget);
-    expect(find.text('STALE'), findsWidgets);
-    expect(find.byKey(const Key('manifest_entity_count_chips')), findsOneWidget);
-    expect(find.byKey(const Key('manifest_entity_chip_weapons')), findsOneWidget);
-    expect(find.byKey(const Key('entity_cache')), findsOneWidget);
-    expect(find.textContaining('5 entities'), findsOneWidget);
-    // Populated entity cache → no empty warning (GAP-INV-06 / DART-053).
-    expect(find.byKey(const Key('entity_cache_empty_warning')), findsNothing);
+    expect(find.byKey(const Key('new_ui_manifest_card')), findsOneWidget);
+    expect(find.byKey(const Key('manifest_cached_version')), findsOneWidget);
+    expect(find.textContaining('Version: v1'), findsOneWidget);
+    expect(find.textContaining('Entity cache: Built'), findsOneWidget);
+    expect(find.textContaining('armor sets'), findsOneWidget);
     expect(find.byKey(const Key('refresh_manifest')), findsOneWidget);
-    expect(find.byKey(const Key('reload_status')), findsOneWidget);
+    // Legacy Settings keys stay gone.
+    expect(find.byKey(const Key('oauth_account_card')), findsNothing);
+    expect(find.byKey(const Key('inventory_sync_card')), findsNothing);
+    expect(find.byKey(const Key('inventory_sync_signed_out')), findsNothing);
+    expect(find.byKey(const Key('settings_warlock_matrix_path_card')), findsNothing);
+    expect(find.byKey(const Key('settings_dim_armor_csv_import_card')), findsNothing);
+    expect(find.byKey(const Key('settings_dim_weapons_csv_import_card')), findsNothing);
+    expect(find.byKey(const Key('manifest_status_card')), findsNothing);
+    expect(find.byKey(const Key('cached_version')), findsNothing);
+    expect(find.byKey(const Key('manifest_readiness_badge')), findsNothing);
+    expect(find.byKey(const Key('entity_cache')), findsNothing);
+    expect(find.byKey(const Key('entity_cache_empty_warning')), findsNothing);
+    expect(find.byKey(const Key('reload_status')), findsNothing);
+    await _drainFontCallbacks(tester);
   });
 
-
-  testWidgets('missing cached version shows none without crash', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(800, 2400));
+  testWidgets('missing cached version shows em dash without crash',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 2400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     refresh.setStatus(
@@ -260,36 +295,34 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: testMaterialTheme(),
+        theme: _settingsTheme(),
         home: _settingsUnderTest(services),
       ),
     );
     await _pumpFrames(tester);
 
-    expect(find.text('none'), findsWidgets);
-    expect(find.text('unknown'), findsOneWidget);
-    expect(find.byKey(const Key('manifest_status_card')), findsOneWidget);
-    expect(find.byKey(const Key('entity_cache_empty_warning')), findsOneWidget);
-    expect(
-      find.textContaining('not solely an inventory sync problem'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('Use Refresh manifest'), findsOneWidget);
-    // DART-068: NOT DOWNLOADED when entityCache missing.
-    expect(find.byKey(const Key('manifest_readiness_badge')), findsOneWidget);
-    expect(find.text('NOT DOWNLOADED'), findsWidgets);
-    // Scroll if needed — tall Settings stack with inventory chrome.
+    expect(find.byKey(const Key('new_ui_settings_page')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_manifest_card')), findsOneWidget);
+    expect(find.byKey(const Key('manifest_cached_version')), findsOneWidget);
+    expect(find.textContaining('Version: —'), findsOneWidget);
+    expect(find.textContaining('Entity cache: Missing'), findsOneWidget);
+    expect(find.byKey(const Key('settings_new_ui_toggle')), findsNothing);
+    expect(find.byKey(const Key('manifest_status_card')), findsNothing);
+    expect(find.byKey(const Key('entity_cache_empty_warning')), findsNothing);
+    expect(find.byKey(const Key('manifest_readiness_badge')), findsNothing);
+    expect(find.text('NOT DOWNLOADED'), findsNothing);
     await tester.scrollUntilVisible(
       find.byKey(const Key('refresh_manifest')),
       200,
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.byKey(const Key('refresh_manifest')), findsOneWidget);
+    await _drainFontCallbacks(tester);
   });
 
   testWidgets('Refresh manifest calls API and shows success message',
       (tester) async {
-    await tester.binding.setSurfaceSize(const Size(800, 2800));
+    await tester.binding.setSurfaceSize(const Size(1200, 2800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     refresh.setStatus(
@@ -307,7 +340,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: testMaterialTheme(),
+        theme: _settingsTheme(),
         home: _settingsUnderTest(services),
       ),
     );
@@ -329,12 +362,11 @@ void main() {
     );
     expect(find.byKey(const Key('manifest_refresh_message')), findsOneWidget);
     expect(find.textContaining('Manifest refreshed'), findsOneWidget);
-    expect(find.textContaining('14 entities'), findsOneWidget);
-    expect(find.byKey(const Key('entity_cache_empty_warning')), findsNothing);
+    await _drainFontCallbacks(tester);
   });
 
   testWidgets('Refresh manifest surfaces refresh errors', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(800, 2800));
+    await tester.binding.setSurfaceSize(const Size(1200, 2800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     final session = _emptySession();
@@ -366,7 +398,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: testMaterialTheme(),
+        theme: _settingsTheme(),
         home: _settingsUnderTest(errServices),
       ),
     );
@@ -381,20 +413,14 @@ void main() {
     await _pumpFrames(tester);
 
     expect(failRefresh.refreshCalls, 1);
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('manifest_refresh_error')),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.byKey(const Key('manifest_refresh_error')), findsOneWidget);
     expect(find.textContaining('refresh failed'), findsOneWidget);
+    await _drainFontCallbacks(tester);
   });
 
   testWidgets('status error surfaces message', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(800, 2400));
+    await tester.binding.setSurfaceSize(const Size(1200, 2400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    // Reuse the single open DB (second NativeDatabase.memory can hang on some hosts).
     final session = _emptySession();
     await session.restore();
     final profile = FakeProfileClient();
@@ -423,112 +449,13 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: testMaterialTheme(),
+        theme: _settingsTheme(),
         home: _settingsUnderTest(errServices),
       ),
     );
     await _pumpFrames(tester);
 
-    expect(find.byKey(const Key('status_error')), findsOneWidget);
-    expect(find.byKey(const Key('status_error_text')), findsOneWidget);
-    // Do not dispose errServices — it shares services.db closed in tearDown.
+    expect(find.textContaining('status failed'), findsOneWidget);
+    await _drainFontCallbacks(tester);
   });
-
-  testWidgets(
-    'entity_cache_empty_warning meets WCAG AA 4.5:1 in light theme',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(800, 2400));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-
-      refresh.setStatus(
-        const ManifestStatus(
-          cachedVersion: null,
-          remoteVersion: null,
-          isStale: true,
-          entityCache: null,
-        ),
-      );
-
-      final lightTheme = testMaterialTheme();
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: lightTheme,
-          home: _settingsUnderTest(services),
-        ),
-      );
-      await _pumpFrames(tester);
-
-      final lightCard = tester.widget<Card>(
-        find.byKey(const Key('entity_cache_empty_warning')),
-      );
-      final lightText = tester.widget<Text>(
-        find.byKey(const Key('entity_cache_empty_warning_text')),
-      );
-      final lightScheme = lightTheme.colorScheme;
-      expect(lightCard.color, equals(lightScheme.tertiaryContainer));
-      expect(lightText.style?.color, equals(lightScheme.onTertiaryContainer));
-      expect(
-        _contrastRatio(
-          lightScheme.onTertiaryContainer,
-          lightScheme.tertiaryContainer,
-        ),
-        greaterThanOrEqualTo(4.5),
-        reason: 'light onTertiaryContainer vs tertiaryContainer',
-      );
-    },
-  );
-
-  testWidgets(
-    'entity_cache_empty_warning meets WCAG AA 4.5:1 in dark theme',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(800, 2400));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-
-      refresh.setStatus(
-        const ManifestStatus(
-          cachedVersion: null,
-          remoteVersion: null,
-          isStale: true,
-          entityCache: null,
-        ),
-      );
-
-      final darkTheme = buildFlapTheme(brightness: Brightness.dark)
-          .copyWith(splashFactory: NoSplash.splashFactory);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: darkTheme,
-          home: _settingsUnderTest(services),
-        ),
-      );
-      await _pumpFrames(tester);
-
-      final darkCard = tester.widget<Card>(
-        find.byKey(const Key('entity_cache_empty_warning')),
-      );
-      final darkText = tester.widget<Text>(
-        find.byKey(const Key('entity_cache_empty_warning_text')),
-      );
-      final darkScheme = darkTheme.colorScheme;
-      expect(darkCard.color, equals(darkScheme.tertiaryContainer));
-      expect(darkText.style?.color, equals(darkScheme.onTertiaryContainer));
-      expect(
-        _contrastRatio(
-          darkScheme.onTertiaryContainer,
-          darkScheme.tertiaryContainer,
-        ),
-        greaterThanOrEqualTo(4.5),
-        reason: 'dark onTertiaryContainer vs tertiaryContainer',
-      );
-    },
-  );
-}
-
-/// WCAG relative-luminance contrast ratio (AA body text needs ≥ 4.5:1).
-double _contrastRatio(Color foreground, Color background) {
-  final a = foreground.computeLuminance();
-  final b = background.computeLuminance();
-  final lighter = a > b ? a : b;
-  final darker = a > b ? b : a;
-  return (lighter + 0.05) / (darker + 0.05);
 }

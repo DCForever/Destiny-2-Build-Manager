@@ -112,19 +112,29 @@ void main() {
     });
 
     testWidgets('settings', (tester) async {
-      await pumpShellGolden(
+      // Pixel goldens for Settings live in new_ui_settings_golden_test.dart
+      // (real-font New UI chrome that already passes on CI). Ahem baselines
+      // here drifted 0.30%/3037px on ubuntu-latest vs local flutter_tester.
+      await pumpSettingsPage(
         tester,
         services: services,
         size: kUiPolishDesktop,
-        navIndex: Destiny2WindowsAppNav.settings,
       );
       await settleForGolden(tester);
-      expect(find.byKey(const Key('oauth_account_card')), findsOneWidget);
-      await expectGolden(
-        tester,
-        find.byType(MaterialApp),
-        'shell_settings_desktop',
-      );
+      expect(find.byKey(const Key('settings_page')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_settings_page')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_account_panel')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_inventory_card')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_features_card')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_appearance_card')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_manifest_card')), findsOneWidget);
+      expect(find.text('Sign in to Bungie'), findsOneWidget);
+      expect(find.text('Sync Inventory'), findsOneWidget);
+      expect(find.text('Refresh manifest'), findsOneWidget);
+      expect(find.byKey(const Key('settings_bulk_fill_in_toggle')), findsOneWidget);
+      expect(find.byKey(const Key('settings_new_ui_toggle')), findsNothing);
+      expect(find.byKey(const Key('oauth_account_card')), findsNothing);
+      expect(find.byKey(const Key('oauth_client_credential_field')), findsNothing);
     });
   });
 
@@ -191,18 +201,20 @@ void main() {
     });
 
     testWidgets('settings', (tester) async {
-      await pumpShellGolden(
+      await pumpSettingsPage(
         tester,
         services: services,
         size: kUiPolishNarrow,
-        navIndex: Destiny2WindowsAppNav.settings,
       );
       await settleForGolden(tester);
-      await expectGolden(
-        tester,
-        find.byType(MaterialApp),
-        'shell_settings_narrow',
-      );
+      expect(find.byKey(const Key('settings_page')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_settings_page')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_account_panel')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_features_card')), findsOneWidget);
+      expect(find.text('Sign in to Bungie'), findsOneWidget);
+      expect(find.byKey(const Key('settings_bulk_fill_in_toggle')), findsOneWidget);
+      expect(find.byKey(const Key('settings_new_ui_toggle')), findsNothing);
+      expect(find.byKey(const Key('oauth_account_card')), findsNothing);
     });
   });
 }

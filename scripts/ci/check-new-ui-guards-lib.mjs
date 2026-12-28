@@ -59,6 +59,16 @@ export const NEW_UI_BUILDS_MOCK_ENTRY_RE =
 export const NEW_UI_LIB_PREFIX =
   "flutter/apps/windows_host/lib/new_ui/";
 
+export const WINDOWS_HOST_LIB_PREFIX =
+  "flutter/apps/windows_host/lib/";
+
+/** Markers that must not reappear once New UI is the only product UI. */
+export const NEW_UI_ONLY_BAN_MARKERS = [
+  "settings_new_ui_toggle",
+  "onNewUiEnabledChanged",
+  "New UI (preview)",
+];
+
 export const GOLDENS_PREFIX =
   "flutter/apps/windows_host/test/goldens/";
 
@@ -424,6 +434,56 @@ export function findBoundaryViolations(paths) {
     if (n.startsWith(NEW_UI_LIB_PREFIX)) continue;
     if (isAllowedOutsideNewUi(n)) continue;
     violations.push(n);
+  }
+  return violations;
+}
+
+/**
+ * Fail when production windows_host lib still ships the New UI preview toggle
+ * (or related Settings wiring). Scans the live tree so regressions fail even
+ * when those files are not in the PR diff.
+ *
+ * @param {{
+ *   rootDir?: string,
+ *   readFile?: typeof readFileSync,
+ *   listFiles?: () => string[],
+ * }} [opts]
+ * @returns {{ path: string, marker: string }[]}
+ */
+export function findNewUiOnlyViolations(opts = {}) {
+  const rootDir = opts.rootDir || REPO_ROOT;
+  const readFile = opts.readFile || readFileSync;
+  const listFiles =
+    opts.listFiles ||
+    (() => {
+      const out = execSync(
+        `git -C ${shellQuote(rootDir)} ls-files ${shellQuote(WINDOWS_HOST_LIB_PREFIX)}`,
+        { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+      );
+      return out
+        .split("\n")
+        .map((p) => normalizePath(p.trim()))
+        .filter((p) => p.endsWith(".dart") && p.startsWith(WINDOWS_HOST_LIB_PREFIX));
+    });
+
+  const violations = [];
+  for (const rel of listFiles()) {
+    const n = normalizePath(rel);
+    if (!n.endsWith(".dart")) continue;
+    if (!n.startsWith(WINDOWS_HOST_LIB_PREFIX)) continue;
+    // Storage/controller leftovers may still mention the setting until PR2;
+    // ban only product UI markers that would reintroduce a Settings toggle.
+    let text;
+    try {
+      text = readFile(join(rootDir, n), "utf8");
+    } catch {
+      continue;
+    }
+    for (const marker of NEW_UI_ONLY_BAN_MARKERS) {
+      if (text.includes(marker)) {
+        violations.push({ path: n, marker });
+      }
+    }
   }
   return violations;
 }

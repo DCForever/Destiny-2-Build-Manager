@@ -83,24 +83,23 @@ Feature specs under `specs/00N-*/` remain the place for implementation slices; t
 
 ### DAC-P1-007a — Apply backup when worn loadout is unsaved
 
-**Given** New UI preview is ON and the user is signed in to Apply  
+**Given** the user is signed in to Apply (New UI is the only UI)  
 **When** they press Apply to character and the character’s worn armor/weapons/subclass/fragments do not match any saved build (mods ignored)  
 **Then** one prompt offers Cancel, Apply without backup, or Back up and apply, with generated name `YYYY-MM-DD h:mm AM/PM Warlock Equipped`  
 **And** Back up and apply writes exactly one app-owned backup (Auto backup tag; source “Saved from what you were wearing”) then runs Apply; Cancel writes nothing; a matched worn state skips the prompt and toasts that the character is already saved in that named build while Applying changes  
-**And** when New UI is OFF, Apply behavior is unchanged and no backup file is written  
 **Refs**: DBR-EQP-009
 
 ### DAC-P1-007b — Apply log visible on Builds (last 20)
 
-**Given** New UI preview is ON  
-**When** an Apply reaches Bungie writes and finishes (success, partial, or failure)  
+**Given** the user Completes an Apply that reaches Bungie writes (New UI is the only UI)  
+**When** that Apply finishes (success, partial, or failure)  
 **Then** exactly one entry is prepended to the app-owned apply log (hard cap 20; oldest dropped) and the Builds page shows it under Recent applies (build name, local time, character, result, equips/moves, backup outcome)  
-**And** Cancel at the backup prompt, cancelled sign-in, or Apply that never started writes leave no entry; toggle OFF writes no log file; a corrupt log is left untouched and does not fail Apply  
+**And** Cancel at the backup prompt, cancelled sign-in, or Apply that never started writes leave no entry; a corrupt log is left untouched and does not fail Apply  
 **Refs**: DBR-EQP-010
 
 ### DAC-P1-007c — Auto-backups live in app.db; promote and cleanup
 
-**Given** New UI preview is ON and Drift `app.db` is available  
+**Given** Drift `app.db` is available (New UI is the only UI)  
 **When** the app opens after the schema bump  
 **Then** a pre-vN snapshot is taken before migration; a one-time import moves `character_backups.json` into builds as `origin=auto_backup` (marker in the same transaction); the JSON and `.bak-*` files stay byte-identical; corrupt/oversize/wrong-schema files import nothing, leave the marker unset, and show Settings attention  
 **And** after the marker, Back up and apply writes a DB auto-backup only (never JSON/`.bak-*`) and still cancels Apply if that write fails  

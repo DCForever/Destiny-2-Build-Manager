@@ -16,6 +16,7 @@ import {
   findBoundaryViolations,
   findCredentialBanViolations,
   findGoldenLockViolations,
+  findNewUiOnlyViolations,
   hasLabel,
   isAllowedOutsideNewUi,
   isCredentialBanExemptionsControlPath,
@@ -963,16 +964,54 @@ ok("commit subject [golden-change] does not invent golden-change label", () => {
   }
 });
 
+ok("newUiOnly fails when settings_new_ui_toggle is present", () => {
+  const v = findNewUiOnlyViolations({
+    listFiles: () => [
+      "flutter/apps/windows_host/lib/settings/settings_page.dart",
+    ],
+    readFile: () =>
+      "SwitchListTile(key: const Key('settings_new_ui_toggle'), title: const Text('New UI (preview)'));\n",
+  });
+  if (!v.some((x) => x.marker === "settings_new_ui_toggle")) {
+    throw new Error(`expected toggle ban, got ${JSON.stringify(v)}`);
+  }
+  if (!v.some((x) => x.marker === "New UI (preview)")) {
+    throw new Error(`expected preview title ban, got ${JSON.stringify(v)}`);
+  }
+});
+
+ok("newUiOnly passes when production lib has no toggle markers", () => {
+  const v = findNewUiOnlyViolations({
+    listFiles: () => [
+      "flutter/apps/windows_host/lib/settings/settings_page.dart",
+      "flutter/apps/windows_host/lib/app.dart",
+    ],
+    readFile: () => "return NewUiShell(child: page);\n",
+  });
+  if (v.length) {
+    throw new Error(`clean lib must pass, got ${JSON.stringify(v)}`);
+  }
+});
+
 ok("runNewUiGuards always runs golden+credential; boundary only when enforced", () => {
   const idle = runNewUiGuards({
     labels: [],
     enforceBoundary: false,
     paths: ["docs/README.md"],
     entries: [{ status: "M", path: "docs/README.md" }],
+    newUiOnlyOpts: {
+      listFiles: () => [],
+      readFile: () => "",
+    },
   });
   if (idle.skipped) throw new Error("guards must not fully skip");
   if (idle.report.enforceBoundary) throw new Error("boundary should be off");
   if (!idle.ok) throw new Error("idle PR should pass");
+
+  const cleanOnly = {
+    listFiles: () => [],
+    readFile: () => "",
+  };
 
   const goldenHit = runNewUiGuards({
     labels: [],
@@ -986,6 +1025,7 @@ ok("runNewUiGuards always runs golden+credential; boundary only when enforced", 
         path: "flutter/apps/windows_host/test/goldens/ui_polish/shell_catalog_desktop.png",
       },
     ],
+    newUiOnlyOpts: cleanOnly,
   });
   if (goldenHit.ok) throw new Error("golden lock must fail on every PR");
   if (!goldenHit.report.goldenLock.length) throw new Error("missing golden");
@@ -1002,6 +1042,7 @@ ok("runNewUiGuards always runs golden+credential; boundary only when enforced", 
         path: "flutter/apps/windows_host/lib/settings/oauth_account_card.dart",
       },
     ],
+    newUiOnlyOpts: cleanOnly,
   });
   if (oauthHit.ok) throw new Error("credential ban must fail on every PR");
   if (!oauthHit.report.credentialBan.length) {
@@ -1027,9 +1068,32 @@ ok("runNewUiGuards fails closed on seeded outside-allowlist when boundary on", (
         path: "flutter/apps/windows_host/lib/widgets/some_helper.dart",
       },
     ],
+    newUiOnlyOpts: {
+      listFiles: () => [],
+      readFile: () => "",
+    },
   });
   if (result.ok) throw new Error("seeded boundary must fail");
   if (!result.report.boundary.length) throw new Error("missing boundary");
+});
+
+ok("runNewUiGuards fails when New UI toggle marker remains", () => {
+  const result = runNewUiGuards({
+    labels: [],
+    enforceBoundary: false,
+    paths: ["docs/README.md"],
+    entries: [{ status: "M", path: "docs/README.md" }],
+    newUiOnlyOpts: {
+      listFiles: () => [
+        "flutter/apps/windows_host/lib/settings/settings_page.dart",
+      ],
+      readFile: () => "Key('settings_new_ui_toggle')",
+    },
+  });
+  if (result.ok) throw new Error("newUiOnly marker must fail the guard run");
+  if (!result.report.newUiOnly.length) {
+    throw new Error("missing newUiOnly violations");
+  }
 });
 
 ok("measure-size-risk e2e exits non-zero when a guard fails", () => {

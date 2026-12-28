@@ -110,12 +110,12 @@ List<Map<String, dynamic>> _readAuditEvents(File auditLogFile) {
 
 Future<void> _openBuildsTab(FlutterDriver driver) async {
   await driver.waitFor(
-    find.byValueKey('host_nav_rail'),
+    find.byValueKey('new_ui_nav_rail'),
     timeout: const Duration(seconds: 15),
   );
   await driver.tap(
     find.descendant(
-      of: find.byValueKey('host_nav_rail'),
+      of: find.byValueKey('new_ui_nav_rail'),
       matching: find.text('Builds'),
     ),
   );
@@ -377,12 +377,12 @@ Future<Map<String, Object?>> _runDimCsvImport({
   required File auditLogFile,
 }) async {
   await driver.waitFor(
-    find.byValueKey('host_nav_rail'),
+    find.byValueKey('new_ui_nav_rail'),
     timeout: const Duration(seconds: 15),
   );
   await driver.tap(
     find.descendant(
-      of: find.byValueKey('host_nav_rail'),
+      of: find.byValueKey('new_ui_nav_rail'),
       matching: find.text('Settings'),
     ),
   );

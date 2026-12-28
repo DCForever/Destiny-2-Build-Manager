@@ -14,6 +14,7 @@ import {
   findBoundaryViolations,
   findCredentialBanViolations,
   findGoldenLockViolations,
+  findNewUiOnlyViolations,
   resolveChangedPaths,
   resolvePrLabels,
   shouldEnforceBoundary,
@@ -27,6 +28,7 @@ export function runNewUiGuards({
   enforceBoundary,
   seedFail,
   credentialBanOpts,
+  newUiOnlyOpts,
 } = {}) {
   const resolvedLabels = labels ?? resolvePrLabels();
   const changed =
@@ -47,6 +49,7 @@ export function runNewUiGuards({
       base: changed.base,
       ...(credentialBanOpts || {}),
     }),
+    newUiOnly: findNewUiOnlyViolations(newUiOnlyOpts),
   };
 
   if (runBoundary) {
@@ -72,12 +75,21 @@ export function runNewUiGuards({
       ...report.boundary,
       "flutter/apps/windows_host/lib/widgets/seed_fail_helper.dart",
     ];
+  } else if (seed === "newUiOnly") {
+    report.newUiOnly = [
+      ...report.newUiOnly,
+      {
+        path: "flutter/apps/windows_host/lib/settings/settings_page.dart",
+        marker: "settings_new_ui_toggle",
+      },
+    ];
   }
 
   const ok =
     report.boundary.length === 0 &&
     report.goldenLock.length === 0 &&
-    report.credentialBan.length === 0;
+    report.credentialBan.length === 0 &&
+    report.newUiOnly.length === 0;
   return { ok, report, skipped: false };
 }
 
@@ -92,6 +104,7 @@ export function formatNewUiGuardsSummary(result) {
       : "Boundary: skipped (no new-ui label / lib/new_ui/ paths)",
     "Golden lock: enforced on every PR",
     "Credential ban: enforced on every PR",
+    "New UI only: enforced on every PR (no Settings preview toggle)",
     "",
   ];
   lines.push(
@@ -108,6 +121,10 @@ export function formatNewUiGuardsSummary(result) {
     report.credentialBan.length
       ? `Credential ban violations:\n${report.credentialBan.map((p) => `- \`${p}\``).join("\n")}`
       : "Credential ban: ok",
+    "",
+    report.newUiOnly.length
+      ? `New UI only violations (toggle must stay gone):\n${report.newUiOnly.map((v) => `- \`${v.path}\` contains \`${v.marker}\``).join("\n")}`
+      : "New UI only: ok",
     "",
   );
   return lines.join("\n");

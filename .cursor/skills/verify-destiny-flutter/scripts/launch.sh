@@ -4,7 +4,7 @@ set -euo pipefail
 # Launches the real Flutter desktop app (lib/main_verify.dart) under Xvfb
 # using an isolated data dir created under ${TMPDIR:-/tmp}/verify-destiny.*
 # with an ownership marker (.verify-destiny-owned), and waits until Flutter
-# Driver confirms the UI is usable (health=ok + host_nav_rail visible).
+# Driver confirms the UI is usable (health=ok + new_ui_nav_rail visible).
 #
 # Usage:
 #   launch.sh --state-dir <dir> --evidence-dir <dir> [--data-dir <nonexistent-path-under-tmp-prefix>] [--mode apply-dry-run|fill-in|builds-library|dim-csv-import] [--timeout 120]
@@ -243,7 +243,7 @@ WRAPPER_PID=$WRAPPER_PID
 APP_PID=$APP_PID
 EOF
 
-# Ready signal: usable UI via Flutter Driver (health=ok + host_nav_rail visible).
+# Ready signal: usable UI via Flutter Driver (health=ok + new_ui_nav_rail visible).
 PACKAGE_CONFIG="$REPO_ROOT/flutter/.dart_tool/package_config.json"
 READY_OK=0
 while (( SECONDS < DEADLINE )); do

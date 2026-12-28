@@ -1,7 +1,8 @@
 import 'package:destiny2_storage/destiny2_storage.dart';
 import 'package:flutter/foundation.dart';
 
-/// Settings gate for New UI (preview) — default OFF.
+/// Legacy Settings gate for New UI — unused in product (New UI is always on).
+/// Preference file is ignored; kept until PR2 deletes the gate.
 class NewUiEnabledController extends ChangeNotifier {
   NewUiEnabledController({
     required StorageRoot storageRoot,

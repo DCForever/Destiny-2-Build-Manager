@@ -159,7 +159,8 @@ class BuildsMockPage extends StatefulWidget {
   /// Test inject: overrides [services] for Apply to character ports.
   final BuildsMockApplyPorts? applyPorts;
 
-  /// Settings New UI (preview) gate — default OFF. When true, browse/rail use
+  /// New UI branch flag (product always passes true; false retained for PR2).
+  /// When true, browse/rail use
   /// widgets under `lib/new_ui/builds/` (presentation only).
   final bool newUiEnabled;
 

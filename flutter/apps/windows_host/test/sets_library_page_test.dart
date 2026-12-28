@@ -296,7 +296,10 @@ void main() {
 
       // Prefer rail callback over label tap (Material splash / hit-test flakes).
       final rail = tester.widget<NavigationRail>(
-        find.byKey(const Key('host_nav_rail')),
+        find.descendant(
+          of: find.byKey(const Key('new_ui_nav_rail')),
+          matching: find.byType(NavigationRail),
+        ),
       );
       rail.onDestinationSelected!(Destiny2WindowsApp.setsNavIndex);
       await _pumpFrames(tester);
