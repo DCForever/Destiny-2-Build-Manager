@@ -9,6 +9,7 @@ import {
   collectLiteralCorpus,
   countParensOutsideStrings,
   detectCallReplacedByLiteral,
+  expandExpectFromHead,
   ghostFindsNothingLiteral,
   failingWeakenedFindings,
   findAddedAssertLinesWithNumbers,
@@ -2122,6 +2123,103 @@ ok("multi-line expect join continues across context lines", () => {
   }
 });
 
+ok("expandExpectFromHead rebuilds unified=0 wrapped context finder", () => {
+  // unified=0 shows only the added wrapper lines; the pre-existing find.text
+  // line is absent from the diff and must be rebuilt from HEAD.
+  const headSrc = [
+    "void main() {",
+    "  test('wrap', () {",
+    "    expect(",
+    "      find.text('context-wrap-ghost'),",
+    "      findsNothing,",
+    "    );",
+    "  });",
+    "}",
+    "",
+  ].join("\n");
+  const diff = [
+    "diff --git a/flutter/apps/windows_host/test/wrap_test.dart b/flutter/apps/windows_host/test/wrap_test.dart",
+    "--- a/flutter/apps/windows_host/test/wrap_test.dart",
+    "+++ b/flutter/apps/windows_host/test/wrap_test.dart",
+    "@@ -3,0 +3,1 @@",
+    "+    expect(",
+    "@@ -4,0 +5,2 @@",
+    "+      findsNothing,",
+    "+    );",
+  ].join("\n");
+  const hits = findAddedAssertLinesWithNumbers(diff);
+  const expectHit = hits.find((h) => /expect\s*\(/.test(h.text));
+  if (!expectHit) {
+    throw new Error(`expected added expect( hit, got ${JSON.stringify(hits)}`);
+  }
+  const rebuilt = expandExpectFromHead(headSrc, expectHit.line, expectHit.text);
+  if (
+    !/context-wrap-ghost/.test(rebuilt) ||
+    !/findsNothing/.test(rebuilt)
+  ) {
+    throw new Error(`HEAD rebuild must include context finder, got ${rebuilt}`);
+  }
+  const f = analyzeWeakenedDiff(diff, [], {
+    literalCorpus: "Edge Transit only",
+    readHeadFile: (p) =>
+      p.endsWith("wrap_test.dart") ? headSrc : null,
+  });
+  if (
+    !f.some(
+      (x) =>
+        x.kind === "padding-assert" &&
+        String(x.detail).includes("ghost-findsNothing: context-wrap-ghost"),
+    )
+  ) {
+    throw new Error(
+      `unified=0 wrap must flag via HEAD rebuild, got ${JSON.stringify(f)}`,
+    );
+  }
+});
+
+ok("find.text named args (findRichText) ghost and strip", () => {
+  const line =
+    "expect(find.text('rich-ghost-lit', findRichText: true), findsNothing);";
+  const ghost = ghostFindsNothingLiteral(line, "Edge Transit only");
+  if (ghost !== "rich-ghost-lit") {
+    throw new Error(`named-arg find.text must be ghost, got ${ghost}`);
+  }
+  const stripped = stripFindsNothingTextLiterals(
+    [
+      "const keep = 'Smoke Owned Helm';",
+      line,
+      "expect(find.text('also-rich', findRichText: true, skipOffstage: false), findsNothing);",
+    ].join("\n"),
+  );
+  if (!stripped.includes("Smoke Owned Helm")) {
+    throw new Error("non-ghost fixture must survive strip");
+  }
+  if (stripped.includes("rich-ghost-lit") || stripped.includes("also-rich")) {
+    throw new Error("named-arg findsNothing literals must be stripped");
+  }
+  const root = mkdtempSync(join(tmpdir(), "rich-ghost-"));
+  try {
+    mkdirSync(join(root, "test"), { recursive: true });
+    writeFileSync(
+      join(root, "test", "rich_test.dart"),
+      [
+        "const keep = 'zzz-no-match';",
+        "expect(find.text('rich-poison-lit', findRichText: true), findsNothing);",
+        "",
+      ].join("\n"),
+    );
+    const c = collectLiteralCorpus(root);
+    if (!c.includes("zzz-no-match")) {
+      throw new Error("fixture must remain in corpus");
+    }
+    if (c.includes("rich-poison-lit")) {
+      throw new Error("named-arg ghost literal must not seed corpus");
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 ok("paren counter ignores parentheses inside string literals", () => {
   // Extra '(' inside the string would fool a naive counter into thinking the
   // expect(...) is still open after findsNothing / closing ');'.
@@ -2352,6 +2450,180 @@ ok("ghost e2e: head test file cannot poison corpus (CLI)", () => {
           `CLI output must flag ${lit}; status=${r.status}\n${out}`,
         );
       }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+ok("ghost e2e: unified=0 context wrap rebuilds from HEAD (CLI)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ghost-u0-wrap-"));
+  const shIn = (cmd) =>
+    execSync(cmd, {
+      cwd: dir,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    }).trim();
+  try {
+    mkdirSync(join(dir, "scripts/ci"), { recursive: true });
+    for (const f of [
+      "check-weakened-tests.mjs",
+      "check-weakened-tests-lib.mjs",
+      "sizeRiskResolve.mjs",
+    ]) {
+      copyFileSync(join(REPO_ROOT, "scripts/ci", f), join(dir, "scripts/ci", f));
+    }
+    const testRel =
+      "flutter/apps/windows_host/test/context_wrap_ghost_test.dart";
+    mkdirSync(join(dir, dirname(testRel)), { recursive: true });
+    mkdirSync(join(dir, "flutter/apps/windows_host/lib"), { recursive: true });
+    mkdirSync(join(dir, "fixtures"), { recursive: true });
+    writeFileSync(join(dir, "flutter/apps/windows_host/lib/app.dart"), "void main() {}\n");
+    writeFileSync(join(dir, "fixtures/.keep"), "");
+    // Pre-existing finder line (unchanged content/indent across the wrap).
+    writeFileSync(
+      join(dir, testRel),
+      [
+        "void main() {",
+        "  test('wrap', () {",
+        "      find.text('context-wrap-ghost'),",
+        "  });",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    shIn("git init");
+    shIn("git config user.email ghost-u0@test.local");
+    shIn("git config user.name ghost-u0");
+    shIn("git add -A");
+    shIn("git commit -m base");
+    const base = shIn("git rev-parse HEAD");
+
+    writeFileSync(
+      join(dir, testRel),
+      [
+        "void main() {",
+        "  test('wrap', () {",
+        "    expect(",
+        "      find.text('context-wrap-ghost'),",
+        "      findsNothing,",
+        "    );",
+        "  });",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    shIn("git add -A");
+    shIn("git commit -m 'wrap finder in ghost expect'");
+
+    // Prove unified=0 omits the unchanged finder from the patch text.
+    const u0 = shIn(`git diff --unified=0 ${base}...HEAD`);
+    if (/^\+.*context-wrap-ghost/m.test(u0)) {
+      throw new Error(
+        "fixture invalid: finder must stay context (not added) under -U0",
+      );
+    }
+    if (!/^\+\s*expect\(/m.test(u0) || !/^\+\s*findsNothing/m.test(u0)) {
+      throw new Error(`expected wrapper adds in -U0 diff:\n${u0}`);
+    }
+
+    const r = spawnSync(
+      process.execPath,
+      ["scripts/ci/check-weakened-tests.mjs", base],
+      { cwd: dir, encoding: "utf8", env: { ...process.env } },
+    );
+    if (r.status === 0) {
+      throw new Error(
+        `CLI must go red for unified=0 wrap; stdout=\n${r.stdout}\nstderr=\n${r.stderr}`,
+      );
+    }
+    const out = `${r.stdout || ""}\n${r.stderr || ""}`;
+    if (!out.includes("ghost-findsNothing: context-wrap-ghost")) {
+      throw new Error(
+        `CLI must flag context-wrap-ghost via HEAD rebuild; status=${r.status}\n${out}`,
+      );
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+ok("ghost e2e: find.text named args findRichText (CLI)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ghost-rich-cli-"));
+  const shIn = (cmd) =>
+    execSync(cmd, {
+      cwd: dir,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    }).trim();
+  try {
+    mkdirSync(join(dir, "scripts/ci"), { recursive: true });
+    for (const f of [
+      "check-weakened-tests.mjs",
+      "check-weakened-tests-lib.mjs",
+      "sizeRiskResolve.mjs",
+    ]) {
+      copyFileSync(join(REPO_ROOT, "scripts/ci", f), join(dir, "scripts/ci", f));
+    }
+    const testRel =
+      "flutter/apps/windows_host/test/rich_text_ghost_test.dart";
+    mkdirSync(join(dir, dirname(testRel)), { recursive: true });
+    mkdirSync(join(dir, "flutter/apps/windows_host/lib"), { recursive: true });
+    mkdirSync(join(dir, "fixtures"), { recursive: true });
+    writeFileSync(join(dir, "flutter/apps/windows_host/lib/app.dart"), "void main() {}\n");
+    writeFileSync(join(dir, "fixtures/.keep"), "");
+    writeFileSync(
+      join(dir, testRel),
+      "void main() {\n  const keep = 'zzz-no-match';\n}\n",
+    );
+    shIn("git init");
+    shIn("git config user.email ghost-rich@test.local");
+    shIn("git config user.name ghost-rich");
+    shIn("git add -A");
+    shIn("git commit -m base");
+    const base = shIn("git rev-parse HEAD");
+
+    writeFileSync(
+      join(dir, testRel),
+      [
+        "void main() {",
+        "  const keep = 'zzz-no-match';",
+        "  test('rich', () {",
+        "    expect(",
+        "      find.text('rich-cli-ghost-lit', findRichText: true),",
+        "      findsNothing,",
+        "    );",
+        "  });",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    shIn("git add -A");
+    shIn("git commit -m 'add richText ghost'");
+
+    const corpus = collectLiteralCorpus(join(dir, "flutter"));
+    if (!corpus.includes("zzz-no-match")) {
+      throw new Error("real corpus must keep zzz-no-match");
+    }
+    if (corpus.includes("rich-cli-ghost-lit")) {
+      throw new Error("named-arg ghost must be stripped from corpus");
+    }
+
+    const r = spawnSync(
+      process.execPath,
+      ["scripts/ci/check-weakened-tests.mjs", base],
+      { cwd: dir, encoding: "utf8", env: { ...process.env } },
+    );
+    if (r.status === 0) {
+      throw new Error(
+        `CLI must go red for findRichText ghost; stdout=\n${r.stdout}\nstderr=\n${r.stderr}`,
+      );
+    }
+    const out = `${r.stdout || ""}\n${r.stderr || ""}`;
+    if (!out.includes("ghost-findsNothing: rich-cli-ghost-lit")) {
+      throw new Error(
+        `CLI must flag rich-cli-ghost-lit; status=${r.status}\n${out}`,
+      );
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
