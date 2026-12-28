@@ -16,9 +16,9 @@ import 'package:destiny2_windows_host/new_ui/settings/new_ui_settings_page.dart'
 import 'package:destiny2_windows_host/new_ui/theme/new_ui_tokens.dart';
 import 'package:destiny2_windows_host/settings/bulk_fill_in_enabled_controller.dart';
 import 'package:destiny2_windows_host/settings/legacy_db_import_controller.dart';
-import 'package:destiny2_windows_host/settings/new_ui_enabled_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 ThemeData _theme() {
   return ThemeData.dark().copyWith(
@@ -35,17 +35,6 @@ Widget _harness(Widget child) {
 
 void _expectNoFlutterException(WidgetTester tester) {
   expect(tester.takeException(), isNull);
-}
-
-class _RejectingNewUiStore implements NewUiEnabledSettingStore {
-  @override
-  String get settingPath => 'memory://reject-new-ui';
-
-  @override
-  Future<bool> load() async => false;
-
-  @override
-  Future<void> save(bool enabled) async => throw StateError('save failed');
 }
 
 class _RejectingBulkStore implements BulkFillInEnabledSettingStore {
@@ -129,6 +118,7 @@ MockBuild _overflowBuild() {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  GoogleFonts.config.allowRuntimeFetching = false;
 
   testWidgets('cleanup page owns Material and contains load failures',
       (tester) async {
@@ -160,13 +150,8 @@ void main() {
       storageRoot: root,
       store: _RejectingBulkStore(),
     );
-    final newUi = NewUiEnabledController(
-      storageRoot: root,
-      store: _RejectingNewUiStore(),
-    );
     final legacy = LegacyDbImportController(storageRoot: root);
     addTearDown(bulk.dispose);
-    addTearDown(newUi.dispose);
     addTearDown(legacy.dispose);
     var changed = 0;
 
@@ -189,9 +174,7 @@ void main() {
           legacyImport: legacy,
           onApplyLegacyDb: () {},
           bulkFillIn: bulk,
-          newUi: newUi,
           onBulkFillInChanged: (_) => changed++,
-          onNewUiChanged: (_) => changed++,
           themeMode: ThemeMode.dark,
           onThemeModeChanged: (_) {},
           manifestStatus: null,
@@ -204,23 +187,18 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    for (final key in const [
-      Key('settings_bulk_fill_in_toggle'),
-      Key('settings_new_ui_toggle'),
-    ]) {
-      final toggle = find.descendant(
-        of: find.byKey(key),
-        matching: find.byType(Switch),
-      );
-      await tester.ensureVisible(toggle);
-      await tester.pump();
-      await tester.tap(toggle);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-    }
+    final toggle = find.descendant(
+      of: find.byKey(const Key('settings_bulk_fill_in_toggle')),
+      matching: find.byType(Switch),
+    );
+    await tester.ensureVisible(toggle);
+    await tester.pump();
+    await tester.tap(toggle);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
 
     expect(changed, 0);
-    expect([bulk.error, newUi.error], everyElement(isNotNull));
+    expect(bulk.error, isNotNull);
     _expectNoFlutterException(tester);
   });
 

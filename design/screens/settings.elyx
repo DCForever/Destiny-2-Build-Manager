@@ -287,7 +287,7 @@ export settingsScreen = frame {
           border: colors.colors.hairline,
           corner-radius: lengths.lengths.radiusSettings,
           padding: lengths.lengths.spaceLg,
-          children: [featHead, featBulk, featNewUi],
+          children: [featHead, featBulk],
 
           featHead = frame {
             width: 100%,
@@ -340,40 +340,6 @@ export settingsScreen = frame {
               width: 36px,
               height: 20px,
               fill: colors.colors.trackEmpty,
-              type: .rect,
-              corner-radius: 10px
-            }
-          }
-
-          featNewUi = frame {
-            width: 100%,
-            layout: {
-              stack: {justify-content: .space-between, align-items: .center}
-            },
-            children: [featNewText, toggleOn],
-
-            featNewText = frame {
-              layout: {stack: {direction: .column, item-gap: 2px}},
-              children: [fn1, fn2],
-
-              fn1 = text {
-                fill: colors.colors.foreground,
-                contents: "New UI (preview)",
-                font-size: numbers.fontSize.bodyLg,
-                font-style: "SemiBold"
-              }
-
-              fn2 = text {
-                fill: colors.colors.muted,
-                contents: "Restyled shell and pages · default off · preference persists.",
-                font-size: numbers.fontSize.caption
-              }
-            }
-
-            toggleOn = shape {
-              width: 36px,
-              height: 20px,
-              fill: colors.colors.signal,
               type: .rect,
               corner-radius: 10px
             }

@@ -14,22 +14,11 @@ import 'package:destiny2_windows_host/new_ui/settings/new_ui_settings_page.dart'
 import 'package:destiny2_windows_host/new_ui/theme/new_ui_tokens.dart';
 import 'package:destiny2_windows_host/settings/bulk_fill_in_enabled_controller.dart';
 import 'package:destiny2_windows_host/settings/legacy_db_import_controller.dart';
-import 'package:destiny2_windows_host/settings/new_ui_enabled_controller.dart';
 import 'package:destiny2_windows_host/theme/flap_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
-
-class _MemNewUi implements NewUiEnabledSettingStore {
-  bool value = true;
-  @override
-  String get settingPath => 'memory://new_ui_enabled.txt';
-  @override
-  Future<bool> load() async => value;
-  @override
-  Future<void> save(bool enabled) async => value = enabled;
-}
 
 class _MemBulk implements BulkFillInEnabledSettingStore {
   bool? value = false;
@@ -76,24 +65,9 @@ void _seedLegacy(String path) {
   }
 }
 
-Future<void> _waitNewUiLoaded(
-  WidgetTester tester,
-  NewUiEnabledController newUi,
-) async {
-  for (var i = 0; i < 40; i++) {
-    if (!newUi.loading) return;
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 20)),
-    );
-    await tester.pump();
-  }
-  fail('NewUiEnabledController never finished loading');
-}
-
 Future<void> _pumpSettings(
   WidgetTester tester, {
   required LegacyDbImportController legacy,
-  required NewUiEnabledController newUi,
   required BulkFillInEnabledController bulk,
   VoidCallback? onApply,
 }) async {
@@ -139,9 +113,7 @@ Future<void> _pumpSettings(
           legacyImport: legacy,
           onApplyLegacyDb: onApply ?? () {},
           bulkFillIn: bulk,
-          newUi: newUi,
           onBulkFillInChanged: (_) {},
-          onNewUiChanged: (_) {},
           themeMode: ThemeMode.dark,
           onThemeModeChanged: (_) {},
           manifestStatus: null,
@@ -153,7 +125,6 @@ Future<void> _pumpSettings(
     ),
   );
   await tester.pump();
-  await _waitNewUiLoaded(tester, newUi);
 }
 
 FilledButton _applyButton(WidgetTester tester) {
@@ -180,7 +151,6 @@ void main() {
   late Directory temp;
   late StorageRoot root;
   late LegacyDbImportController legacy;
-  late NewUiEnabledController newUi;
   late BulkFillInEnabledController bulk;
 
   setUp(() async {
@@ -188,10 +158,6 @@ void main() {
     root = StorageRoot(basePath: temp.path);
     await root.ensureLayout();
     legacy = LegacyDbImportController(storageRoot: root);
-    newUi = NewUiEnabledController(
-      storageRoot: root,
-      store: _MemNewUi(),
-    );
     bulk = BulkFillInEnabledController(
       storageRoot: root,
       store: _MemBulk(),
@@ -200,7 +166,6 @@ void main() {
 
   tearDown(() async {
     legacy.dispose();
-    newUi.dispose();
     bulk.dispose();
     if (temp.existsSync()) {
       await temp.delete(recursive: true);
@@ -217,7 +182,6 @@ void main() {
       await _pumpSettings(
         tester,
         legacy: legacy,
-        newUi: newUi,
         bulk: bulk,
         onApply: () {
           applyCalls++;
@@ -262,7 +226,6 @@ void main() {
       await _pumpSettings(
         tester,
         legacy: legacy,
-        newUi: newUi,
         bulk: bulk,
       );
 
@@ -293,7 +256,6 @@ void main() {
       await _pumpSettings(
         tester,
         legacy: legacy,
-        newUi: newUi,
         bulk: bulk,
       );
       expect(find.byKey(const Key('new_ui_dim_armor_status')), findsOneWidget);

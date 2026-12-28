@@ -4,16 +4,16 @@ import 'package:flutter/material.dart';
 import '../../auth/windows_oauth_session.dart';
 import '../../settings/bulk_fill_in_enabled_controller.dart';
 import '../../settings/legacy_db_import_controller.dart';
-import '../../settings/new_ui_enabled_controller.dart';
 import '../theme/new_ui_button_style.dart';
 import '../theme/new_ui_tokens.dart';
 import 'new_ui_account_panel.dart';
 
 /// New-UI Settings: two columns — connection/data left, features/appearance right.
 ///
-/// Feature rows only for real gates (Bulk Fill In + New UI). Synergy-driven
-/// Fill In, Gap report, and Saved filter collections have no Settings-persisted
-/// gate today — omitted (see PR body). No oauth_account_card.dart edits.
+/// New UI is the only Settings chrome. Feature rows only for real gates
+/// (Bulk Fill In). Synergy-driven Fill In, Gap report, and Saved filter
+/// collections have no Settings-persisted gate today — omitted. No
+/// oauth_account_card.dart edits.
 class NewUiSettingsPage extends StatelessWidget {
   const NewUiSettingsPage({
     super.key,
@@ -33,9 +33,7 @@ class NewUiSettingsPage extends StatelessWidget {
     required this.legacyImport,
     required this.onApplyLegacyDb,
     required this.bulkFillIn,
-    required this.newUi,
     required this.onBulkFillInChanged,
-    required this.onNewUiChanged,
     required this.themeMode,
     required this.onThemeModeChanged,
     required this.manifestStatus,
@@ -66,9 +64,7 @@ class NewUiSettingsPage extends StatelessWidget {
   final LegacyDbImportController legacyImport;
   final VoidCallback onApplyLegacyDb;
   final BulkFillInEnabledController bulkFillIn;
-  final NewUiEnabledController newUi;
   final ValueChanged<bool> onBulkFillInChanged;
-  final ValueChanged<bool> onNewUiChanged;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode> onThemeModeChanged;
   final ManifestStatus? manifestStatus;
@@ -142,12 +138,10 @@ class NewUiSettingsPage extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   ListenableBuilder(
-                    listenable: Listenable.merge([bulkFillIn, newUi]),
+                    listenable: bulkFillIn,
                     builder: (context, _) => _FeaturesCard(
                       bulkFillIn: bulkFillIn,
-                      newUi: newUi,
                       onBulkFillInChanged: onBulkFillInChanged,
-                      onNewUiChanged: onNewUiChanged,
                     ),
                   ),
                   if (onOpenAutoBackupCleanup != null) ...[
@@ -545,15 +539,11 @@ class _AutoBackupCleanupCard extends StatelessWidget {
 class _FeaturesCard extends StatelessWidget {
   const _FeaturesCard({
     required this.bulkFillIn,
-    required this.newUi,
     required this.onBulkFillInChanged,
-    required this.onNewUiChanged,
   });
 
   final BulkFillInEnabledController bulkFillIn;
-  final NewUiEnabledController newUi;
   final ValueChanged<bool> onBulkFillInChanged;
-  final ValueChanged<bool> onNewUiChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -579,24 +569,6 @@ class _FeaturesCard extends StatelessWidget {
                 onBulkFillInChanged(v);
               } catch (error, stackTrace) {
                 debugPrint('Bulk Fill In setting update failed: $error');
-                debugPrintStack(stackTrace: stackTrace);
-              }
-            },
-          ),
-          Divider(height: 1, color: tokens.hairline),
-          _FeatureToggle(
-            tileKey: const Key('settings_new_ui_toggle'),
-            title: 'New UI (preview)',
-            subtitle:
-                'Restyled shell and pages · default off · preference persists.',
-            value: newUi.enabled,
-            loading: newUi.loading,
-            onChanged: (v) async {
-              try {
-                await newUi.setEnabled(v);
-                onNewUiChanged(v);
-              } catch (error, stackTrace) {
-                debugPrint('New UI setting update failed: $error');
                 debugPrintStack(stackTrace: stackTrace);
               }
             },

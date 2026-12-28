@@ -11,20 +11,10 @@ import 'package:destiny2_windows_host/new_ui/settings/new_ui_settings_page.dart'
 import 'package:destiny2_windows_host/new_ui/theme/new_ui_tokens.dart';
 import 'package:destiny2_windows_host/settings/bulk_fill_in_enabled_controller.dart';
 import 'package:destiny2_windows_host/settings/legacy_db_import_controller.dart';
-import 'package:destiny2_windows_host/settings/new_ui_enabled_controller.dart';
 import 'package:destiny2_windows_host/theme/flap_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-class _MemNewUi implements NewUiEnabledSettingStore {
-  bool value = true;
-  @override
-  String get settingPath => 'memory://new_ui_enabled.txt';
-  @override
-  Future<bool> load() async => value;
-  @override
-  Future<void> save(bool enabled) async => value = enabled;
-}
+import 'package:google_fonts/google_fonts.dart';
 
 class _MemBulk implements BulkFillInEnabledSettingStore {
   bool? value = false;
@@ -38,21 +28,17 @@ class _MemBulk implements BulkFillInEnabledSettingStore {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  GoogleFonts.config.allowRuntimeFetching = false;
 
   testWidgets(
     'new Settings layout shows no credential/token/password fields (negative)',
     (tester) async {
       final root = StorageRoot(basePath: '/tmp/new-ui-secret-fields-absent');
-      final newUi = NewUiEnabledController(
-        storageRoot: root,
-        store: _MemNewUi(),
-      );
       final bulk = BulkFillInEnabledController(
         storageRoot: root,
         store: _MemBulk(),
       );
       final legacy = LegacyDbImportController(storageRoot: root);
-      addTearDown(newUi.dispose);
       addTearDown(bulk.dispose);
       addTearDown(legacy.dispose);
 
@@ -99,9 +85,7 @@ void main() {
               legacyImport: legacy,
               onApplyLegacyDb: () {},
               bulkFillIn: bulk,
-              newUi: newUi,
               onBulkFillInChanged: (_) {},
-              onNewUiChanged: (_) {},
               themeMode: ThemeMode.dark,
               onThemeModeChanged: (_) {},
               manifestStatus: null,

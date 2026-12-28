@@ -15,6 +15,7 @@ import 'package:destiny2_windows_host/new_ui/apply/character_backup_build_store.
 import 'package:destiny2_windows_host/theme/flap_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import 'inventory_sync_test_fakes.dart';
 
@@ -45,6 +46,7 @@ class _FakeRefresh implements ManifestRefreshApi {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  GoogleFonts.config.allowRuntimeFetching = false;
 
   late Directory tempDir;
   late AppServices services;
@@ -107,7 +109,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.byKey(const Key('host_nav_rail')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_nav_rail')), findsOneWidget);
+    expect(find.byKey(const Key('host_nav_rail')), findsNothing);
     expect(find.text('Catalog'), findsWidgets);
     expect(find.text('Sets'), findsWidgets);
     expect(find.text('Builds'), findsWidgets);
@@ -135,12 +138,16 @@ void main() {
     expect(find.text('Synergy'), findsNothing);
   });
 
-  testWidgets('New UI rail swap preserves mounted page states', (tester) async {
+  testWidgets('New UI rail is default and keeps IndexedStack page states',
+      (tester) async {
     await tester.binding.setSurfaceSize(const Size(1400, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(Destiny2WindowsApp(services: services));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.byKey(const Key('new_ui_nav_rail')), findsOneWidget);
+    expect(find.byKey(const Key('settings_new_ui_toggle')), findsNothing);
 
     final pageKeys = <Key>[
       const Key('catalog_page'),
@@ -156,38 +163,17 @@ void main() {
     };
 
     final rail = tester.widget<NavigationRail>(
-      find.byKey(const Key('host_nav_rail')),
+      find.descendant(
+        of: find.byKey(const Key('new_ui_nav_rail')),
+        matching: find.byType(NavigationRail),
+      ),
     );
     rail.onDestinationSelected!(Destiny2WindowsApp.settingsNavIndex);
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
 
-    Switch? newUiSwitch;
-    for (var i = 0; i < 40; i++) {
-      final finder = find.descendant(
-        of: find.byKey(const Key('settings_new_ui_toggle')),
-        matching: find.byType(Switch),
-      );
-      if (finder.evaluate().isNotEmpty) {
-        newUiSwitch = tester.widget<Switch>(finder);
-        if (newUiSwitch.onChanged != null) break;
-      }
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
-      );
-      await tester.pump();
-    }
-    expect(newUiSwitch?.onChanged, isNotNull);
-    newUiSwitch!.onChanged!(true);
-    for (var i = 0; i < 40; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
-      );
-      await tester.pump();
-      if (find.byKey(const Key('new_ui_nav_rail')).evaluate().isNotEmpty) {
-        break;
-      }
-    }
-    expect(find.byKey(const Key('new_ui_nav_rail')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_settings_page')), findsOneWidget);
+    expect(find.byKey(const Key('settings_new_ui_toggle')), findsNothing);
 
     for (final key in pageKeys) {
       expect(
@@ -196,7 +182,7 @@ void main() {
           tester.state(find.byKey(key, skipOffstage: false)),
         ),
         isTrue,
-        reason: '$key state was remounted during the rail swap',
+        reason: '$key state was remounted after Settings nav',
       );
     }
   });

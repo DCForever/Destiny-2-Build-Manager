@@ -1,51 +1,67 @@
-import 'package:destiny2_storage/destiny2_storage.dart';
-import 'package:destiny2_windows_host/settings/new_ui_enabled_controller.dart';
+/// New UI is always on: Settings must not expose a New UI preview toggle.
+library;
+
+import 'dart:io';
+
+import 'package:destiny2_windows_host/host_bootstrap.dart';
+import 'package:destiny2_windows_host/settings/settings_page.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 
-class _MemoryNewUiStore implements NewUiEnabledSettingStore {
-  bool? value;
-  var saveCount = 0;
-
-  @override
-  String get settingPath => 'memory://new_ui_enabled.txt';
-
-  @override
-  Future<bool> load() async => value ?? false;
-
-  @override
-  Future<void> save(bool enabled) async {
-    saveCount += 1;
-    value = enabled;
-  }
-}
+import 'support/ui_polish_golden_harness.dart';
+import 'test_material_theme.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  GoogleFonts.config.allowRuntimeFetching = false;
 
-  testWidgets('NewUiEnabledController defaults OFF and persists via store',
+  late Directory tempDir;
+  late AppServices services;
+
+  setUp(() async {
+    tempDir = await Directory.systemTemp.createTemp('new_ui_always_on_');
+    services = await openOfflineServices(tempDir);
+  });
+
+  tearDown(() async {
+    await services.dispose();
+    if (await tempDir.exists()) {
+      await tempDir.delete(recursive: true);
+    }
+  });
+
+  testWidgets('Settings shows New UI chrome and no New UI preview toggle',
       (tester) async {
-    final store = _MemoryNewUiStore();
-    final controller = NewUiEnabledController(
-      storageRoot: StorageRoot(basePath: '/tmp/unused-new-ui'),
-      store: store,
+    await tester.binding.setSurfaceSize(const Size(1200, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final armor = fakeDimArmor();
+    final weapons = fakeDimWeapons();
+    final matrix = fakeMatrixPath(services);
+    addTearDown(armor.dispose);
+    addTearDown(weapons.dispose);
+    addTearDown(matrix.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: testMaterialTheme(),
+        home: SettingsPage(
+          services: services,
+          dimArmorImportController: armor,
+          dimWeaponsImportController: weapons,
+          warlockMatrixPathController: matrix,
+          themeMode: ThemeMode.dark,
+          onThemeModeChanged: (_) {},
+        ),
+      ),
     );
-    addTearDown(controller.dispose);
-
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 20));
+    await tester.pump(const Duration(milliseconds: 50));
 
-    expect(controller.loading, isFalse);
-    expect(controller.enabled, isFalse);
-    expect(store.value, isNull);
-
-    await controller.setEnabled(true);
-    expect(controller.enabled, isTrue);
-    expect(store.value, isTrue);
-    expect(store.saveCount, 1);
-
-    await controller.setEnabled(false);
-    expect(store.value, isFalse);
-    expect(store.saveCount, 2);
-    expect(controller.enabled, isNot(equals(true)));
+    expect(find.byKey(const Key('new_ui_settings_page')), findsOneWidget);
+    expect(find.byKey(const Key('settings_new_ui_toggle')), findsNothing);
+    expect(find.text('New UI (preview)'), findsNothing);
+    expect(find.byKey(const Key('settings_bulk_fill_in_toggle')), findsOneWidget);
   });
 }
