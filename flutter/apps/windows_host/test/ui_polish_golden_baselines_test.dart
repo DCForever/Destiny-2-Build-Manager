@@ -112,14 +112,17 @@ void main() {
     });
 
     testWidgets('settings', (tester) async {
-      await pumpShellGolden(
+      // Settings-only surface (no hybrid legacy rail) — matches product New UI
+      // Settings chrome and avoids CI Ahem AA flake on the synthetic shell row.
+      await pumpSettingsPage(
         tester,
         services: services,
         size: kUiPolishDesktop,
-        navIndex: Destiny2WindowsAppNav.settings,
       );
       await settleForGolden(tester);
       expect(find.byKey(const Key('new_ui_account_panel')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_features_card')), findsOneWidget);
+      expect(find.byKey(const Key('settings_new_ui_toggle')), findsNothing);
       await expectGolden(
         tester,
         find.byType(MaterialApp),
@@ -191,14 +194,15 @@ void main() {
     });
 
     testWidgets('settings', (tester) async {
-      await pumpShellGolden(
+      await pumpSettingsPage(
         tester,
         services: services,
         size: kUiPolishNarrow,
-        navIndex: Destiny2WindowsAppNav.settings,
       );
       await settleForGolden(tester);
       expect(find.byKey(const Key('new_ui_account_panel')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_features_card')), findsOneWidget);
+      expect(find.byKey(const Key('settings_new_ui_toggle')), findsNothing);
       await expectGolden(
         tester,
         find.byType(MaterialApp),

@@ -649,7 +649,8 @@ void main() {
       expect(find.byKey(const Key('oauth_sign_in')), findsOneWidget);
       expect(find.byKey(const Key('new_ui_inventory_card')), findsOneWidget);
       expect(find.byKey(const Key('inventory_last_sync')), findsOneWidget);
-      expect(find.text('Not signed in'), findsWidgets);
+      expect(find.text('Not signed in'), findsOneWidget);
+      expect(find.text('Sign in first to sync.'), findsOneWidget);
 
       final syncNow = find.byKey(const Key('inventory_sync_now'));
       expect(syncNow, findsOneWidget);
@@ -687,19 +688,35 @@ void main() {
       await _selectNav(tester, Destiny2WindowsApp.settingsNavIndex);
 
       expect(find.byKey(const Key('new_ui_account_panel')), findsOneWidget);
-      expect(find.text('Signed in'), findsWidgets);
+      expect(find.text('Signed in'), findsOneWidget);
       expect(find.byKey(const Key('oauth_sign_out')), findsOneWidget);
       // Sign-in CTA stays mounted but disabled while signed in.
       expect(find.byKey(const Key('oauth_sign_in')), findsOneWidget);
       final signIn = tester.widget<ButtonStyleButton>(
         find.byKey(const Key('oauth_sign_in')),
       );
-      expect(signIn.onPressed, isNull);
+      expect(
+        signIn.onPressed,
+        isNull,
+        reason: 'Sign in must stay disabled while already signed in',
+      );
       expect(find.byKey(const Key('inventory_sync_now')), findsOneWidget);
       final sync = tester.widget<ButtonStyleButton>(
         find.byKey(const Key('inventory_sync_now')),
       );
-      expect(sync.onPressed, isNotNull);
+      expect(
+        sync.onPressed == null,
+        isFalse,
+        reason: 'Sync Inventory must be enabled when signed in',
+      );
+      final signOut = tester.widget<ButtonStyleButton>(
+        find.byKey(const Key('oauth_sign_out')),
+      );
+      expect(
+        signOut.onPressed == null,
+        isFalse,
+        reason: 'Sign out must be enabled when signed in',
+      );
     });
 
     testWidgets('fake OAuth sign-in success updates account card',
