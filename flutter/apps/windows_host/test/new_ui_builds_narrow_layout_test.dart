@@ -168,6 +168,13 @@ Future<void> _pumpBuildsAt(
   await tester.pump(const Duration(milliseconds: 50));
 }
 
+bool _rectFullyInside(Rect outer, Rect inner, {double epsilon = 0.5}) {
+  return inner.left >= outer.left - epsilon &&
+      inner.top >= outer.top - epsilon &&
+      inner.right <= outer.right + epsilon &&
+      inner.bottom <= outer.bottom + epsilon;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -200,9 +207,33 @@ void main() {
         reason: 'narrow Builds must offer a Filters sheet trigger',
       );
 
-      final title = find.text('Dawn Chorus + Ergo Sum');
-      expect(title, findsWidgets);
-      final titleSize = tester.getSize(title.first);
+      // Two-column grid at ~150px/card clips exotic tiles and focus chips.
+      expect(
+        find.byKey(const Key('new_ui_builds_grid_1')),
+        findsOneWidget,
+        reason: '412 content width must use a single card column',
+      );
+      expect(
+        find.byKey(const Key('new_ui_builds_grid_2')),
+        findsNothing,
+        reason: '2-col grid clips card innards below min card width',
+      );
+
+      final card = find.byKey(const Key('new_ui_build_card_n1'));
+      expect(card, findsOneWidget);
+      final cardRect = tester.getRect(card);
+      expect(
+        cardRect.width,
+        greaterThanOrEqualTo(240),
+        reason: 'single-column card must be at least min usable width',
+      );
+
+      final title = find.descendant(
+        of: card,
+        matching: find.text('Dawn Chorus + Ergo Sum'),
+      );
+      expect(title, findsOneWidget);
+      final titleSize = tester.getSize(title);
       expect(
         titleSize.width,
         greaterThan(titleSize.height),
@@ -212,6 +243,39 @@ void main() {
         titleSize.width,
         greaterThan(80),
         reason: 'card title needs usable horizontal room at 412',
+      );
+
+      // Exotic armor name must be fully inside the card (not clipped to "E").
+      final armorName = find.descendant(
+        of: card,
+        matching: find.text('Dawn Chorus'),
+      );
+      expect(armorName, findsOneWidget);
+      expect(
+        _rectFullyInside(cardRect, tester.getRect(armorName)),
+        isTrue,
+        reason: 'exotic armor name must not clip outside the card',
+      );
+      expect(
+        tester.getSize(armorName).width,
+        greaterThan(40),
+        reason: 'exotic armor name needs more than a single glyph of width',
+      );
+
+      final focus = find.byKey(const Key('new_ui_focus_row_n1'));
+      expect(focus, findsOneWidget);
+      expect(
+        _rectFullyInside(cardRect, tester.getRect(focus)),
+        isTrue,
+        reason: 'focus chip row must stay inside the card at 412',
+      );
+
+      final footer = find.byKey(const Key('new_ui_build_card_footer_n1'));
+      expect(footer, findsOneWidget);
+      expect(
+        _rectFullyInside(cardRect, tester.getRect(footer)),
+        isTrue,
+        reason: 'footer / trailing chips must stay inside the card at 412',
       );
 
       expect(
@@ -241,6 +305,8 @@ void main() {
         find.byKey(const Key('new_ui_builds_filters_open')),
         findsNothing,
       );
+      // Dual-pane browse at 860 must still fit two columns (not collapse to 1).
+      expect(find.byKey(const Key('new_ui_builds_grid_2')), findsOneWidget);
       final titleSize =
           tester.getSize(find.text('Dawn Chorus + Ergo Sum').first);
       expect(titleSize.width, greaterThan(titleSize.height));
