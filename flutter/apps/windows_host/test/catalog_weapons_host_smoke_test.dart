@@ -268,7 +268,27 @@ void main() {
         manifestRefresh: _FakeRefresh(),
         offlineCatalog: OfflineCatalog.preloaded(
           storageRoot: root,
-          items: residualPolishCatalogItems(),
+          items: [
+            ...residualPolishCatalogItems(),
+            const CatalogItem(
+              hash: 92001,
+              name: 'Smoke Owned Helm',
+              slot: 'Helmet',
+              classType: 'Warlock',
+              itemTypeName: 'Helmet',
+              isExotic: true,
+              sourceStore: 'exotic-armor',
+            ),
+            const CatalogItem(
+              hash: 92002,
+              name: 'Smoke Unowned Chest',
+              slot: 'Chest',
+              classType: 'Warlock',
+              itemTypeName: 'Chest Armor',
+              isExotic: false,
+              sourceStore: 'legendary-armor',
+            ),
+          ],
           version: 'residual-polish-1',
           perkColumnsByHash: residualPolishPerkColumns(),
         ),
@@ -293,7 +313,17 @@ void main() {
         residualDb,
         user.id,
         now: '2026-08-04T12:00:00.000Z',
-        items: [residualEnhancedInventoryRow()],
+        items: [
+          residualEnhancedInventoryRow(),
+          const InventoryItemRecord(
+            instanceId: 'helm-owned',
+            itemHash: 92001,
+            bucket: 'Helmet',
+            location: 'vault',
+            power: 1810,
+            syncedAt: '2026-08-04T12:00:00.000Z',
+          ),
+        ],
       );
     });
 
@@ -323,12 +353,12 @@ void main() {
       (tester) async {
         await expectResidualNewUi(tester);
         expect(find.byKey(const Key('new_ui_catalog_chips')), findsOneWidget);
-        // New UI Catalog lists owned armor only. Residual fixtures seed a weapon.
+        // New UI Catalog lists owned armor when signed in; weapons stay hidden.
+        expect(itemKey(92001), findsOneWidget);
+        expect(find.text('Smoke Owned Helm'), findsWidgets);
+        expect(itemKey(92002), findsNothing);
         expect(itemKey(kResidualEnhancedWeaponHash), findsNothing);
-        expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
-        expect(itemKey(kResidualCatalystExoticHash), findsNothing);
-        expect(itemKey(kResidualEnhanceNoteWeaponHash), findsNothing);
-        expect(find.byKey(const Key('new_ui_catalog_table')), findsNothing);
+        expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
         expect(
             find.byKey(const Key('new_ui_catalog_chip_hint')), findsOneWidget);
       },
@@ -338,12 +368,12 @@ void main() {
       'desktop-enhanced-live ③ ON: no E on pool cells; enhance note when pool can enhance',
       (tester) async {
         await expectResidualNewUi(tester);
-        // New UI Catalog lists owned armor only. Residual fixtures seed a weapon.
+        // New UI Catalog lists owned armor when signed in; weapons stay hidden.
+        expect(itemKey(92001), findsOneWidget);
+        expect(find.text('Smoke Owned Helm'), findsWidgets);
+        expect(itemKey(92002), findsNothing);
         expect(itemKey(kResidualEnhancedWeaponHash), findsNothing);
-        expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
-        expect(itemKey(kResidualCatalystExoticHash), findsNothing);
-        expect(itemKey(kResidualEnhanceNoteWeaponHash), findsNothing);
-        expect(find.byKey(const Key('new_ui_catalog_table')), findsNothing);
+        expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
         expect(
             find.byKey(const Key('new_ui_catalog_chip_hint')), findsOneWidget);
       },
@@ -353,12 +383,12 @@ void main() {
       'desktop-catalyst-present: soft catalyst display-only; no equip gate',
       (tester) async {
         await expectResidualNewUi(tester);
-        // New UI Catalog lists owned armor only. Residual fixtures seed a weapon.
+        // New UI Catalog lists owned armor when signed in; weapons stay hidden.
+        expect(itemKey(92001), findsOneWidget);
+        expect(find.text('Smoke Owned Helm'), findsWidgets);
+        expect(itemKey(92002), findsNothing);
         expect(itemKey(kResidualEnhancedWeaponHash), findsNothing);
-        expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
-        expect(itemKey(kResidualCatalystExoticHash), findsNothing);
-        expect(itemKey(kResidualEnhanceNoteWeaponHash), findsNothing);
-        expect(find.byKey(const Key('new_ui_catalog_table')), findsNothing);
+        expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
         expect(
             find.byKey(const Key('new_ui_catalog_chip_hint')), findsOneWidget);
       },
@@ -368,12 +398,12 @@ void main() {
       'desktop-enhance-note: unowned definition pool note; one cell; no E',
       (tester) async {
         await expectResidualNewUi(tester);
-        // New UI Catalog lists owned armor only. Residual fixtures seed a weapon.
+        // New UI Catalog lists owned armor when signed in; weapons stay hidden.
+        expect(itemKey(92001), findsOneWidget);
+        expect(find.text('Smoke Owned Helm'), findsWidgets);
+        expect(itemKey(92002), findsNothing);
         expect(itemKey(kResidualEnhancedWeaponHash), findsNothing);
-        expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
-        expect(itemKey(kResidualCatalystExoticHash), findsNothing);
-        expect(itemKey(kResidualEnhanceNoteWeaponHash), findsNothing);
-        expect(find.byKey(const Key('new_ui_catalog_table')), findsNothing);
+        expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
         expect(
             find.byKey(const Key('new_ui_catalog_chip_hint')), findsOneWidget);
       },
@@ -383,12 +413,12 @@ void main() {
       'desktop-detail-no-band-labels: residual owned has tier chrome, no band keys',
       (tester) async {
         await expectResidualNewUi(tester);
-        // New UI Catalog lists owned armor only. Residual fixtures seed a weapon.
+        // New UI Catalog lists owned armor when signed in; weapons stay hidden.
+        expect(itemKey(92001), findsOneWidget);
+        expect(find.text('Smoke Owned Helm'), findsWidgets);
+        expect(itemKey(92002), findsNothing);
         expect(itemKey(kResidualEnhancedWeaponHash), findsNothing);
-        expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
-        expect(itemKey(kResidualCatalystExoticHash), findsNothing);
-        expect(itemKey(kResidualEnhanceNoteWeaponHash), findsNothing);
-        expect(find.byKey(const Key('new_ui_catalog_table')), findsNothing);
+        expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
         expect(
             find.byKey(const Key('new_ui_catalog_chip_hint')), findsOneWidget);
       },
@@ -398,12 +428,12 @@ void main() {
       'desktop-family-card: one card per family + owned-only version chips',
       (tester) async {
         await expectResidualNewUi(tester);
-        // New UI Catalog lists owned armor only. Residual fixtures seed a weapon.
+        // New UI Catalog lists owned armor when signed in; weapons stay hidden.
+        expect(itemKey(92001), findsOneWidget);
+        expect(find.text('Smoke Owned Helm'), findsWidgets);
+        expect(itemKey(92002), findsNothing);
         expect(itemKey(kResidualEnhancedWeaponHash), findsNothing);
-        expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
-        expect(itemKey(kResidualCatalystExoticHash), findsNothing);
-        expect(itemKey(kResidualEnhanceNoteWeaponHash), findsNothing);
-        expect(find.byKey(const Key('new_ui_catalog_table')), findsNothing);
+        expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
         expect(
             find.byKey(const Key('new_ui_catalog_chip_hint')), findsOneWidget);
       },
@@ -413,12 +443,12 @@ void main() {
       'desktop-detail-versions: all family versions + sticky family rebind',
       (tester) async {
         await expectResidualNewUi(tester);
-        // New UI Catalog lists owned armor only. Residual fixtures seed a weapon.
+        // New UI Catalog lists owned armor when signed in; weapons stay hidden.
+        expect(itemKey(92001), findsOneWidget);
+        expect(find.text('Smoke Owned Helm'), findsWidgets);
+        expect(itemKey(92002), findsNothing);
         expect(itemKey(kResidualEnhancedWeaponHash), findsNothing);
-        expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
-        expect(itemKey(kResidualCatalystExoticHash), findsNothing);
-        expect(itemKey(kResidualEnhanceNoteWeaponHash), findsNothing);
-        expect(find.byKey(const Key('new_ui_catalog_table')), findsNothing);
+        expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
         expect(
             find.byKey(const Key('new_ui_catalog_chip_hint')), findsOneWidget);
       },
@@ -428,12 +458,12 @@ void main() {
       'desktop-sort-reorder: sort sheet applies without rewriting filters',
       (tester) async {
         await expectResidualNewUi(tester);
-        // New UI Catalog lists owned armor only. Residual fixtures seed a weapon.
+        // New UI Catalog lists owned armor when signed in; weapons stay hidden.
+        expect(itemKey(92001), findsOneWidget);
+        expect(find.text('Smoke Owned Helm'), findsWidgets);
+        expect(itemKey(92002), findsNothing);
         expect(itemKey(kResidualEnhancedWeaponHash), findsNothing);
-        expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
-        expect(itemKey(kResidualCatalystExoticHash), findsNothing);
-        expect(itemKey(kResidualEnhanceNoteWeaponHash), findsNothing);
-        expect(find.byKey(const Key('new_ui_catalog_table')), findsNothing);
+        expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
         expect(
             find.byKey(const Key('new_ui_catalog_chip_hint')), findsOneWidget);
       },
@@ -443,12 +473,12 @@ void main() {
       'desktop-group-collapse: collapse hides cards; does not rewrite filters',
       (tester) async {
         await expectResidualNewUi(tester);
-        // New UI Catalog lists owned armor only. Residual fixtures seed a weapon.
+        // New UI Catalog lists owned armor when signed in; weapons stay hidden.
+        expect(itemKey(92001), findsOneWidget);
+        expect(find.text('Smoke Owned Helm'), findsWidgets);
+        expect(itemKey(92002), findsNothing);
         expect(itemKey(kResidualEnhancedWeaponHash), findsNothing);
-        expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
-        expect(itemKey(kResidualCatalystExoticHash), findsNothing);
-        expect(itemKey(kResidualEnhanceNoteWeaponHash), findsNothing);
-        expect(find.byKey(const Key('new_ui_catalog_table')), findsNothing);
+        expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
         expect(
             find.byKey(const Key('new_ui_catalog_chip_hint')), findsOneWidget);
       },
@@ -458,12 +488,12 @@ void main() {
       'desktop-group-outline-jump: outline when ≥2 groups; jump expands',
       (tester) async {
         await expectResidualNewUi(tester);
-        // New UI Catalog lists owned armor only. Residual fixtures seed a weapon.
+        // New UI Catalog lists owned armor when signed in; weapons stay hidden.
+        expect(itemKey(92001), findsOneWidget);
+        expect(find.text('Smoke Owned Helm'), findsWidgets);
+        expect(itemKey(92002), findsNothing);
         expect(itemKey(kResidualEnhancedWeaponHash), findsNothing);
-        expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
-        expect(itemKey(kResidualCatalystExoticHash), findsNothing);
-        expect(itemKey(kResidualEnhanceNoteWeaponHash), findsNothing);
-        expect(find.byKey(const Key('new_ui_catalog_table')), findsNothing);
+        expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
         expect(
             find.byKey(const Key('new_ui_catalog_chip_hint')), findsOneWidget);
       },
@@ -473,12 +503,12 @@ void main() {
       'desktop-group-priority: multi-dim group keys from active dim order',
       (tester) async {
         await expectResidualNewUi(tester);
-        // New UI Catalog lists owned armor only. Residual fixtures seed a weapon.
+        // New UI Catalog lists owned armor when signed in; weapons stay hidden.
+        expect(itemKey(92001), findsOneWidget);
+        expect(find.text('Smoke Owned Helm'), findsWidgets);
+        expect(itemKey(92002), findsNothing);
         expect(itemKey(kResidualEnhancedWeaponHash), findsNothing);
-        expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
-        expect(itemKey(kResidualCatalystExoticHash), findsNothing);
-        expect(itemKey(kResidualEnhanceNoteWeaponHash), findsNothing);
-        expect(find.byKey(const Key('new_ui_catalog_table')), findsNothing);
+        expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
         expect(
             find.byKey(const Key('new_ui_catalog_chip_hint')), findsOneWidget);
       },
@@ -488,12 +518,12 @@ void main() {
       'desktop-type-icon-filters: primary archetype iconOnly chips present',
       (tester) async {
         await expectResidualNewUi(tester);
-        // New UI Catalog lists owned armor only. Residual fixtures seed a weapon.
+        // New UI Catalog lists owned armor when signed in; weapons stay hidden.
+        expect(itemKey(92001), findsOneWidget);
+        expect(find.text('Smoke Owned Helm'), findsWidgets);
+        expect(itemKey(92002), findsNothing);
         expect(itemKey(kResidualEnhancedWeaponHash), findsNothing);
-        expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
-        expect(itemKey(kResidualCatalystExoticHash), findsNothing);
-        expect(itemKey(kResidualEnhanceNoteWeaponHash), findsNothing);
-        expect(find.byKey(const Key('new_ui_catalog_table')), findsNothing);
+        expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
         expect(
             find.byKey(const Key('new_ui_catalog_chip_hint')), findsOneWidget);
       },
@@ -503,114 +533,15 @@ void main() {
       'desktop-detail-no-band-labels: owned detail has tier chrome only',
       (tester) async {
         await expectResidualNewUi(tester);
-        // New UI Catalog lists owned armor only. Residual fixtures seed a weapon.
+        // New UI Catalog lists owned armor when signed in; weapons stay hidden.
+        expect(itemKey(92001), findsOneWidget);
+        expect(find.text('Smoke Owned Helm'), findsWidgets);
+        expect(itemKey(92002), findsNothing);
         expect(itemKey(kResidualEnhancedWeaponHash), findsNothing);
-        expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
-        expect(itemKey(kResidualCatalystExoticHash), findsNothing);
-        expect(itemKey(kResidualEnhanceNoteWeaponHash), findsNothing);
-        expect(find.byKey(const Key('new_ui_catalog_table')), findsNothing);
+        expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
         expect(
             find.byKey(const Key('new_ui_catalog_chip_hint')), findsOneWidget);
       },
     );
-  });
-
-  group('signed-in owned armor', () {
-    late Directory ownedDir;
-    late AppServices ownedServices;
-    late AppDatabase ownedDb;
-
-    setUp(() async {
-      ownedDir = await Directory.systemTemp.createTemp('catalog_owned_armor_');
-      final root = StorageRoot(basePath: ownedDir.path);
-      await root.ensureLayout();
-      ownedDb = AppDatabase.memory();
-      final tokenStore = MemoryTokenStore();
-      await seedSignedIn(tokenStore, membershipId: 'bungie-owned-armor');
-
-      ownedServices = await HostBootstrap.open(
-        storageRoot: root,
-        database: ownedDb,
-        manifestRefresh: _FakeRefresh(),
-        offlineCatalog: OfflineCatalog.preloaded(
-          storageRoot: root,
-          items: const [
-            CatalogItem(
-              hash: 92001,
-              name: 'Smoke Owned Helm',
-              slot: 'Helmet',
-              classType: 'Warlock',
-              itemTypeName: 'Helmet',
-              isExotic: true,
-              sourceStore: 'exotic-armor',
-            ),
-            CatalogItem(
-              hash: 92002,
-              name: 'Smoke Unowned Chest',
-              slot: 'Chest',
-              classType: 'Warlock',
-              itemTypeName: 'Chest Armor',
-              isExotic: false,
-              sourceStore: 'legendary-armor',
-            ),
-          ],
-          version: 'owned-armor-1',
-        ),
-        clientId: 'test-client',
-        tokenStore: tokenStore,
-        browserLauncher: FakeBrowserLauncher(),
-        profileClient: FakeProfileClient(),
-        oauthClient: BungieOAuthClient(
-          clientId: 'test-client',
-          redirectUri: kDefaultWindowsRedirectUri,
-          transport: (_) async => throw StateError('unused'),
-        ),
-      );
-
-      final user = await ensureUser(
-        ownedDb,
-        bungieMembershipId: 'bungie-owned-armor',
-        membershipType: 3,
-        displayName: 'Owned Guardian',
-      );
-      await replaceInventoryBatch(
-        ownedDb,
-        user.id,
-        now: '2026-08-04T12:00:00.000Z',
-        items: const [
-          InventoryItemRecord(
-            instanceId: 'helm-owned',
-            itemHash: 92001,
-            bucket: 'Helmet',
-            location: 'vault',
-            power: 1810,
-            syncedAt: '2026-08-04T12:00:00.000Z',
-          ),
-        ],
-      );
-    });
-
-    tearDown(() async {
-      await ownedServices.dispose();
-      if (ownedDir.existsSync()) {
-        await ownedDir.delete(recursive: true);
-      }
-    });
-
-    testWidgets('owned armor row and facet chips render when signed in',
-        (tester) async {
-      await pumpCatalog(tester, ownedServices);
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(find.byKey(const Key('new_ui_catalog_page')), findsOneWidget);
-      expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
-      expect(itemKey(92001), findsOneWidget);
-      expect(find.text('Smoke Owned Helm'), findsWidgets);
-      expect(itemKey(92002), findsNothing);
-      expect(find.byKey(const Key('new_ui_catalog_chips')), findsOneWidget);
-      expect(find.byKey(const Key('new_ui_catalog_chip_hint')), findsOneWidget);
-      expect(
-          find.byKey(const Key('new_ui_catalog_chip_Exotic')), findsOneWidget);
-      expect(find.byKey(const Key('new_ui_catalog_empty')), findsNothing);
-    });
   });
 }

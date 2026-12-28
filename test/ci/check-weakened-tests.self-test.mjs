@@ -1958,6 +1958,21 @@ ok("findsNothing for a lib/fixture literal is not ghost padding", () => {
   }
 });
 
+ok("deleted golden PNG is not a weakened test file", () => {
+  const path =
+    "flutter/apps/windows_host/test/goldens/ui_polish/shell_settings_desktop.png";
+  const diff = [
+    `diff --git a/${path} b/${path}`,
+    "deleted file mode 100644",
+    "index 1111111..0000000",
+    "Binary files a/flutter/apps/windows_host/test/goldens/ui_polish/shell_settings_desktop.png and /dev/null differ",
+  ].join("\n");
+  const f = analyzeWeakenedDiff(diff, [`D\t${path}`]);
+  if (failingWeakenedFindings(f).length) {
+    throw new Error(`golden PNG delete must not weaken tests, got ${JSON.stringify(f)}`);
+  }
+});
+
 ok("collectLiteralCorpus skips *_test.dart files", () => {
   if (typeof collectLiteralCorpus !== "function") {
     throw new Error("collectLiteralCorpus must be exported");

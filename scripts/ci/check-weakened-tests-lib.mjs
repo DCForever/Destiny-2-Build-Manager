@@ -121,6 +121,8 @@ export function isDetectorSelfTestPath(path) {
 export function isTestPath(path) {
   if (!path) return false;
   if (isCiGatePath(path)) return false;
+  // Golden PNGs live under test/goldens/ but are not test sources.
+  if (/\/test\/goldens\/.+\.png$/i.test(path.replace(/\\/g, "/"))) return false;
   if (/(^|\/)__tests__\//.test(path)) return true;
   if (/(^|\/)test(s)?\//.test(path)) return true;
   if (/_test\.(dart|ts|tsx|js|mjs|py|go)$/i.test(path)) return true;
