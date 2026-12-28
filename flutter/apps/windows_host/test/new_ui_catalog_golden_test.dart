@@ -127,13 +127,15 @@ const _synthCollections = <NewUiCatalogCollectionRow>[
 Future<void> _pumpCatalog(
   WidgetTester tester, {
   required Brightness brightness,
+  Size size = const Size(1440, 900),
+  bool tapIncludeChips = true,
 }) async {
   GoogleFonts.config.allowRuntimeFetching = false;
   // Preload JetBrains Mono before first paint (rail counts / mono labels).
   neonMono(color: const Color(0xFFFFFFFF), fontSize: 12);
   await GoogleFonts.pendingFonts();
   final binding = tester.binding;
-  await binding.setSurfaceSize(const Size(1440, 900));
+  await binding.setSurfaceSize(size);
   binding.platformDispatcher.views.first.devicePixelRatio = 1.0;
   addTearDown(() async {
     await binding.setSurfaceSize(null);
@@ -189,12 +191,14 @@ Future<void> _pumpCatalog(
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 50));
 
-  await tester.tap(find.byKey(const Key('new_ui_catalog_chip_CODA')));
-  await tester.pump();
-  await tester.tap(
-    find.byKey(const Key('new_ui_catalog_chip_Seventh Seraph')),
-  );
-  await tester.pump();
+  if (tapIncludeChips) {
+    await tester.tap(find.byKey(const Key('new_ui_catalog_chip_CODA')));
+    await tester.pump();
+    await tester.tap(
+      find.byKey(const Key('new_ui_catalog_chip_Seventh Seraph')),
+    );
+    await tester.pump();
+  }
 }
 
 void _expectSaveFiltersLabel() {
@@ -247,6 +251,26 @@ void main() {
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/new_ui/catalog_light.png'),
+    );
+  });
+
+  testWidgets('new_ui catalog dark 412 golden', (tester) async {
+    await _pumpCatalog(
+      tester,
+      brightness: Brightness.dark,
+      size: const Size(412, 900),
+      tapIncludeChips: true,
+    );
+    expect(find.byKey(const Key('new_ui_catalog_rail')), findsNothing);
+    expect(
+      find.byKey(const Key('new_ui_catalog_collections_open')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
+    expect(find.text('+ CODA'), findsOneWidget);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/new_ui/catalog_dark_412.png'),
     );
   });
 }
