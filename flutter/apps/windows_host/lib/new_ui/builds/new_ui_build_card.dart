@@ -364,13 +364,15 @@ class _Header extends StatelessWidget {
       ],
     );
     final badge = NewUiStatusBadge(status: status);
-    // ~ "⚠ Not filled in yet" + padding; keep badge whole, ellipsize title.
+    // ~ "⚠ Not filled in yet" + padding. Prefer a full badge over a long
+    // title; 2-col dual-pane cells (~230px) stack the badge under the title.
     const badgeReserve = 118.0;
+    const minTitleInline = 100.0;
     return LayoutBuilder(
       builder: (context, constraints) {
         final sealWidth = iconSize + NewUiTokens.spaceSm;
         final canInline = constraints.maxWidth >=
-            sealWidth + 72 + NewUiTokens.spaceSm + badgeReserve;
+            sealWidth + minTitleInline + NewUiTokens.spaceSm + badgeReserve;
         if (canInline) {
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
