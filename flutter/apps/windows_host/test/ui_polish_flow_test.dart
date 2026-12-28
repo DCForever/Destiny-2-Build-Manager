@@ -98,12 +98,13 @@ void main() {
       size: kUiPolishDesktop,
     );
 
-    expect(find.byKey(const Key('oauth_account_card')), findsOneWidget);
-    expect(find.text('Sign in'), findsOneWidget);
-    expect(find.text('Bungie account'), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_account_panel')), findsOneWidget);
+    expect(find.text('Sign in to Bungie'), findsOneWidget);
+    expect(find.textContaining('BUNGIE ACCOUNT'), findsOneWidget);
     // Safety: sign-in CTA must remain findable (not buried).
-    final signIn = find.widgetWithText(FilledButton, 'Sign in');
+    final signIn = find.widgetWithText(FilledButton, 'Sign in to Bungie');
     expect(signIn, findsOneWidget);
+    expect(find.byKey(const Key('oauth_sign_in')), findsOneWidget);
   });
 
   testWidgets('task: sets library loads empty honesty chrome', (tester) async {

@@ -119,7 +119,7 @@ void main() {
         navIndex: Destiny2WindowsAppNav.settings,
       );
       await settleForGolden(tester);
-      expect(find.byKey(const Key('oauth_account_card')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_account_panel')), findsOneWidget);
       await expectGolden(
         tester,
         find.byType(MaterialApp),
@@ -198,6 +198,7 @@ void main() {
         navIndex: Destiny2WindowsAppNav.settings,
       );
       await settleForGolden(tester);
+      expect(find.byKey(const Key('new_ui_account_panel')), findsOneWidget);
       await expectGolden(
         tester,
         find.byType(MaterialApp),

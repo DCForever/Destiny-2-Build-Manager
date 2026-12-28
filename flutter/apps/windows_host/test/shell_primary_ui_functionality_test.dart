@@ -116,18 +116,19 @@ Future<void> _pump(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 50));
 }
 
+Finder _navRailFinder() => find.descendant(
+      of: find.byKey(const Key('new_ui_nav_rail')),
+      matching: find.byType(NavigationRail),
+    );
+
 /// Select shell nav by index via [NavigationRail.onDestinationSelected]
 /// (avoids Material splash / off-stage label hit-test flakes).
 Future<void> _selectNav(WidgetTester tester, int index) async {
-  final rail = tester.widget<NavigationRail>(
-    find.byKey(const Key('host_nav_rail')),
-  );
+  final rail = tester.widget<NavigationRail>(_navRailFinder());
   expect(rail.onDestinationSelected, isNotNull);
   rail.onDestinationSelected!(index);
   await _pump(tester);
-  final after = tester.widget<NavigationRail>(
-    find.byKey(const Key('host_nav_rail')),
-  );
+  final after = tester.widget<NavigationRail>(_navRailFinder());
   expect(after.selectedIndex, index);
 }
 
@@ -265,7 +266,7 @@ void main() {
       await tester.pumpWidget(Destiny2WindowsApp(services: services));
       await _pump(tester);
 
-      expect(find.byKey(const Key('host_nav_rail')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_nav_rail')), findsOneWidget);
       for (final label in Destiny2WindowsApp.navLabels) {
         expect(find.text(label), findsWidgets, reason: 'nav label $label');
       }
@@ -323,14 +324,13 @@ void main() {
 
       await _selectNav(tester, Destiny2WindowsApp.settingsNavIndex);
       expect(
-        tester
-            .widget<NavigationRail>(find.byKey(const Key('host_nav_rail')))
-            .selectedIndex,
+        tester.widget<NavigationRail>(_navRailFinder()).selectedIndex,
         Destiny2WindowsApp.settingsNavIndex,
       );
       expect(find.byKey(const Key('settings_page')), findsOneWidget);
-      expect(find.byKey(const Key('oauth_account_card')), findsOneWidget);
-      expect(find.byKey(const Key('inventory_sync_card')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_settings_page')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_account_panel')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_inventory_card')), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 100));
       final refreshFinder = find.byKey(const Key('refresh_manifest'));
       await tester.scrollUntilVisible(
@@ -340,8 +340,9 @@ void main() {
       );
       await _pump(tester);
       expect(refreshFinder, findsOneWidget);
-      expect(find.byKey(const Key('reload_status')), findsOneWidget);
-      expect(find.byKey(const Key('manifest_status_card')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_manifest_card')), findsOneWidget);
+      expect(find.byKey(const Key('oauth_account_card')), findsNothing);
+      expect(find.byKey(const Key('inventory_sync_card')), findsNothing);
     });
   });
 
@@ -643,20 +644,21 @@ void main() {
       await _pump(tester);
       await _selectNav(tester, Destiny2WindowsApp.settingsNavIndex);
 
-      expect(find.byKey(const Key('oauth_account_card')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_settings_page')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_account_panel')), findsOneWidget);
       expect(find.byKey(const Key('oauth_sign_in')), findsOneWidget);
-      expect(find.byKey(const Key('inventory_sync_card')), findsOneWidget);
-      expect(find.byKey(const Key('inventory_sync_signed_out')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_inventory_card')), findsOneWidget);
+      expect(find.byKey(const Key('inventory_last_sync')), findsOneWidget);
+      expect(find.text('Not signed in'), findsWidgets);
 
       final syncNow = find.byKey(const Key('inventory_sync_now'));
-      if (syncNow.evaluate().isNotEmpty) {
-        final btn = tester.widget<ButtonStyleButton>(syncNow);
-        expect(
-          btn.onPressed,
-          isNull,
-          reason: 'Sync should be disabled when signed out',
-        );
-      }
+      expect(syncNow, findsOneWidget);
+      final btn = tester.widget<ButtonStyleButton>(syncNow);
+      expect(
+        btn.onPressed,
+        isNull,
+        reason: 'Sync should be disabled when signed out',
+      );
 
       await tester.pump(const Duration(milliseconds: 100));
       final refreshFinder = find.byKey(const Key('refresh_manifest'));
@@ -667,11 +669,9 @@ void main() {
       );
       await _pump(tester);
       expect(refreshFinder, findsOneWidget);
-      expect(find.byKey(const Key('reload_status')), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('reload_status')));
-      await _pump(tester);
-      expect(find.byKey(const Key('manifest_status_card')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_manifest_card')), findsOneWidget);
+      expect(find.byKey(const Key('oauth_account_card')), findsNothing);
+      expect(find.byKey(const Key('manifest_status_card')), findsNothing);
     });
 
     testWidgets('seeded signed-in session shows membership and sign-out',
@@ -686,12 +686,20 @@ void main() {
       await _pump(tester);
       await _selectNav(tester, Destiny2WindowsApp.settingsNavIndex);
 
-      expect(find.byKey(const Key('oauth_membership_id')), findsOneWidget);
-      expect(find.textContaining('mem-shell-ui'), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_account_panel')), findsOneWidget);
+      expect(find.text('Signed in'), findsWidgets);
       expect(find.byKey(const Key('oauth_sign_out')), findsOneWidget);
-      expect(find.byKey(const Key('oauth_sign_in')), findsNothing);
-      expect(find.byKey(const Key('inventory_sync_signed_out')), findsNothing);
+      // Sign-in CTA stays mounted but disabled while signed in.
+      expect(find.byKey(const Key('oauth_sign_in')), findsOneWidget);
+      final signIn = tester.widget<ButtonStyleButton>(
+        find.byKey(const Key('oauth_sign_in')),
+      );
+      expect(signIn.onPressed, isNull);
       expect(find.byKey(const Key('inventory_sync_now')), findsOneWidget);
+      final sync = tester.widget<ButtonStyleButton>(
+        find.byKey(const Key('inventory_sync_now')),
+      );
+      expect(sync.onPressed, isNotNull);
     });
 
     testWidgets('fake OAuth sign-in success updates account card',
