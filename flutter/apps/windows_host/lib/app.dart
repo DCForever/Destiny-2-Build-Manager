@@ -198,7 +198,6 @@ class _Destiny2WindowsAppState extends State<Destiny2WindowsApp> {
           reloadToken: _catalogReloadToken,
           seedQuery: _catalogSeedQuery,
           seedQueryToken: _catalogSeedQueryToken,
-          newUiEnabled: true,
           onOpenSettings: () => _onDestinationSelected(
             Destiny2WindowsApp.settingsNavIndex,
           ),
@@ -223,7 +222,6 @@ class _Destiny2WindowsAppState extends State<Destiny2WindowsApp> {
             fillInRandomSeed: widget.fillInRandomSeed,
             gapReportsByBuildId: widget.gapReportsByBuildId,
             bulkFillInEnabled: _bulkFillInEnabled.enabled,
-            newUiEnabled: true,
             isActive: _index == Destiny2WindowsApp.buildsMockNavIndex,
             onOpenCatalog: _openCatalogWithSetQuery,
           ),

@@ -86,7 +86,6 @@ void main() {
           body: BuildsMockPage(
             controller: controller,
             storageRoot: root,
-            newUiEnabled: true,
             applyLogStoreFactoryForTest: (_) => memoryLog,
           ),
         ),

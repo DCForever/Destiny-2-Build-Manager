@@ -207,7 +207,6 @@ void main() {
           home: Scaffold(
             body: BuildsMockPage(
               controller: controller,
-              newUiEnabled: true,
               fillInCacheLoader: _okLoader(),
               fillInRandomSeed: seed,
             ),
@@ -363,7 +362,6 @@ void main() {
             body: BuildsMockPage(
               controller: controller,
               storageRoot: drawerRoot,
-              newUiEnabled: true,
               fillInCacheLoader: _okLoader(),
               fillInRandomSeed: seed,
             ),
@@ -432,7 +430,6 @@ void main() {
             body: BuildsMockPage(
               controller: controller,
               storageRoot: root,
-              newUiEnabled: true,
               fillInCacheLoader: _okLoader(),
               fillInRandomSeed: seed,
             ),
@@ -564,7 +561,6 @@ void main() {
             body: BuildsMockPage(
               controller: controller,
               storageRoot: root,
-              newUiEnabled: true,
               fillInCacheLoader: _okLoader(),
               fillInRandomSeed: seed,
             ),

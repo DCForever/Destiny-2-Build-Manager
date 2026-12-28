@@ -351,8 +351,7 @@ void main() {
     await pumpPage(
       tester,
       controller: controller,
-      newUiEnabled: true,
-      worn: _wornMatching(build, mods: const ['Different Mod']),
+            worn: _wornMatching(build, mods: const ['Different Mod']),
       equipCalls: equips,
     );
 
@@ -399,8 +398,7 @@ void main() {
     await pumpPage(
       tester,
       controller: controller,
-      newUiEnabled: true,
-      worn: _wornUnsaved(),
+            worn: _wornUnsaved(),
       equipCalls: equips,
     );
 
@@ -448,8 +446,7 @@ void main() {
     await pumpPage(
       tester,
       controller: controller,
-      newUiEnabled: true,
-      worn: _wornUnsaved(),
+            worn: _wornUnsaved(),
       equipCalls: equips,
     );
 
@@ -489,8 +486,7 @@ void main() {
     await pumpPage(
       tester,
       controller: controller,
-      newUiEnabled: true,
-      worn: _wornUnsaved(),
+            worn: _wornUnsaved(),
       equipCalls: equips,
     );
 
@@ -541,8 +537,7 @@ void main() {
     await pumpPage(
       tester,
       controller: controller,
-      newUiEnabled: true,
-      worn: _wornUnsaved(),
+            worn: _wornUnsaved(),
       equipCalls: equips,
     );
 
@@ -593,7 +588,6 @@ void main() {
             controller: controller,
             // Missing storage — gate must fail closed.
             storageRoot: null,
-            newUiEnabled: true,
             initialFillInPlansForTest: {
               build.id: FillInSavedBuildPlan(
                 buildId: build.id,
@@ -723,7 +717,6 @@ void main() {
           body: BuildsMockPage(
             controller: controller,
             storageRoot: root,
-            newUiEnabled: true,
             initialFillInPlansForTest: {build.id: savedPlan},
             backupStoreFactoryForTest: (_) => memoryBackupStore,
             optimizeController: BuildsOptimizeController(
@@ -831,8 +824,7 @@ void main() {
     await pumpPage(
       tester,
       controller: controller,
-      newUiEnabled: true,
-      worn: _wornUnsaved(),
+            worn: _wornUnsaved(),
       equipCalls: equips,
       backupStore: throwing,
     );

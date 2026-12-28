@@ -285,8 +285,7 @@ void main() {
     await pumpPage(
       tester,
       controller: controller,
-      newUiEnabled: true,
-      worn: _wornUnsaved(),
+            worn: _wornUnsaved(),
       equipCalls: equips,
     );
 
@@ -362,8 +361,7 @@ void main() {
     await pumpPage(
       tester,
       controller: controller,
-      newUiEnabled: true,
-      worn: _wornUnsaved(),
+            worn: _wornUnsaved(),
       equipCalls: equips,
     );
 
@@ -398,8 +396,7 @@ void main() {
     await pumpPage(
       tester,
       controller: controller,
-      newUiEnabled: true,
-      worn: _wornUnsaved(),
+            worn: _wornUnsaved(),
       equipCalls: equips,
     );
 
@@ -558,8 +555,7 @@ void main() {
     await pumpPage(
       tester,
       controller: controller,
-      newUiEnabled: true,
-      worn: _wornUnsaved(),
+            worn: _wornUnsaved(),
       equipCalls: equips,
       applyLogFactory: (_) => throwingLog,
     );
@@ -611,8 +607,7 @@ void main() {
     await pumpPage(
       tester,
       controller: controller,
-      newUiEnabled: true,
-      worn: _wornUnsaved(),
+            worn: _wornUnsaved(),
       equipCalls: <String>[],
     );
     await applyWithoutBackup(tester, build.id);

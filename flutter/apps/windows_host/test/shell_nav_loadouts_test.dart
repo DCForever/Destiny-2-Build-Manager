@@ -233,7 +233,7 @@ void main() {
     // Deactivate then re-activate in the same rebuild that enables New UI.
     await tester.pumpWidget(buildHost(isActive: false, newUiEnabled: false));
     await tester.pump();
-    await tester.pumpWidget(buildHost(isActive: true, newUiEnabled: true));
+    await tester.pumpWidget(buildHost(isActive: true));
     await tester.pump();
     counts.add([backupLoads, applyLogLoads]);
 

@@ -79,7 +79,6 @@ void main() {
         home: Scaffold(
           body: BuildsMockPage(
             controller: controller,
-            newUiEnabled: true,
           ),
         ),
       ),

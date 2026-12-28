@@ -21,6 +21,7 @@ class NewUiBuildsBrowse extends StatefulWidget {
     required this.onCardLayoutChanged,
     required this.cardBuilder,
     this.bulkFillInAction,
+    this.bulkOptimizeAction,
     this.recentApplies,
     this.cleanupBanner,
     this.gridScrollController,
@@ -33,6 +34,9 @@ class NewUiBuildsBrowse extends StatefulWidget {
   final ValueChanged<BuildsMockCardLayout> onCardLayoutChanged;
   final Widget Function(MockBuild build, {required bool compact}) cardBuilder;
   final Widget? bulkFillInAction;
+
+  /// Always-on Bulk Optimize entry (BUG-023). Key `builds_mock_bulk_optimize`.
+  final Widget? bulkOptimizeAction;
 
   /// Optional "Recent applies" panel (New UI Apply log).
   final Widget? recentApplies;
@@ -132,6 +136,10 @@ class _NewUiBuildsBrowseState extends State<NewUiBuildsBrowse> {
                 layout: widget.cardLayout,
                 onChanged: widget.onCardLayoutChanged,
               ),
+              if (widget.bulkOptimizeAction != null) ...[
+                const SizedBox(width: NewUiTokens.spaceSm),
+                widget.bulkOptimizeAction!,
+              ],
               if (widget.bulkFillInAction != null) ...[
                 const SizedBox(width: NewUiTokens.spaceSm),
                 widget.bulkFillInAction!,

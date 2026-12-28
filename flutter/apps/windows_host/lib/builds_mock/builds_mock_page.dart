@@ -5,8 +5,6 @@ import 'package:destiny2_app/destiny2_app.dart';
 import 'package:destiny2_domain/destiny2_domain.dart';
 import 'package:destiny2_manifest/destiny2_manifest.dart';
 import 'package:destiny2_storage/destiny2_storage.dart';
-import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
-import 'package:destiny2_ui_tokens/destiny2_ui_tokens.dart';
 import 'package:flutter/material.dart';
 
 import '../dim_loadouts/dim_loadout_details_panel.dart'
@@ -14,31 +12,21 @@ import '../dim_loadouts/dim_loadout_details_panel.dart'
 import '../fill_in/bulk_fill_in_engine.dart';
 import '../fill_in/fill_in_apply_build.dart';
 import '../fill_in/fill_in_cache_loader.dart';
-import '../fill_in/fill_in_dialog.dart';
 import '../fill_in/fill_in_plan_one.dart';
-import '../fill_in/fill_in_saved_plan_card.dart';
-import '../fill_in/fill_in_weapon_apply.dart';
 import '../host_bootstrap.dart';
-import '../optimize/builds_armor_pool_panel.dart';
 import '../optimize/builds_optimize_apply.dart';
 import '../optimize/builds_optimize_controller.dart';
-import '../optimize/builds_optimize_results_panel.dart';
-import '../optimize/builds_weapon_optimize_results_panel.dart';
-import '../optimize/weapon_optimize_apply.dart';
 import '../sets/armor_base_roll_provider.dart';
 import '../sets/set_bonus_families.dart';
 import 'apply_character_picker_dialog.dart';
 import 'apply_sign_in_dialog.dart';
 import 'bulk_fill_in_dialog.dart';
 import 'bulk_optimize_dialog.dart';
-import 'builds_gap_report_section.dart';
 import 'builds_mock_apply.dart';
 import 'builds_mock_build_id_links.dart';
 import 'builds_mock_controller.dart';
 import 'builds_mock_derived_name.dart';
-import 'builds_mock_derived_title.dart';
 import 'builds_mock_icon_paths.dart';
-import 'builds_mock_loadout_card.dart';
 import 'builds_mock_matrix.dart';
 import 'builds_mock_matrix_loader.dart';
 import 'builds_mock_models.dart';
@@ -76,10 +64,6 @@ part 'builds_mock_page_rail.dart';
 part 'builds_mock_page_detail.dart';
 part 'builds_mock_page_build_detail.dart';
 
-/// Flip to `true` when Re-optimize ships. While false the tab and its hint are
-/// not rendered (Daniel 2026-12-05 12:11 PM PT: "Hide Re-optimize until it works.").
-const bool kBuildsShowReoptimizeTab = false;
-
 /// Builds list page — production feeds the Warlock matrix; tests inject a
 /// controller with the synthetic fixture.
 class BuildsMockPage extends StatefulWidget {
@@ -97,7 +81,6 @@ class BuildsMockPage extends StatefulWidget {
     this.bulkFillInEnabled = false,
     this.bulkFillInEnabledRecheck,
     this.gapReportsByBuildId,
-    this.newUiEnabled = false,
     this.setBonusDescriptionsBySetAndPieces,
     this.onOpenCatalog,
     this.fillInRandomSeed,
@@ -158,11 +141,6 @@ class BuildsMockPage extends StatefulWidget {
 
   /// Test inject: overrides [services] for Apply to character ports.
   final BuildsMockApplyPorts? applyPorts;
-
-  /// New UI branch flag (product always passes true; false retained for PR2).
-  /// When true, browse/rail use
-  /// widgets under `lib/new_ui/builds/` (presentation only).
-  final bool newUiEnabled;
 
   /// Test inject: catalog perk descriptions keyed by lowercased set name +
   /// `|` + pieces. Production loads the same map from
@@ -250,7 +228,6 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
   final SharedRetryableLoad<List<CatalogItem>> _catalogBaseLoad =
       SharedRetryableLoad<List<CatalogItem>>(isSuccess: (items) => items.isNotEmpty);
 
-  String _detailTab = 'detail';
   /// In-memory auto-backups projected into the Builds list (never matrix).
   List<MockBuild> _autoBackupBuilds = const [];
 
@@ -328,10 +305,8 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
         _loadFillInPlans(root);
       }
       _loadOptimizeOverlays(root);
-      if (widget.newUiEnabled) {
-        _loadCharacterBackups(root);
-        _loadApplyLog(root);
-      }
+      _loadCharacterBackups(root);
+      _loadApplyLog(root);
     }
     _optimize.refreshArmorCsv();
     _optimize.refreshWeaponsCsv();
@@ -595,13 +570,6 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
       if (!wasActivated) return;
     }
     if (!_activated) return;
-    if (!oldWidget.newUiEnabled && widget.newUiEnabled) {
-      final root = widget.storageRoot;
-      if (root != null) {
-        _loadCharacterBackups(root);
-        _loadApplyLog(root);
-      }
-    }
     if (!_ownsController) return;
     final pathChanged =
         oldWidget.warlockMatrixPath != widget.warlockMatrixPath;
@@ -944,7 +912,6 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
   }
 
   void _mergeAutoBackupsIntoController() {
-    if (!widget.newUiEnabled) return;
     final fix = _controller.fixture;
     final libraryIds = <String>{
       for (final b in _autoBackupBuilds) b.id,
@@ -1099,8 +1066,7 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
           _applyErrorByBuild[applyBuild.id] = outcome.error!;
         }
       });
-      if (widget.newUiEnabled &&
-          outcome.error == null &&
+      if (outcome.error == null &&
           outcome.progress != null &&
           !outcome.progress!.running) {
         _showNewUiApplyBackupToast(
@@ -1108,15 +1074,13 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
           suffix: gateContinue.toastSuffix,
         );
       }
-      if (widget.newUiEnabled) {
-        await _tryAppendApplyLog(
-          applyBuild: applyBuild,
-          outcome: outcome,
-          backupOutcome: gateContinue.backupOutcome,
-          // Label from the target captured at Apply start — not live state.
-          characterLabel: formatBuildsMockApplyTargetLabel(target.character),
-        );
-      }
+      await _tryAppendApplyLog(
+        applyBuild: applyBuild,
+        outcome: outcome,
+        backupOutcome: gateContinue.backupOutcome,
+        // Label from the target captured at Apply start — not live state.
+        characterLabel: formatBuildsMockApplyTargetLabel(target.character),
+      );
       // Refresh in case memberships/characters changed mid-session.
       await _refreshApplyTarget();
     } finally {
@@ -1507,10 +1471,6 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
     if (mounted) setState(() {});
   }
 
-  void _selectDetailTab(String tab) {
-    setState(() => _detailTab = tab);
-  }
-
   bool get _bulkFillInFiltered => bulkFillInScopeIsFiltered(
         query: _controller.query,
         exoticArmor: _controller.filterExoticArmor,
@@ -1520,7 +1480,7 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
         readiness: _controller.filterReadiness,
       );
 
-  Widget _bulkFillInAction(BuildContext context, {bool newUiStyle = false}) {
+  Widget _bulkFillInAction(BuildContext context) {
     final visible = _controller.visibleBuilds;
     final filtered = _bulkFillInFiltered;
     final label = bulkFillInActionLabel(
@@ -1534,44 +1494,30 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
               frozenIds: [for (final b in visible) b.id],
               filtered: filtered,
             );
-    if (newUiStyle) {
-      final tokens = NewUiTokens.of(context);
-      return TextButton(
-        key: const Key('builds_mock_bulk_fill_in'),
-        onPressed: onPressed,
-        style: TextButton.styleFrom(
-          foregroundColor: tokens.signal,
-          disabledForegroundColor: tokens.muted,
-        ),
-        child: Text(label),
-      );
-    }
+    final tokens = NewUiTokens.of(context);
     return TextButton(
       key: const Key('builds_mock_bulk_fill_in'),
       onPressed: onPressed,
+      style: TextButton.styleFrom(
+        foregroundColor: tokens.signal,
+        disabledForegroundColor: tokens.muted,
+      ),
       child: Text(label),
     );
   }
 
   /// Bulk Optimize — always shown (not gated by Bulk Fill In). All library builds.
-  Widget _bulkOptimizeAction(BuildContext context, {bool newUiStyle = false}) {
+  Widget _bulkOptimizeAction(BuildContext context) {
     final total = _controller.fixture.builds.length;
     final onPressed = total == 0 ? null : () => _openBulkOptimize(context);
-    if (newUiStyle) {
-      final tokens = NewUiTokens.of(context);
-      return TextButton(
-        key: const Key('builds_mock_bulk_optimize'),
-        onPressed: onPressed,
-        style: TextButton.styleFrom(
-          foregroundColor: tokens.signal,
-          disabledForegroundColor: tokens.muted,
-        ),
-        child: const Text('Optimize all builds'),
-      );
-    }
+    final tokens = NewUiTokens.of(context);
     return TextButton(
       key: const Key('builds_mock_bulk_optimize'),
       onPressed: onPressed,
+      style: TextButton.styleFrom(
+        foregroundColor: tokens.signal,
+        disabledForegroundColor: tokens.muted,
+      ),
       child: const Text('Optimize all builds'),
     );
   }
@@ -1636,32 +1582,10 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
 
   @override
   Widget build(BuildContext context) {
-    final newUi = widget.newUiEnabled;
     return Scaffold(
       key: const Key('builds_mock_page'),
       backgroundColor: Colors.transparent,
-      // New UI browse already owns the Builds title; design/screens/builds_list*
-      // has no AppBar and no Cap. Keep legacy AppBar + Cap when toggle is off.
-      // Follow-up: _CapControl / inventoryCap appear unused outside this AppBar.
-      appBar: newUi
-          ? null
-          : AppBar(
-              title: const Text('Builds'),
-              actions: [
-                // Bulk Optimize is always shown (Daniel BUG-023; not behind Bulk Fill In).
-                _bulkOptimizeAction(context),
-                // Bulk Fill In lives on the new-UI browse toolbar when gated on.
-                if (widget.bulkFillInEnabled) _bulkFillInAction(context),
-                _CapControl(controller: _controller),
-              ],
-            ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (_controller.showMockBanner && !newUi) const _MockBanner(),
-          Expanded(child: _body(context)),
-        ],
-      ),
+      body: _body(context),
     );
   }
 
@@ -1690,75 +1614,9 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
       // Full-bleed detail: grid (not the old left build list) is the picker.
       return _buildBuildDetail(context);
     }
-    if (widget.newUiEnabled) {
-      return NewUiBuildsWorkspace(
-        rail: _buildRail(context),
-        detail: _buildBrowse(context),
-      );
-    }
-    return LibraryWorkspace(
+    return NewUiBuildsWorkspace(
       rail: _buildRail(context),
       detail: _buildBrowse(context),
-    );
-  }
-}
-
-class _MockBanner extends StatelessWidget {
-  const _MockBanner();
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = FlapPalette.of(context);
-    return Container(
-      key: const Key('builds_mock_banner'),
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      color: palette.accent.withValues(alpha: 0.14),
-      child: Text(
-        'MOCK-UP — example data',
-        textAlign: TextAlign.center,
-        style: neonDisplay(
-          color: palette.accent,
-          fontSize: 11,
-          letterSpacing: 1.2,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
-  }
-}
-
-class _CapControl extends StatelessWidget {
-  const _CapControl({required this.controller});
-
-  final BuildsMockController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 12),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            'Cap',
-            style: Theme.of(context).textTheme.labelSmall,
-          ),
-          const SizedBox(width: 8),
-          DropdownButton<int>(
-            key: const Key('builds_mock_cap'),
-            value: controller.inventoryCap,
-            underline: const SizedBox.shrink(),
-            items: [
-              for (var c = kMockMinInventoryCap; c <= kMockMaxInventoryCap; c++)
-                DropdownMenuItem(value: c, child: Text('$c')),
-            ],
-            onChanged: (v) {
-              if (v != null) controller.setInventoryCap(v);
-            },
-          ),
-        ],
-      ),
     );
   }
 }

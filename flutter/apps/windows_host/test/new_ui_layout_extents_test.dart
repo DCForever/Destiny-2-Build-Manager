@@ -132,7 +132,6 @@ void main() {
       tester,
       child: BuildsMockPage(
         controller: _emptyBuildsController(),
-        newUiEnabled: true,
       ),
     );
     await tester.pump(const Duration(milliseconds: 50));
@@ -152,7 +151,6 @@ void main() {
       tester,
       child: BuildsMockPage(
         controller: _emptyBuildsController(),
-        newUiEnabled: true,
       ),
     );
     await tester.pump(const Duration(milliseconds: 50));

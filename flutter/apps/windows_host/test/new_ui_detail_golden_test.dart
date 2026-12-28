@@ -194,7 +194,6 @@ Future<void> _pumpDetail(
           child: BuildsMockPage(
             controller: _controller(),
             optimizeController: optimize,
-            newUiEnabled: true,
             setBonusDescriptionsBySetAndPieces: {
               setBonusDescriptionKey('CODA', 2): _kCoda2PcDescription,
               setBonusDescriptionKey('Seventh Seraph', 2):

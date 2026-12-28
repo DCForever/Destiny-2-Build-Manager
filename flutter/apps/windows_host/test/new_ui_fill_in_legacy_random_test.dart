@@ -182,7 +182,6 @@ void main() {
           home: Scaffold(
             body: BuildsMockPage(
               controller: controller,
-              newUiEnabled: true,
               // No fillInRandomSeed — drawer must still use Random(0).
               fillInCacheLoader: _okLoader(),
             ),
