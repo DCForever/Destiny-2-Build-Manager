@@ -1,5 +1,6 @@
 import 'package:destiny2_app/destiny2_app.dart';
 import 'package:destiny2_bungie/destiny2_bungie.dart';
+import 'package:destiny2_db/destiny2_db.dart';
 import 'package:destiny2_domain/destiny2_domain.dart';
 import 'package:destiny2_manifest/destiny2_manifest.dart';
 import 'package:destiny2_storage/destiny2_storage.dart';
@@ -29,6 +30,7 @@ class BuildsMockApplyPorts {
     this.profileClient,
     this.exoticItemHashes,
     this.socketManifest,
+    this.wantedWeaponPlugsByInstance,
     this.equipmentBucketLookup,
     this.equipmentBucketLookupBuilder,
   });
@@ -44,6 +46,11 @@ class BuildsMockApplyPorts {
 
   /// Optional manifest/plug lookup for subclass + mod InsertSocketPlugFree.
   final ApplySocketManifestLookup? socketManifest;
+
+  /// Optional build-stored weapon plugs by instance (tests / overrides).
+  ///
+  /// Production loads these from inventory `socket_plugs` when available.
+  final Map<String, List<StoredSocketPlug>>? wantedWeaponPlugsByInstance;
 
   /// Explicit itemHash → equipment bucketHash (tests / overrides).
   final Map<int, int>? equipmentBucketLookup;
@@ -316,6 +323,14 @@ Future<BuildsMockApplyOutcome> runBuildsMockApplyToCharacter({
       return const BuildsMockApplyOutcome(finished: true);
     }
 
+    final wantedWeaponPlugs = await _resolveWantedWeaponPlugs(
+      ports: ports,
+      items: gated.items,
+    );
+    if (!isMounted()) {
+      return const BuildsMockApplyOutcome(finished: true);
+    }
+
     // Always plan from successfully equipped items. A prebuilt [socketPlan]
     // is filtered the same way so it cannot bypass that gate.
     final result = await applyToCharacter(
@@ -343,6 +358,7 @@ Future<BuildsMockApplyOutcome> runBuildsMockApplyToCharacter({
           successfullyEquipped: equipped,
           manifest: resolvedManifest,
           unlockedPlugSetPlugHashes: gated.unlockedPlugSetPlugHashes,
+          wantedWeaponPlugsByInstance: wantedWeaponPlugs,
         );
       },
       onProgress: (progress) {
@@ -595,7 +611,8 @@ Set<int> equippedPlugHashesFromLiveItems(Iterable<RawInventoryItem> liveItems) {
 /// Armor mods enable only when [isArmorModDataKnown] is true for every equipped
 /// armor piece (socket capture 305/310 + instance energy). Subclass ownership
 /// uses reusable plugs (310) plus optional profile/character plug sets
-/// (104/105); unknown ownership still SKIPs.
+/// (104/105); unknown ownership still SKIPs. Weapon perks use build-stored
+/// [wantedWeaponPlugsByInstance] vs live reusable plugs (DIM-style free only).
 /// Host → planner bridge (exported for the fragment path test).
 ApplySocketPlan? socketPlanForApplySync({
   required CachedDimLoadout? loadout,
@@ -605,12 +622,15 @@ ApplySocketPlan? socketPlanForApplySync({
   required List<ApplyToCharacterItem> successfullyEquipped,
   required ApplySocketManifestLookup? manifest,
   Set<int> unlockedPlugSetPlugHashes = const {},
+  Map<String, List<StoredSocketPlug>> wantedWeaponPlugsByInstance = const {},
 }) {
-  if (loadout == null) return null;
-  final hasPlugs =
-      loadout.subclassPlugs.isNotEmpty || loadout.mods.isNotEmpty;
-  final hasSubclass = loadout.subclass != null;
-  if (!hasPlugs && !hasSubclass) return null;
+  final hasWeaponPerks =
+      wantedWeaponPlugsByInstance.values.any((plugs) => plugs.isNotEmpty);
+  if (loadout == null && !hasWeaponPerks) return null;
+  final hasPlugs = loadout != null &&
+      (loadout.subclassPlugs.isNotEmpty || loadout.mods.isNotEmpty);
+  final hasSubclass = loadout?.subclass != null;
+  if (!hasPlugs && !hasSubclass && !hasWeaponPerks) return null;
 
   final byId = <String, RawInventoryItem>{
     for (final row in liveItems)
@@ -620,11 +640,12 @@ ApplySocketPlan? socketPlanForApplySync({
   final resolved = manifest ??
       ApplySocketManifestLookup(
         itemDef: (hash) {
-          final name = loadout.subclass?.hash == hash
-              ? (loadout.subclass?.name ?? 'Subclass')
+          final subclass = loadout?.subclass;
+          final name = subclass?.hash == hash
+              ? (subclass?.name ?? 'Subclass')
               : 'Item';
           // No hard-coded subclass layout — empty categories → planner skip.
-          if (loadout.subclass?.hash == hash) {
+          if (subclass?.hash == hash) {
             return ApplyManifestItemDef(
               hash: hash,
               name: name,
@@ -712,17 +733,31 @@ ApplySocketPlan? socketPlanForApplySync({
         }(),
   ];
 
-  return planApplySockets(
+  final weaponPins = <ApplyWeaponPin>[
+    for (final item in successfullyEquipped)
+      if (_isWeaponSlotWire(item.slot) ||
+          isWeaponBucketHash(byId[item.instanceId]?.bucketHash ??
+              _inventoryBucketFor(inventory, item.instanceId)))
+        ApplyWeaponPin(
+          id: item.id,
+          label: item.label,
+          itemHash: item.itemHash,
+          instanceId: item.instanceId,
+          slot: item.slot,
+        ),
+  ];
+
+  final base = planApplySockets(
     characterId: characterId,
     build: ApplyBuildSocketInputs(
-      subclassHash: loadout.subclass?.hash,
-      subclassName: loadout.subclass?.name ?? '',
+      subclassHash: loadout?.subclass?.hash,
+      subclassName: loadout?.subclass?.name ?? '',
       subclassPlugs: [
-        for (final p in loadout.subclassPlugs)
+        for (final p in loadout?.subclassPlugs ?? const <CachedDimNamedHash>[])
           ApplyNamedPlug(name: p.name, hash: p.hash),
       ],
       armorMods: [
-        for (final p in loadout.mods)
+        for (final p in loadout?.mods ?? const <CachedDimNamedHash>[])
           ApplyNamedPlug(name: p.name, hash: p.hash),
       ],
     ),
@@ -730,6 +765,83 @@ ApplySocketPlan? socketPlanForApplySync({
     instances: instances,
     equippedArmor: armorPins,
   );
+
+  final weaponSteps = planWeaponPerkSteps(
+    equippedWeapons: weaponPins,
+    instances: instances,
+    wantedPlugsByInstance: wantedWeaponPlugsByInstance,
+  );
+  if (weaponSteps.isEmpty) return base;
+  return ApplySocketPlan(
+    subclass: base.subclass,
+    subclassAlreadyEquipped: base.subclassAlreadyEquipped,
+    subclassMissingReason: base.subclassMissingReason,
+    subclassPlugs: base.subclassPlugs,
+    armorMods: base.armorMods,
+    weaponPerks: weaponSteps,
+  );
+}
+
+int _inventoryBucketFor(List<ApplyInventoryItem> inventory, String instanceId) {
+  for (final row in inventory) {
+    if (row.instanceId == instanceId) return row.bucketHash;
+  }
+  return 0;
+}
+
+bool _isWeaponSlotWire(String? slot) {
+  switch ((slot ?? '').trim().toLowerCase()) {
+    case 'primary':
+    case 'special':
+    case 'heavy':
+    case 'kinetic':
+    case 'energy':
+    case 'power':
+    case 'exotic_weapon':
+      return true;
+    default:
+      return false;
+  }
+}
+
+/// Load build-stored weapon plugs (inventory `socket_plugs`) for Apply pins.
+Future<Map<String, List<StoredSocketPlug>>> _resolveWantedWeaponPlugs({
+  required BuildsMockApplyPorts ports,
+  required List<ApplyToCharacterItem> items,
+}) async {
+  final injected = ports.wantedWeaponPlugsByInstance;
+  if (injected != null) return injected;
+
+  final weaponIds = <String>[
+    for (final item in items)
+      if (_isWeaponSlotWire(item.slot) && item.instanceId.isNotEmpty)
+        item.instanceId,
+  ];
+  if (weaponIds.isEmpty) return const {};
+
+  final services = ports.services;
+  final userId = services?.inventorySync.localUserId;
+  if (services == null || userId == null) return const {};
+
+  try {
+    final rows = await queryInventoryByInstanceIds(
+      services.db,
+      userId,
+      weaponIds,
+    );
+    final out = <String, List<StoredSocketPlug>>{};
+    for (final row in rows) {
+      final plugs = <StoredSocketPlug>[];
+      for (final raw in row.socketPlugs ?? const <Map<String, Object?>>[]) {
+        final parsed = StoredSocketPlug.tryFromJsonMap(raw);
+        if (parsed != null) plugs.add(parsed);
+      }
+      if (plugs.isNotEmpty) out[row.instanceId] = plugs;
+    }
+    return out;
+  } catch (_) {
+    return const {};
+  }
 }
 
 bool _isArmorSlotWire(String? slot) {

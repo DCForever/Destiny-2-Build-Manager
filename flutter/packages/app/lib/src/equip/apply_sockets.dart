@@ -34,7 +34,24 @@ Future<bool> _runApplySocketPhase({
       emit: emit,
       sleeper: sleeper,
     );
-    return stopped;
+    if (stopped) {
+      _appendFailedPlugSteps(
+        rows,
+        plan.weaponPerks,
+        reason: kInActivityEquipMessage,
+      );
+      emit(index: rows.length - 1, running: true);
+      return true;
+    }
+    return _runPlugSteps(
+      writeClient: writeClient,
+      ctx: ctx,
+      characterId: characterId,
+      steps: plan.weaponPerks,
+      rows: rows,
+      emit: emit,
+      sleeper: sleeper,
+    );
   }
 
   final subclass = plan.subclass;
@@ -83,7 +100,7 @@ Future<bool> _runApplySocketPhase({
       if (mapped.stopFurtherEquips) {
         _appendFailedPlugSteps(
           rows,
-          [...plan.subclassPlugs, ...plan.armorMods],
+          [...plan.subclassPlugs, ...plan.armorMods, ...plan.weaponPerks],
           reason: reason,
         );
         emit(index: rows.length - 1, running: true);
@@ -91,7 +108,7 @@ Future<bool> _runApplySocketPhase({
       }
       _appendFailedPlugSteps(
         rows,
-        [...plan.subclassPlugs, ...plan.armorMods],
+        [...plan.subclassPlugs, ...plan.armorMods, ...plan.weaponPerks],
         reason: 'Subclass not equipped',
       );
       emit(index: rows.length - 1, running: true);
@@ -126,18 +143,39 @@ Future<bool> _runApplySocketPhase({
   if (stoppedOnSubclass) {
     _appendFailedPlugSteps(
       rows,
-      plan.armorMods,
+      [...plan.armorMods, ...plan.weaponPerks],
       reason: kInActivityEquipMessage,
     );
     emit(index: rows.length - 1, running: true);
     return true;
   }
 
-  return _runPlugSteps(
+  final stoppedOnArmor = await _runPlugSteps(
     writeClient: writeClient,
     ctx: ctx,
     characterId: characterId,
     steps: plan.armorMods,
+    rows: rows,
+    emit: emit,
+    sleeper: sleeper,
+  );
+  if (stoppedOnArmor) {
+    _appendFailedPlugSteps(
+      rows,
+      plan.weaponPerks,
+      reason: kInActivityEquipMessage,
+    );
+    emit(index: rows.length - 1, running: true);
+    return true;
+  }
+
+  // Weapon perks after the weapon is equipped/moved (same Free insert path
+  // as armor mods). Unavailable perks skip; they never stop Apply.
+  return _runPlugSteps(
+    writeClient: writeClient,
+    ctx: ctx,
+    characterId: characterId,
+    steps: plan.weaponPerks,
     rows: rows,
     emit: emit,
     sleeper: sleeper,

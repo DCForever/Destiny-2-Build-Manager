@@ -78,8 +78,9 @@ Feature specs under `specs/00N-*/` remain the place for implementation slices; t
 **Given** an equip-ready default variant (owned instance pins on all applied slots)  
 **When** the user equips  
 **Then** inventory refreshes (respecting ~1/min rate limit), the user picks a class-matching character, items transfer from vault/other characters as needed (including unequipping a needed item on another character by first equipping a valid non-exotic replacement there), and the loadout + artifact config (+ fashion if specified) are applied via Bungie API  
+**And** after weapons equip, free weapon perk sockets may switch to the build’s stored plugs via InsertSocketPlugFree only when the wanted plug is already on that copy’s reusable roll; unavailable perks skip with fixed text and do not stop Apply (DBR-EQP-006a)  
 **And** failures are reported as best-effort partial apply with truthful move/equip outcome rows; retry is the recovery path  
-**Refs**: DBR-EQP-001, DBR-EQP-005–008, DBR-ART-002–003, DBR-FASH-001
+**Refs**: DBR-EQP-001, DBR-EQP-005–008, DBR-EQP-006a, DBR-ART-002–003, DBR-FASH-001
 
 ### DAC-P1-007a — Apply backup when worn loadout is unsaved
 

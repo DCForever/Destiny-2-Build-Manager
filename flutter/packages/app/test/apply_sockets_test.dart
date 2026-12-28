@@ -4775,7 +4775,7 @@ void main() {
         );
 
     test(
-      'red: InsertSocketPlugFree for available differ; skip plugged; '
+      'InsertSocketPlugFree for available differ; skip plugged; '
       'unavailable skip continues Apply',
       () async {
         final planned = planWeaponPerkSteps(
