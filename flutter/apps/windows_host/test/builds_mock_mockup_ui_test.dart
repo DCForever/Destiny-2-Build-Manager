@@ -131,7 +131,7 @@ void main() {
 
       await pumpPage(tester, controller: controller);
 
-      expect(find.byKey(const Key('new_ui_build_card_u1')), findsWidgets);
+      expect(find.byKey(const Key('new_ui_build_card_u1')), findsOneWidget);
       expect(find.text('Harmonic Siphon'), findsNothing);
       expect(find.byKey(const Key('new_ui_loop_u1')), findsOneWidget);
       final loop =
@@ -142,13 +142,13 @@ void main() {
       expect(find.text('0 artifact perks'), findsNothing);
       expect(
         find.textContaining('4pc'),
-        findsWidgets,
+        findsOneWidget,
       );
       expect(
         find.byKey(const Key('builds_mock_set_bonus_set_a_2pc')),
         findsNothing,
       );
-      expect(find.byKey(const Key('new_ui_build_card_footer_u1')), findsWidgets);
+      expect(find.byKey(const Key('new_ui_build_card_footer_u1')), findsOneWidget);
       expect(find.byKey(const Key('new_ui_builds_browse')), findsOneWidget);
       expect(find.byKey(const Key('new_ui_builds_count')), findsOneWidget);
     },
@@ -174,7 +174,7 @@ void main() {
 
     expect(find.byKey(const Key('new_ui_card_layout')), findsOneWidget);
     expect(find.text('Re-optimize'), findsNothing);
-    expect(find.byKey(const Key('new_ui_builds_grid_3')), findsWidgets);
+    expect(find.byKey(const Key('new_ui_builds_grid_3')), findsOneWidget);
   });
 
   testWidgets('detail shows mods; grid does not; flat DIM list gone',
@@ -234,8 +234,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     // No Unplaced group — unknown mods land under General with a guessed note.
     expect(find.text('Unplaced mods'), findsNothing);
-    expect(find.textContaining('Harmonic Siphon'), findsWidgets);
-    expect(find.textContaining('slot guessed'), findsWidgets);
+    expect(find.textContaining('Harmonic Siphon'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('slot guessed'), findsAtLeastNWidgets(1));
     expect(find.text('Strand notes'), findsNothing);
     expect(find.text('DIM LINK DETAILS'), findsNothing);
     expect(find.text('Proposed swaps (dry-run — local UI only)'), findsNothing);

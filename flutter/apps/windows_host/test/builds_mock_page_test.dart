@@ -56,7 +56,7 @@ void main() {
     await pumpMock(tester);
 
     expect(find.byKey(const Key('new_ui_builds_browse')), findsOneWidget);
-    expect(find.text('Builds'), findsWidgets);
+    expect(find.text('Builds'), findsOneWidget);
     expect(find.byKey(const Key('new_ui_builds_workspace')), findsOneWidget);
     expect(find.byKey(const Key('new_ui_builds_grid_3')), findsOneWidget);
     expect(find.byKey(const Key('new_ui_builds_list')), findsNothing);
@@ -70,7 +70,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('15 of 15'), findsOneWidget);
-    expect(find.byKey(const Key('new_ui_build_card_b01')), findsWidgets);
+    expect(find.byKey(const Key('new_ui_build_card_b01')), findsOneWidget);
   });
 
   testWidgets('grid/list toggle switches layout', (tester) async {
@@ -126,11 +126,10 @@ void main() {
       find.byKey(const Key('builds_mock_apply_character_b01')),
     );
     // Fill In and Optimize stay tappable; Armor pool shows the CSV caption.
-    expect(fillIn.onPressed, isNotNull);
-    expect(optimize.onPressed, isNotNull);
+    expect(fillIn.onPressed, isNot(isNull));
+    expect(optimize.onPressed, isNot(isNull));
     expect(apply.onPressed, isNull);
-    expect(find.textContaining('Import'), findsWidgets);
-    expect(apply.onPressed, isNull);
+    expect(find.textContaining('Import'), findsAtLeastNWidgets(1));
 
     await tester.tap(find.byKey(const Key('builds_mock_fill_in_b01')));
     await tester.pump();
@@ -231,7 +230,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.textContaining('Solipsism'), findsWidgets);
+    expect(find.textContaining('Solipsism'), findsAtLeastNWidgets(1));
     expect(
       find.text('Solipsism only works with Prismatic'),
       findsNothing,
@@ -361,19 +360,19 @@ void main() {
       find.textContaining('Applies to:'),
       findsOneWidget,
     );
-    expect(find.textContaining('Warlock 2010'), findsWidgets);
+    expect(find.textContaining('Warlock 2010'), findsOneWidget);
 
     final apply = tester.widget<FilledButton>(
       find.byKey(const Key('builds_mock_apply_character_b01')),
     );
-    expect(apply.onPressed, isNotNull);
+    expect(apply.onPressed, isNot(isNull));
     expect(
       find.textContaining('Sign in to Bungie'),
       findsNothing,
     );
 
     expect(find.textContaining('Applies to:'), findsOneWidget);
-    expect(find.textContaining('Warlock'), findsWidgets);
+    expect(find.textContaining('Warlock'), findsAtLeastNWidgets(1));
     expect(find.byKey(const Key('new_ui_detail_back')), findsOneWidget);
   });
 

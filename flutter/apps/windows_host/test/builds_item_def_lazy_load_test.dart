@@ -275,7 +275,7 @@ void main() {
         0,
         reason: 'Opening Builds list must not load DestinyInventoryItemDefinition',
       );
-      expect(find.byKey(const Key('new_ui_build_card_lazy029')), findsWidgets);
+      expect(find.byKey(const Key('new_ui_build_card_lazy029')), findsOneWidget);
       expect(find.byKey(const Key('new_ui_detail_back')), findsNothing);
     },
   );

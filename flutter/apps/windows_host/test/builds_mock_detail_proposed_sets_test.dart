@@ -82,11 +82,11 @@ void main() {
     expect(find.byKey(const Key('new_ui_detail_back')), findsOneWidget);
     expect(
       find.byKey(const Key('new_ui_set_bonuses')),
-      findsWidgets,
+      findsOneWidget,
     );
     expect(
       find.byKey(const Key('new_ui_set_bonus_Techsec_4pc_on')),
-      findsWidgets,
+      findsOneWidget,
     );
     // Combined 4pc — no separate 2pc box.
     expect(
@@ -159,14 +159,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.byKey(const Key('new_ui_detail_back')), findsOneWidget);
-    expect(find.byKey(const Key('new_ui_set_bonuses')), findsWidgets);
+    expect(find.byKey(const Key('new_ui_set_bonuses')), findsOneWidget);
     expect(
       find.byKey(const Key('new_ui_set_bonus_Alpha_2pc_on')),
-      findsWidgets,
+      findsOneWidget,
     );
     expect(
       find.byKey(const Key('new_ui_set_bonus_Beta_2pc_on')),
-      findsWidgets,
+      findsOneWidget,
     );
   });
 }

@@ -179,7 +179,7 @@ void main() {
     final queryPos =
         tester.getTopLeft(find.byKey(const Key('catalog_query')));
     expect(readOrder(pagePos, queryPos), lessThanOrEqualTo(0));
-    expect(readOrder(pagePos, queryPos), lessThanOrEqualTo(0));
+    expect(queryPos.dy, greaterThanOrEqualTo(pagePos.dy));
 
     expect(find.text('T3'), findsNothing);
     expect(find.textContaining('MW'), findsNothing);
@@ -189,11 +189,11 @@ void main() {
     expect(find.byKey(const Key('instance_score_pref_rt-perfect')), findsNothing);
     expect(find.byKey(const Key('weapon_instance_rank_note')), findsNothing);
 
-    expect(find.byKey(const Key('new_ui_catalog_page')), findsOneWidget);
-    expect(find.byKey(const Key('catalog_query')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_catalog_rail')), findsOneWidget);
     expect(find.byKey(const Key('catalog_list')), findsNothing);
-    expect(readOrder(pagePos, queryPos), lessThanOrEqualTo(0));
-    expect(readOrder(pagePos, queryPos), lessThanOrEqualTo(0));
+    expect(pagePos.dx, lessThanOrEqualTo(queryPos.dx));
+    expect(queryPos.dx, greaterThanOrEqualTo(pagePos.dx));
 
     await _pumpFrames(tester);
     await _pumpFrames(tester);
@@ -204,7 +204,7 @@ void main() {
         find.byKey(const Key('catalog_stub_set'), skipOffstage: false);
     expect(stubFinder, findsNothing);
     await _pumpFrames(tester);
-    expect(find.byKey(const Key('new_ui_catalog_page')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
     expect(find.byKey(const Key('catalog_detail_pane')), findsNothing);
   });
 

@@ -184,8 +184,8 @@ void main() {
     await _pumpFrames(tester);
 
     expect(find.byKey(const Key('new_ui_catalog_page')), findsOneWidget);
-    expect(itemKey(3), findsNothing);
-    expect(itemKey(1), findsNothing);
+    expect(find.text('Auto Rifle query stays empty'), findsNothing);
+    expect(find.text('Arc Logic'), findsNothing);
 
     await tester.enterText(find.byKey(const Key('catalog_query')), '');
     await _pumpFrames(tester);
@@ -198,8 +198,8 @@ void main() {
       find.byKey(const Key('catalog_query'), skipOffstage: false),
       findsOneWidget,
     );
-    expect(itemKey(1), findsNothing);
-    expect(itemKey(3), findsNothing);
+    expect(find.text('Edge Transit'), findsNothing);
+    expect(find.text("Dragon's Breath"), findsNothing);
   });
 
   testWidgets('weapons results sort slot → exotic → ammo → archetype → name',
@@ -431,11 +431,11 @@ void main() {
     expect(find.byKey(const Key('mode_chip_armor')), findsNothing);
     await _pumpFrames(tester);
     expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
-    expect(itemKey(10), findsNothing);
+    expect(find.text('Hand Cannon'), findsNothing);
 
     expect(find.byKey(const Key('mode_chip_universal')), findsNothing);
     await _pumpFrames(tester);
-    expect(itemKey(10), findsNothing);
+    expect(find.text('Exotic Chest'), findsNothing);
     expect(itemKey(20), findsNothing);
     expect(itemKey(30), findsNothing);
 

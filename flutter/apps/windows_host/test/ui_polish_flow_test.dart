@@ -66,7 +66,7 @@ void main() {
     await pumpFrames(tester);
 
     expect(find.byKey(const Key('new_ui_detail_back')), findsOneWidget);
-    expect(find.byKey(const Key('new_ui_detail_back')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_build_detail_b01')), findsOneWidget);
     expect(find.text('Fill In'), findsOneWidget);
     expect(find.text('Apply to character'), findsOneWidget);
     // Safety: Apply disabled reason visible when not ready / signed out.

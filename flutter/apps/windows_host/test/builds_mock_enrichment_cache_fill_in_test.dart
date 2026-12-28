@@ -163,7 +163,7 @@ void main() {
       expect(find.byKey(const Key('new_ui_fill_in_drawer')), findsOneWidget);
       expect(
         find.textContaining('Qua Nilus II'),
-        findsWidgets,
+        findsAtLeastNWidgets(1),
       );
 
       await tester.tap(find.byKey(const Key('new_ui_fill_in_apply')));

@@ -181,7 +181,7 @@ void main() {
 
       expect(find.byKey(const Key('instance_list')), findsNothing);
       expect(find.byKey(const Key('instance_panel_count')), findsNothing);
-      expect(find.text('Many Copies'), findsWidgets);
+      expect(find.text('Many Copies'), findsOneWidget);
 
       expect(
         find.byKey(const Key('new_ui_catalog_table')),
@@ -193,7 +193,7 @@ void main() {
       final hiCard = find.byKey(const Key('new_ui_catalog_row_$itemHash'));
       expect(hiCard, findsOneWidget);
       expect(find.byKey(const Key('item_richness_inst_$highestId')), findsNothing);
-      expect(find.textContaining('Helmet'), findsWidgets);
+      expect(find.textContaining('Helmet'), findsOneWidget);
 
       final projected = projectInstancesForHash(
         manyCopies(syncedAt: '2026-12-25T12:00:00.000Z'),

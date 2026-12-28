@@ -216,7 +216,7 @@ void main() {
       findsNothing,
     );
     expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
-    expect(find.text('Owned Helmet'), findsWidgets);
+    expect(find.text('Owned Helmet'), findsOneWidget);
   });
 
   testWidgets('select owned row shows instance strip power-desc default highest',
@@ -233,7 +233,7 @@ void main() {
         find.byKey(const Key('new_ui_catalog_row_100'), skipOffstage: false);
     expect(itemFinder, findsOneWidget);
     expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
-    expect(find.text('Owned Helmet'), findsWidgets);
+    expect(find.text('Owned Helmet'), findsOneWidget);
     await _pumpFrames(tester);
     await tester.tap(itemFinder);
     await _pumpFrames(tester);
@@ -298,6 +298,6 @@ void main() {
     // No inventory → owned armor table is empty.
     expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
     expect(find.byKey(const Key('new_ui_catalog_table')), findsNothing);
-    expect(find.textContaining('Sync inventory'), findsWidgets);
+    expect(find.textContaining('Sync inventory'), findsAtLeastNWidgets(1));
   });
 }

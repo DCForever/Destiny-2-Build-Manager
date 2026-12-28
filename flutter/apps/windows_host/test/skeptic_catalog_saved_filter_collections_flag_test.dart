@@ -161,6 +161,7 @@ void main() {
         find.byKey(const Key('settings_catalog_saved_filter_collections_toggle')),
         findsNothing,
       );
+      expect(services.oauthSession.isSignedIn, isFalse);
     },
   );
 }
