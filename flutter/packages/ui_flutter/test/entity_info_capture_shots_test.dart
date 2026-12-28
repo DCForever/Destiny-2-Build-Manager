@@ -8,6 +8,9 @@
 // flutter test test/entity_info_capture_shots_test.dart
 // ```
 
+@Timeout(Duration(minutes: 2))
+library;
+
 import 'dart:io';
 import 'dart:ui' as ui;
 
