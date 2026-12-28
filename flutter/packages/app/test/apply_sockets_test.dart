@@ -4710,4 +4710,188 @@ void main() {
       },
     );
   });
+
+  group('FEAT-20261228-013 weapon perk Apply', () {
+    const kineticBucket = 1498876634;
+    const weaponHash = 9001;
+    const instanceId = 'wpn-1';
+    const availableDiffer = 111;
+    const alreadyPlugged = 222;
+    const unavailable = 333;
+    const currentOnDifferSocket = 110;
+
+    List<StoredSocketPlug> wantedPlugs() => const [
+          StoredSocketPlug(
+            socketIndex: 1,
+            equippedPlugHash: availableDiffer,
+            reusablePlugHashes: [currentOnDifferSocket, availableDiffer],
+            columnKind: SocketColumnKind.barrel,
+            columnLabel: 'Barrel',
+          ),
+          StoredSocketPlug(
+            socketIndex: 2,
+            equippedPlugHash: alreadyPlugged,
+            reusablePlugHashes: [alreadyPlugged, 223],
+            columnKind: SocketColumnKind.magazine,
+            columnLabel: 'Magazine',
+          ),
+          StoredSocketPlug(
+            socketIndex: 3,
+            equippedPlugHash: unavailable,
+            reusablePlugHashes: [unavailable],
+            columnKind: SocketColumnKind.trait,
+            columnLabel: 'Trait 1',
+          ),
+          // Masterwork must never become an Apply perk step.
+          StoredSocketPlug(
+            socketIndex: 4,
+            equippedPlugHash: 444,
+            reusablePlugHashes: [444, 445],
+            columnKind: SocketColumnKind.masterwork,
+            columnLabel: 'Masterwork',
+          ),
+        ];
+
+    ApplyInstanceSocketState liveWeapon() => const ApplyInstanceSocketState(
+          instanceId: instanceId,
+          itemHash: weaponHash,
+          bucketHash: kineticBucket,
+          characterId: target,
+          location: 'equipped',
+          equippedPlugBySocket: {
+            1: currentOnDifferSocket,
+            2: alreadyPlugged,
+            3: 330,
+            4: 444,
+          },
+          // Live reusable set: availableDiffer is on the roll; unavailable is not.
+          allowedPlugHashesBySocket: {
+            1: {currentOnDifferSocket, availableDiffer},
+            2: {alreadyPlugged, 223},
+            3: {330, 331},
+            4: {444, 445},
+          },
+          socketDataKnown: true,
+        );
+
+    test(
+      'red: InsertSocketPlugFree for available differ; skip plugged; '
+      'unavailable skip continues Apply',
+      () async {
+        final planned = planWeaponPerkSteps(
+          equippedWeapons: const [
+            ApplyWeaponPin(
+              id: 'weapon',
+              label: 'Test Weapon',
+              itemHash: weaponHash,
+              instanceId: instanceId,
+              slot: 'primary',
+            ),
+          ],
+          instances: [liveWeapon()],
+          wantedPlugsByInstance: {instanceId: wantedPlugs()},
+        );
+
+        expect(planned, isNotEmpty, reason: 'planner must emit weapon perk steps');
+        final differ = planned.where(
+          (s) =>
+              s.socketIndex == 1 &&
+              s.plugItemHash == availableDiffer &&
+              s.shouldCall,
+        );
+        expect(differ, hasLength(1));
+        final plugged = planned.where(
+          (s) =>
+              s.socketIndex == 2 &&
+              s.plugItemHash == alreadyPlugged &&
+              !s.shouldCall &&
+              s.skipReason == null,
+        );
+        expect(plugged, hasLength(1));
+        final skipped = planned.where(
+          (s) =>
+              s.socketIndex == 3 &&
+              s.plugItemHash == unavailable &&
+              s.skipReason == kApplyPerkNotOnThisRollMessage,
+        );
+        expect(skipped, hasLength(1));
+        expect(
+          planned.any((s) => s.socketIndex == 4),
+          isFalse,
+          reason: 'masterwork must not be planned',
+        );
+
+        final plugCalls = <InsertSocketPlugFreeArgs>[];
+        final client = createMockWriteClient(
+          equipItems: (c, a) async => [
+            for (final id in a.itemIds)
+              EquipItemResultEntry(
+                instanceId: id,
+                equipStatus: kPlatformErrorSuccess,
+              ),
+          ],
+          insertSocketPlugFree: (c, a) async => plugCalls.add(a),
+        );
+
+        final result = await applyToCharacter(
+          writeClient: client,
+          ctx: ctx,
+          characterId: target,
+          items: const [
+            ApplyToCharacterItem(
+              id: 'weapon',
+              label: 'Test Weapon',
+              itemHash: weaponHash,
+              instanceId: instanceId,
+              slot: 'primary',
+            ),
+          ],
+          inventory: const [
+            ApplyInventoryItem(
+              instanceId: instanceId,
+              itemHash: weaponHash,
+              location: 'character',
+              bucketHash: kineticBucket,
+              characterId: target,
+            ),
+          ],
+          socketPlan: ApplySocketPlan(weaponPerks: planned),
+          delay: (_) async {},
+        );
+
+        expect(
+          plugCalls.where(
+            (a) =>
+                a.itemId == instanceId &&
+                a.socketIndex == 1 &&
+                a.plugItemHash == availableDiffer,
+          ),
+          hasLength(1),
+          reason: 'available differing perk must InsertSocketPlugFree',
+        );
+        expect(
+          plugCalls.any(
+            (a) => a.socketIndex == 2 && a.plugItemHash == alreadyPlugged,
+          ),
+          isFalse,
+          reason: 'already-plugged perk must not call InsertSocketPlugFree',
+        );
+        expect(
+          plugCalls.any((a) => a.plugItemHash == unavailable),
+          isFalse,
+          reason: 'unavailable perk must not call InsertSocketPlugFree',
+        );
+        final skipRow = result.items.where(
+          (r) => r.reason == kApplyPerkNotOnThisRollMessage,
+        );
+        expect(skipRow, isNotEmpty);
+        final weaponRow = result.items.firstWhere((r) => r.id == 'weapon');
+        expect(
+          weaponRow.state,
+          ApplyItemState.done,
+          reason: 'unavailable perk skip must not stop the rest of Apply',
+        );
+      },
+    );
+  });
 }
