@@ -54,7 +54,10 @@ const nameStatus = sh(`git diff --name-status ${base}...HEAD`).split("\n");
 const repoRootForCorpus = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const findings = analyzeWeakenedDiff(diff, nameStatus, {
   deletedProductionPaths: deletedProductionPaths(nameStatus),
-  literalCorpus: collectLiteralCorpus(join(repoRootForCorpus, "flutter")),
+  // Include flutter/ (lib + tests + in-tree fixtures) and repo fixtures/.
+  literalCorpus: collectLiteralCorpus(join(repoRootForCorpus, "flutter"), {
+    extraRoots: [join(repoRootForCorpus, "fixtures")],
+  }),
   readBaseFile: (path) => {
     try {
       return sh(`git show ${base}:${path}`);
