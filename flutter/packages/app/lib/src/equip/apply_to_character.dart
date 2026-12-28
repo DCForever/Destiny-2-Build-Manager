@@ -1,6 +1,6 @@
 /// DIM-style Apply-to-character: move (sequential) then bulk EquipItems,
 /// then optional subclass equip + InsertSocketPlugFree for abilities /
-/// aspects / fragments / armor mods.
+/// aspects / fragments / armor mods / weapon perks (free roll switches).
 ///
 /// Pressing Apply plans transfers from vault / other characters onto the
 /// target, runs them immediately with inline per-item progress, then one

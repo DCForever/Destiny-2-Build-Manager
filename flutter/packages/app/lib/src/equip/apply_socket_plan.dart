@@ -39,6 +39,10 @@ const String kApplySocketRestoredMessage =
 const String kApplySocketRestoreFailedMessage =
     'Socket change failed; could not restore original plug';
 
+/// Fixed skip when a build wants a perk that is not on this weapon roll
+/// (not in the instance reusable plug set). Never stops the rest of Apply.
+const String kApplyPerkNotOnThisRollMessage = 'Perk not on this roll';
+
 /// Kind used for ordering + outcome labels.
 enum ApplyPlugKind {
   superAbility,
@@ -51,6 +55,8 @@ enum ApplyPlugKind {
   armorMod,
   /// Empty-plug clear used before armor mod inserts (energy free-up).
   armorModClear,
+  /// Weapon perk column (barrel / magazine / trait / intrinsic / origin).
+  weaponPerk,
 }
 
 /// Armor slot used to assign each mod to exactly one piece.
@@ -84,6 +90,8 @@ String applyPlugKindLabel(ApplyPlugKind kind) {
       return 'Mod';
     case ApplyPlugKind.armorModClear:
       return 'Clear mod';
+    case ApplyPlugKind.weaponPerk:
+      return 'Perk';
   }
 }
 
@@ -254,6 +262,25 @@ class ApplyArmorPin {
   final String? slot;
 }
 
+/// Equipped weapon that may receive free perk inserts (DIM-style).
+class ApplyWeaponPin {
+  const ApplyWeaponPin({
+    required this.id,
+    required this.label,
+    required this.itemHash,
+    required this.instanceId,
+    this.slot,
+  });
+
+  final String id;
+  final String label;
+  final int itemHash;
+  final String instanceId;
+
+  /// Wire name: primary / special / heavy / exotic_weapon.
+  final String? slot;
+}
+
 /// Subclass + plug plan consumed after gear moves/equips.
 class ApplySocketPlan {
   const ApplySocketPlan({
@@ -262,6 +289,7 @@ class ApplySocketPlan {
     this.subclassMissingReason,
     this.subclassPlugs = const [],
     this.armorMods = const [],
+    this.weaponPerks = const [],
   });
 
   final ApplySubclassPin? subclass;
@@ -270,11 +298,15 @@ class ApplySocketPlan {
   final List<ApplyPlugStep> subclassPlugs;
   final List<ApplyPlugStep> armorMods;
 
+  /// Free weapon perk inserts (barrel / magazine / traits / …) after equip.
+  final List<ApplyPlugStep> weaponPerks;
+
   bool get hasWork =>
       subclass != null ||
       subclassMissingReason != null ||
       subclassPlugs.isNotEmpty ||
-      armorMods.isNotEmpty;
+      armorMods.isNotEmpty ||
+      weaponPerks.isNotEmpty;
 }
 
 /// Minimal item-def socket category view (fakeable in tests).
@@ -864,6 +896,8 @@ int _kindOrder(ApplyPlugKind kind) {
       return 7;
     case ApplyPlugKind.armorMod:
       return 8;
+    case ApplyPlugKind.weaponPerk:
+      return 9;
   }
 }
 
@@ -950,6 +984,10 @@ List<int> _indexesForKind(ApplyManifestItemDef itemDef, ApplyPlugKind kind) {
     case ApplyPlugKind.armorMod:
     case ApplyPlugKind.armorModClear:
       return _indexesForCategories(itemDef, kApplyArmorModSocketCategoryHashes);
+    case ApplyPlugKind.weaponPerk:
+      // Weapon perk sockets come from stored plugs / live capture indexes —
+      // never invent from subclass/armor category hashes.
+      return const [];
   }
 }
 
@@ -1142,7 +1180,8 @@ List<ApplyPlugStep> _planSubclassPlugs({
         : _kindFromPlugCategory(def.plugCategoryIdentifier);
     if (kind == null ||
         kind == ApplyPlugKind.armorMod ||
-        kind == ApplyPlugKind.armorModClear) {
+        kind == ApplyPlugKind.armorModClear ||
+        kind == ApplyPlugKind.weaponPerk) {
       // Visible skip — never silent for a wanted hash that is not a subclass
       // plug (or not found in the manifest).
       resolved.add((
@@ -1301,38 +1340,154 @@ List<ApplyPlugStep> _planSubclassPlugs({
   return steps;
 }
 
-/// Keeps subclass work; armor-mod steps for instances that did not equip are
-/// converted to fixed-text skips (prebuilt plans must not bypass the equipped
-/// filter).
+/// Keeps subclass work; armor-mod / weapon-perk steps for instances that did
+/// not equip are converted to fixed-text skips (prebuilt plans must not bypass
+/// the equipped filter).
 ApplySocketPlan filterApplySocketPlanToEquipped(
   ApplySocketPlan plan,
   Iterable<String> successfullyEquippedInstanceIds,
 ) {
   final ids = successfullyEquippedInstanceIds.toSet();
+  ApplyPlugStep gateStep(ApplyPlugStep step) {
+    if (step.skipReason != null ||
+        step.itemInstanceId.isEmpty ||
+        ids.contains(step.itemInstanceId)) {
+      return step;
+    }
+    return ApplyPlugStep(
+      id: step.id,
+      label: step.label,
+      kind: step.kind,
+      itemInstanceId: step.itemInstanceId,
+      socketIndex: step.socketIndex,
+      plugItemHash: step.plugItemHash,
+      currentPlugHash: step.currentPlugHash,
+      skipReason: 'Item not equipped',
+    );
+  }
+
   return ApplySocketPlan(
     subclass: plan.subclass,
     subclassAlreadyEquipped: plan.subclassAlreadyEquipped,
     subclassMissingReason: plan.subclassMissingReason,
     subclassPlugs: plan.subclassPlugs,
-    armorMods: [
-      for (final step in plan.armorMods)
-        if (step.skipReason != null ||
-            step.itemInstanceId.isEmpty ||
-            ids.contains(step.itemInstanceId))
-          step
-        else
-          ApplyPlugStep(
-            id: step.id,
-            label: step.label,
-            kind: step.kind,
-            itemInstanceId: step.itemInstanceId,
-            socketIndex: step.socketIndex,
-            plugItemHash: step.plugItemHash,
-            currentPlugHash: step.currentPlugHash,
-            skipReason: 'Item not equipped',
-          ),
-    ],
+    armorMods: [for (final step in plan.armorMods) gateStep(step)],
+    weaponPerks: [for (final step in plan.weaponPerks) gateStep(step)],
   );
+}
+
+/// True for free weapon perk columns Apply may switch (never masterwork /
+/// catalyst / cosmetics).
+bool isApplyWeaponPerkColumnKind(SocketColumnKind kind) {
+  switch (kind) {
+    case SocketColumnKind.barrel:
+    case SocketColumnKind.magazine:
+    case SocketColumnKind.trait:
+    case SocketColumnKind.intrinsic:
+    case SocketColumnKind.origin:
+      return true;
+    case SocketColumnKind.masterwork:
+    case SocketColumnKind.catalyst:
+      return false;
+  }
+}
+
+/// Plans InsertSocketPlugFree steps for build-stored weapon perks.
+///
+/// Only perk sockets ([isApplyWeaponPerkColumnKind]); wanted plug must be in
+/// the live instance reusable set. Already-plugged → no call. Missing from
+/// roll → [kApplyPerkNotOnThisRollMessage] (does not stop Apply). Never
+/// masterwork / catalyst / paid inserts.
+List<ApplyPlugStep> planWeaponPerkSteps({
+  required List<ApplyWeaponPin> equippedWeapons,
+  required List<ApplyInstanceSocketState> instances,
+  required Map<String, List<StoredSocketPlug>> wantedPlugsByInstance,
+}) {
+  if (equippedWeapons.isEmpty || wantedPlugsByInstance.isEmpty) {
+    return const [];
+  }
+  final steps = <ApplyPlugStep>[];
+  var n = 0;
+  for (final weapon in equippedWeapons) {
+    final wanted = wantedPlugsByInstance[weapon.instanceId];
+    if (wanted == null || wanted.isEmpty) continue;
+    final live = _instanceById(instances, weapon.instanceId);
+    if (live == null) continue;
+    for (final plug in wanted) {
+      if (!isApplyWeaponPerkColumnKind(plug.columnKind)) continue;
+      if (plug.equippedPlugHash == 0) continue;
+      n += 1;
+      final socketIndex = plug.socketIndex;
+      final wantedHash = plug.equippedPlugHash;
+      final labelPrefix =
+          plug.columnLabel.trim().isEmpty ? 'Perk' : plug.columnLabel.trim();
+      final plugName = '$wantedHash';
+      final id = 'weapon-perk:$n:${weapon.instanceId}:$socketIndex:$wantedHash';
+      final current = live.equippedPlugBySocket[socketIndex];
+      final reusable =
+          live.allowedPlugHashesBySocket[socketIndex] ?? const <int>{};
+      final available = <int>{
+        ...reusable,
+        if (current != null && current != 0) current,
+      };
+      if (current == wantedHash) {
+        steps.add(
+          ApplyPlugStep(
+            id: id,
+            label: formatApplyPlugOutcomeLabel(
+              ApplyPlugKind.weaponPerk,
+              plugName,
+              target: weapon.label,
+              labelPrefix: labelPrefix,
+            ),
+            kind: ApplyPlugKind.weaponPerk,
+            itemInstanceId: weapon.instanceId,
+            socketIndex: socketIndex,
+            plugItemHash: wantedHash,
+            currentPlugHash: current,
+          ),
+        );
+        continue;
+      }
+      if (!available.contains(wantedHash)) {
+        steps.add(
+          ApplyPlugStep(
+            id: id,
+            label: formatApplyPlugOutcomeLabel(
+              ApplyPlugKind.weaponPerk,
+              plugName,
+              target: weapon.label,
+              labelPrefix: labelPrefix,
+            ),
+            kind: ApplyPlugKind.weaponPerk,
+            itemInstanceId: weapon.instanceId,
+            socketIndex: socketIndex,
+            plugItemHash: wantedHash,
+            currentPlugHash: current,
+            skipReason: kApplyPerkNotOnThisRollMessage,
+          ),
+        );
+        continue;
+      }
+      steps.add(
+        ApplyPlugStep(
+          id: id,
+          label: formatApplyPlugOutcomeLabel(
+            ApplyPlugKind.weaponPerk,
+            plugName,
+            target: weapon.label,
+            labelPrefix: labelPrefix,
+          ),
+          kind: ApplyPlugKind.weaponPerk,
+          itemInstanceId: weapon.instanceId,
+          socketIndex: socketIndex,
+          plugItemHash: wantedHash,
+          currentPlugHash: current,
+        ),
+      );
+    }
+  }
+  return steps;
 }
 
 List<ApplyPlugStep> _planArmorMods({
