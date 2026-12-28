@@ -3,10 +3,11 @@
  * Regression fixtures for scripts/ci/check-weakened-tests-lib.mjs.
  * Under top-level test/ (not production size).
  */
-import { spawnSync } from "node:child_process";
+import { execSync, spawnSync } from "node:child_process";
 import {
   analyzeWeakenedDiff,
   collectLiteralCorpus,
+  countParensOutsideStrings,
   detectCallReplacedByLiteral,
   ghostFindsNothingLiteral,
   failingWeakenedFindings,
@@ -19,10 +20,20 @@ import {
   parseCallAssignment,
   parseLiteralAssignment,
   resolveBase,
+  stripFindsNothingTextLiterals,
 } from "../../scripts/ci/check-weakened-tests-lib.mjs";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
 function ok(name, fn) {
   fn();
@@ -2018,13 +2029,16 @@ ok("findsNothing for a lib/fixture literal is not ghost padding", () => {
 });
 
 ok("findsNothing for test-only literal is not ghost when corpus includes tests", () => {
-  // Negative control: literals that live only in test data / fixtures must
-  // not be flagged once collectLiteralCorpus includes test sources.
-  const corpus = [
-    "enterText(..., 'zzz-no-match');",
-    "name: 'Smoke Owned Helm',",
-  ].join("\n");
+  // Negative control through the *real* flutter corpus (not a hand-written
+  // string): zzz-no-match / Smoke Owned Helm live as test data, not only as
+  // findsNothing args, so stripFindsNothingTextLiterals must leave them.
+  const corpus = collectLiteralCorpus(join(REPO_ROOT, "flutter"), {
+    extraRoots: [join(REPO_ROOT, "fixtures")],
+  });
   for (const literal of ["zzz-no-match", "Smoke Owned Helm"]) {
+    if (!corpus.includes(literal)) {
+      throw new Error(`real corpus must include test-data literal ${literal}`);
+    }
     const ghost = ghostFindsNothingLiteral(
       `expect(find.text('${literal}'), findsNothing);`,
       corpus,
@@ -2045,6 +2059,103 @@ ok("findsNothing for test-only literal is not ghost when corpus includes tests",
     throw new Error(
       `test-data findsNothing must not be ghost padding, got ${JSON.stringify(f)}`,
     );
+  }
+});
+
+ok("stripFindsNothingTextLiterals removes ghost args but keeps fixtures", () => {
+  const src = [
+    "const name = 'Smoke Owned Helm';",
+    "await tester.enterText(find.byKey(const Key('q')), 'zzz-no-match');",
+    "expect(find.text('skeptic-never-anywhere-literal'), findsNothing);",
+    "expect(",
+    "  find.text('weapons-smoke-anchor-99-9'),",
+    "  findsNothing,",
+    ");",
+  ].join("\n");
+  const stripped = stripFindsNothingTextLiterals(src);
+  if (!stripped.includes("Smoke Owned Helm") || !stripped.includes("zzz-no-match")) {
+    throw new Error("fixture / enterText literals must survive strip");
+  }
+  if (
+    stripped.includes("skeptic-never-anywhere-literal") ||
+    stripped.includes("weapons-smoke-anchor-99-9")
+  ) {
+    throw new Error("findsNothing args must be stripped from test corpus input");
+  }
+});
+
+ok("multi-line expect join continues across context lines", () => {
+  const diff = [
+    "diff --git a/flutter/apps/windows_host/test/a_test.dart b/flutter/apps/windows_host/test/a_test.dart",
+    "--- a/flutter/apps/windows_host/test/a_test.dart",
+    "+++ b/flutter/apps/windows_host/test/a_test.dart",
+    "@@ -10,2 +10,4 @@",
+    "+    expect(",
+    "       find.text('context-span-ghost'),",
+    "+      findsNothing,",
+    "+    );",
+  ].join("\n");
+  const hits = findAddedAssertLinesWithNumbers(diff);
+  if (
+    !hits.some(
+      (h) =>
+        /context-span-ghost/.test(h.text) && /findsNothing/.test(h.text),
+    )
+  ) {
+    throw new Error(
+      `expect span mixing + and context lines must join, got ${JSON.stringify(hits)}`,
+    );
+  }
+  const f = analyzeWeakenedDiff(diff, [], {
+    literalCorpus: "Edge Transit only",
+  });
+  if (
+    !f.some(
+      (x) =>
+        x.kind === "padding-assert" &&
+        String(x.detail).includes("ghost-findsNothing: context-span-ghost"),
+    )
+  ) {
+    throw new Error(
+      `context-mixed multi-line ghost must flag, got ${JSON.stringify(f)}`,
+    );
+  }
+});
+
+ok("paren counter ignores parentheses inside string literals", () => {
+  // Extra '(' inside the string would fool a naive counter into thinking the
+  // expect(...) is still open after findsNothing / closing ');'.
+  const text = [
+    "    expect(",
+    "      find.text('lots ((( of opens'),",
+    "      findsNothing,",
+    "    );",
+  ].join("\n");
+  const naiveOpens = (text.match(/\(/g) || []).length;
+  const naiveCloses = (text.match(/\)/g) || []).length;
+  if (naiveOpens <= naiveCloses) {
+    throw new Error("fixture must have naive paren imbalance from string parens");
+  }
+  const { opens, closes } = countParensOutsideStrings(text);
+  if (opens !== closes) {
+    throw new Error(
+      `outside-string parens must balance, opens=${opens} closes=${closes}`,
+    );
+  }
+  // Naive join would keep scanning; quote-aware join must stop at ');'.
+  const joined = joinExpectCallLines(
+    [...text.split("\n"), "    expect(find.text('tail'), findsOneWidget);"],
+    0,
+  );
+  if (!/findsNothing/.test(joined) || !/lots \(\(\( of opens/.test(joined)) {
+    throw new Error(`join must include full expect despite string parens: ${joined}`);
+  }
+  if (/findsOneWidget/.test(joined)) {
+    throw new Error(`join must not over-read past balanced expect: ${joined}`);
+  }
+  const ghost = ghostFindsNothingLiteral(joined, "Edge Transit only");
+  if (ghost !== "lots ((( of opens") {
+    throw new Error(`expected ghost with paren-in-string literal, got ${ghost}`);
   }
 });
 
@@ -2077,7 +2188,12 @@ ok("collectLiteralCorpus includes *_test.dart and fixtures", () => {
     writeFileSync(join(libDir, "product.dart"), "const kLib = 'from-lib';\n");
     writeFileSync(
       join(testDir, "smoke_test.dart"),
-      "const kTest = 'Smoke Owned Helm';\nconst kQuery = 'zzz-no-match';\n",
+      [
+        "const kTest = 'Smoke Owned Helm';",
+        "const kQuery = 'zzz-no-match';",
+        "expect(find.text('poison-ghost-lit'), findsNothing);",
+        "",
+      ].join("\n"),
     );
     writeFileSync(
       join(fixtureDir, "armor.json"),
@@ -2094,8 +2210,151 @@ ok("collectLiteralCorpus includes *_test.dart and fixtures", () => {
         throw new Error(`corpus must include ${needle}`);
       }
     }
+    if (corpus.includes("poison-ghost-lit")) {
+      throw new Error("findsNothing literal must not remain in corpus");
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+ok("ghost e2e: head test file cannot poison corpus (CLI)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ghost-e2e-cli-"));
+  const shIn = (cmd) =>
+    execSync(cmd, {
+      cwd: dir,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    }).trim();
+  try {
+    mkdirSync(join(dir, "scripts/ci"), { recursive: true });
+    for (const f of [
+      "check-weakened-tests.mjs",
+      "check-weakened-tests-lib.mjs",
+      "sizeRiskResolve.mjs",
+    ]) {
+      copyFileSync(join(REPO_ROOT, "scripts/ci", f), join(dir, "scripts/ci", f));
+    }
+    const testRel =
+      "flutter/apps/windows_host/test/ghost_poison_e2e_test.dart";
+    mkdirSync(join(dir, dirname(testRel)), { recursive: true });
+    mkdirSync(join(dir, "flutter/apps/windows_host/lib"), { recursive: true });
+    writeFileSync(
+      join(dir, "flutter/apps/windows_host/lib/app.dart"),
+      "void main() {}\n",
+    );
+    writeFileSync(
+      join(dir, testRel),
+      [
+        "void main() {",
+        "  const owned = 'Smoke Owned Helm';",
+        "  const miss = 'zzz-no-match';",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    mkdirSync(join(dir, "fixtures"), { recursive: true });
+    writeFileSync(join(dir, "fixtures/.keep"), "");
+    shIn("git init");
+    shIn("git config user.email ghost-e2e@test.local");
+    shIn("git config user.name ghost-e2e");
+    shIn("git add -A");
+    shIn("git commit -m base");
+    const base = shIn("git rev-parse HEAD");
+
+    writeFileSync(
+      join(dir, testRel),
+      [
+        "void main() {",
+        "  const owned = 'Smoke Owned Helm';",
+        "  const miss = 'zzz-no-match';",
+        "  test('ghost single', () {",
+        "    expect(find.text('skeptic-never-anywhere-literal'), findsNothing);",
+        "  });",
+        "  test('ghost multi', () {",
+        "    expect(",
+        "      find.text('weapons-smoke-anchor-99-9'),",
+        "      findsNothing,",
+        "    );",
+        "  });",
+        "  test('ghost nested multi', () {",
+        "    expect(",
+        "      find.textContaining(",
+        "        'nested-ghost-lit-e2e',",
+        "      ),",
+        "      findsNothing,",
+        "    );",
+        "  });",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    shIn("git add -A");
+    shIn("git commit -m 'add ghost asserts'");
+
+    const corpus = collectLiteralCorpus(join(dir, "flutter"), {
+      extraRoots: [join(dir, "fixtures")],
+    });
+    for (const keep of ["Smoke Owned Helm", "zzz-no-match"]) {
+      if (!corpus.includes(keep)) {
+        throw new Error(`e2e corpus must keep ${keep}`);
+      }
+    }
+    for (const poison of [
+      "skeptic-never-anywhere-literal",
+      "weapons-smoke-anchor-99-9",
+      "nested-ghost-lit-e2e",
+    ]) {
+      if (corpus.includes(poison)) {
+        throw new Error(`e2e corpus must strip ghost literal ${poison}`);
+      }
+      const g = ghostFindsNothingLiteral(
+        `expect(find.text('${poison}'), findsNothing);`,
+        corpus,
+      );
+      if (g !== poison && poison !== "nested-ghost-lit-e2e") {
+        throw new Error(`e2e ghostFindsNothingLiteral must flag ${poison}, got ${g}`);
+      }
+    }
+    const nestedGhost = ghostFindsNothingLiteral(
+      [
+        "expect(",
+        "  find.textContaining(",
+        "    'nested-ghost-lit-e2e',",
+        "  ),",
+        "  findsNothing,",
+        ");",
+      ].join("\n"),
+      corpus,
+    );
+    if (nestedGhost !== "nested-ghost-lit-e2e") {
+      throw new Error(`nested multi ghost must flag, got ${nestedGhost}`);
+    }
+
+    const r = spawnSync(
+      process.execPath,
+      ["scripts/ci/check-weakened-tests.mjs", base],
+      { cwd: dir, encoding: "utf8", env: { ...process.env } },
+    );
+    if (r.status === 0) {
+      throw new Error(
+        `CLI must go red for ghost asserts; stdout=\n${r.stdout}\nstderr=\n${r.stderr}`,
+      );
+    }
+    const out = `${r.stdout || ""}\n${r.stderr || ""}`;
+    for (const lit of [
+      "skeptic-never-anywhere-literal",
+      "weapons-smoke-anchor-99-9",
+      "nested-ghost-lit-e2e",
+    ]) {
+      if (!out.includes(`ghost-findsNothing: ${lit}`)) {
+        throw new Error(
+          `CLI output must flag ${lit}; status=${r.status}\n${out}`,
+        );
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
