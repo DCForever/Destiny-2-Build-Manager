@@ -175,6 +175,75 @@ bool _rectFullyInside(Rect outer, Rect inner, {double epsilon = 0.5}) {
       inner.bottom <= outer.bottom + epsilon;
 }
 
+/// Assert status badge + every focus chip stay fully painted inside [card].
+void _expectCardChipsAndBadgeUnclipped(
+  WidgetTester tester, {
+  required Finder card,
+  required String cardId,
+  required List<String> focusStatLabels,
+  required String reasonPrefix,
+}) {
+  final cardRect = tester.getRect(card);
+
+  final badge = find.descendant(
+    of: card,
+    matching: find.byKey(const Key('new_ui_status_not_filled_in_yet')),
+  );
+  expect(badge, findsOneWidget, reason: '$reasonPrefix: status badge present');
+  expect(
+    _rectFullyInside(cardRect, tester.getRect(badge)),
+    isTrue,
+    reason: '$reasonPrefix: status badge must not clip at the card edge',
+  );
+  // Full label visible — not truncated to "Not filled i".
+  expect(
+    find.descendant(of: badge, matching: find.textContaining('Not filled in')),
+    findsOneWidget,
+    reason: '$reasonPrefix: status badge label must remain readable',
+  );
+  final badgeText = find.descendant(
+    of: badge,
+    matching: find.textContaining('Not filled in yet'),
+  );
+  expect(
+    badgeText,
+    findsOneWidget,
+    reason: '$reasonPrefix: full "Not filled in yet" badge text must show',
+  );
+
+  final focus = find.byKey(Key('new_ui_focus_row_$cardId'));
+  expect(focus, findsOneWidget);
+  expect(
+    _rectFullyInside(cardRect, tester.getRect(focus)),
+    isTrue,
+    reason: '$reasonPrefix: focus chip wrap must stay inside the card',
+  );
+
+  for (final label in focusStatLabels) {
+    final chip = find.descendant(
+      of: card,
+      matching: find.byKey(Key('new_ui_focus_stat_${label.toLowerCase()}')),
+    );
+    expect(
+      chip,
+      findsOneWidget,
+      reason: '$reasonPrefix: focus chip "$label" must be present',
+    );
+    expect(
+      _rectFullyInside(cardRect, tester.getRect(chip)),
+      isTrue,
+      reason:
+          '$reasonPrefix: focus chip "$label" must not clip (wrap, not Row)',
+    );
+    // Chip label text must not be mid-word truncated by a parent clip.
+    expect(
+      find.descendant(of: chip, matching: find.text(label)),
+      findsOneWidget,
+      reason: '$reasonPrefix: focus chip "$label" text must be complete',
+    );
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -262,12 +331,13 @@ void main() {
         reason: 'exotic armor name needs more than a single glyph of width',
       );
 
-      final focus = find.byKey(const Key('new_ui_focus_row_n1'));
-      expect(focus, findsOneWidget);
-      expect(
-        _rectFullyInside(cardRect, tester.getRect(focus)),
-        isTrue,
-        reason: 'focus chip row must stay inside the card at 412',
+      _expectCardChipsAndBadgeUnclipped(
+        tester,
+        card: card,
+        cardId: 'n1',
+        // Super 130, Melee 110, Grenade 95
+        focusStatLabels: const ['Super', 'Melee', 'Grenade'],
+        reasonPrefix: '412',
       );
 
       final footer = find.byKey(const Key('new_ui_build_card_footer_n1'));
@@ -296,8 +366,10 @@ void main() {
   );
 
   testWidgets(
-    'builds list at 860 keeps filter side rail (regression)',
+    'builds list at 860: dual-pane 2-col without clipped badge or focus chips',
     (tester) async {
+      final overflows = installOverflowSoftFail();
+
       await _pumpBuildsAt(tester, size: const Size(860, 900));
       expect(find.byKey(const Key('new_ui_builds_rail')), findsOneWidget);
       expect(find.byKey(const Key('new_ui_builds_browse')), findsOneWidget);
@@ -310,6 +382,34 @@ void main() {
       final titleSize =
           tester.getSize(find.text('Dawn Chorus + Ergo Sum').first);
       expect(titleSize.width, greaterThan(titleSize.height));
+
+      // Starfire card: Grenade 100+ / Class / Super — used to clip as "Supe".
+      final starfire = find.byKey(const Key('new_ui_build_card_n3'));
+      expect(starfire, findsOneWidget);
+      _expectCardChipsAndBadgeUnclipped(
+        tester,
+        card: starfire,
+        cardId: 'n3',
+        focusStatLabels: const ['Grenade', 'Class', 'Super'],
+        reasonPrefix: '860/Starfire',
+      );
+
+      // Dawn Chorus card: Super / Melee / Grenade — badge must stay whole.
+      final dawn = find.byKey(const Key('new_ui_build_card_n1'));
+      expect(dawn, findsOneWidget);
+      _expectCardChipsAndBadgeUnclipped(
+        tester,
+        card: dawn,
+        cardId: 'n1',
+        focusStatLabels: const ['Super', 'Melee', 'Grenade'],
+        reasonPrefix: '860/Dawn',
+      );
+
+      expect(
+        overflows,
+        isEmpty,
+        reason: 'RenderFlex overflow must stay gone at 860x900',
+      );
     },
   );
 }
