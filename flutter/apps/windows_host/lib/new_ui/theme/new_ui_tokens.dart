@@ -72,6 +72,11 @@ class NewUiTokens extends ThemeExtension<NewUiTokens> {
   /// Shell left nav rail width (`design/tokens/lengths.elyx` railWidth).
   static const double railWidth = 80;
 
+  /// Dual-pane → overlay/sheet below this width
+  /// (`design/tokens/numbers.elyx` layout.drawerReplace). Same breakpoint as
+  /// Fill In drawer replace on build detail.
+  static const double drawerReplaceWidth = 600;
+
   /// Sidebar build row target height.
   static const double sidebarRowHeight = 28;
 

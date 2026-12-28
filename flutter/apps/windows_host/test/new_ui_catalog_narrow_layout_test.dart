@@ -129,6 +129,11 @@ void main() {
         findsNothing,
         reason: 'collections side rail must collapse below drawerReplace (600)',
       );
+      expect(
+        find.byKey(const Key('new_ui_catalog_collections_open')),
+        findsOneWidget,
+        reason: 'narrow Catalog must offer a Saved filters sheet trigger',
+      );
 
       final item = find.text('Channeling Cowl (CODA)');
       expect(item, findsWidgets);
@@ -149,6 +154,15 @@ void main() {
         isEmpty,
         reason: 'RenderFlex overflow must stay gone at 412x900',
       );
+
+      await tester.tap(find.byKey(const Key('new_ui_catalog_collections_open')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(
+        find.byKey(const Key('new_ui_catalog_collections_sheet')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('new_ui_catalog_rail')), findsOneWidget);
     },
   );
 

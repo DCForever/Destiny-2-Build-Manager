@@ -4,16 +4,18 @@ import 'package:flutter/material.dart';
 
 import '../theme/new_ui_tokens.dart';
 import '../widgets/new_ui_empty_state.dart';
-import 'new_ui_catalog_chips.dart';
+import 'new_ui_catalog_main_column.dart';
 import 'new_ui_catalog_models.dart';
 import 'new_ui_catalog_rail.dart';
-import 'new_ui_catalog_table.dart';
 
 /// New-UI Catalog board: optional collections rail + set chips + owned table.
 ///
 /// When [setFacet] is null, chips keep local include/exclude state (goldens /
 /// unit tests). Host Catalog passes set + client facets so collections and
 /// chips share one filter path.
+///
+/// Below [NewUiTokens.drawerReplaceWidth] the collections side rail collapses
+/// to a bottom sheet (same breakpoint as Fill In drawer replace).
 class NewUiCatalogPage extends StatefulWidget {
   const NewUiCatalogPage({
     super.key,
@@ -96,6 +98,35 @@ class _NewUiCatalogPageState extends State<NewUiCatalogPage> {
     }
   }
 
+  Future<void> _openCollectionsSheet(BuildContext context) async {
+    final tokens = NewUiTokens.of(context);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: tokens.panel,
+      builder: (sheetContext) {
+        final height = MediaQuery.sizeOf(sheetContext).height * 0.72;
+        return SizedBox(
+          key: const Key('new_ui_catalog_collections_sheet'),
+          height: height,
+          child: NewUiCatalogRail(
+            collections: widget.collections,
+            activeId: widget.activeCollectionId,
+            expandToParent: true,
+            onApply: (id) {
+              Navigator.of(sheetContext).maybePop();
+              (widget.onApplyCollection ?? (_) {})(id);
+            },
+            onSave: () {
+              Navigator.of(sheetContext).maybePop();
+              (widget.onSaveFilters ?? () {})();
+            },
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = NewUiTokens.of(context);
@@ -110,125 +141,59 @@ class _NewUiCatalogPageState extends State<NewUiCatalogPage> {
       exotic: widget.exotic,
     );
     final labels = newUiCatalogChipLabels(widget.rows);
-    final showRail = widget.savedFilterCollectionsEnabled;
+    final collectionsEnabled = widget.savedFilterCollectionsEnabled;
 
     return ColoredBox(
       key: const Key('new_ui_catalog_page'),
       color: tokens.panel,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (showRail) ...[
-            NewUiCatalogRail(
-              collections: widget.collections,
-              activeId: widget.activeCollectionId,
-              onApply: widget.onApplyCollection ?? (_) {},
-              onSave: widget.onSaveFilters ?? () {},
-            ),
-            ColoredBox(
-              color: tokens.hairlineStrong,
-              child: const SizedBox(width: 1),
-            ),
-          ],
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                NewUiTokens.spaceLg,
-                NewUiTokens.spaceLg,
-                NewUiTokens.spaceLg,
-                NewUiTokens.spaceMd,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final sideRail = collectionsEnabled &&
+              constraints.maxWidth >= NewUiTokens.drawerReplaceWidth;
+          final sheetTrigger = collectionsEnabled && !sideRail;
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (sideRail) ...[
+                NewUiCatalogRail(
+                  collections: widget.collections,
+                  activeId: widget.activeCollectionId,
+                  onApply: widget.onApplyCollection ?? (_) {},
+                  onSave: widget.onSaveFilters ?? () {},
+                ),
+                ColoredBox(
+                  color: tokens.hairlineStrong,
+                  child: const SizedBox(width: 1),
+                ),
+              ],
+              Expanded(
+                child: NewUiCatalogMainColumn(
+                  tokens: tokens,
+                  labels: labels,
+                  facet: _facet,
+                  onCycle: _cycle,
+                  filtered: filtered,
+                  sheetTrigger: sheetTrigger,
+                  onOpenCollections: () => _openCollectionsSheet(context),
+                  queryController: widget.queryController,
+                  onQueryChanged: (v) {
+                    widget.onQueryChanged(v);
+                    setState(() {});
+                  },
+                  actionMessage: widget.actionMessage,
+                  loading: widget.loading,
+                  error: widget.error,
+                  onReload: widget.onReload,
+                  onOpenSettings: widget.onOpenSettings,
+                  emptyBody: filtered.isEmpty
+                      ? _emptyBody(filteredEmpty: true)
+                      : null,
+                  totalCount: widget.rows.length,
+                ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Catalog',
-                    style: TextStyle(
-                      color: tokens.foreground,
-                      fontSize: 28,
-                      fontWeight: FontWeight.w700,
-                      height: 1.1,
-                    ),
-                  ),
-                  const SizedBox(height: NewUiTokens.spaceXs),
-                  Text(
-                    'Owned armor, joined to the entity manifest. Aggregates only.',
-                    style: TextStyle(color: tokens.muted, fontSize: 12.5),
-                  ),
-                  const SizedBox(height: NewUiTokens.spaceMd),
-                  SizedBox(
-                    height: 32,
-                    child: TextField(
-                      key: const Key('catalog_query'),
-                      controller: widget.queryController,
-                      onChanged: (v) {
-                        widget.onQueryChanged(v);
-                        setState(() {});
-                      },
-                      style: TextStyle(
-                        color: tokens.foreground,
-                        fontSize: 12.5,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: 'Find in Catalog',
-                        hintStyle: TextStyle(color: tokens.muted, fontSize: 12),
-                        isDense: true,
-                        filled: true,
-                        fillColor: tokens.panelRaised,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: NewUiTokens.spaceMd,
-                          vertical: NewUiTokens.spaceXs,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(2),
-                          borderSide: BorderSide(color: tokens.hairlineStrong),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(2),
-                          borderSide: BorderSide(color: tokens.hairlineStrong),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: NewUiTokens.spaceMd),
-                  NewUiCatalogChips(
-                    labels: labels,
-                    facet: _facet,
-                    onCycle: _cycle,
-                    visibleCount: filtered.length,
-                    totalCount: widget.rows.length,
-                  ),
-                  if (widget.actionMessage != null &&
-                      widget.actionMessage!.isNotEmpty) ...[
-                    const SizedBox(height: NewUiTokens.spaceSm),
-                    Text(
-                      widget.actionMessage!,
-                      key: const Key('new_ui_catalog_action_message'),
-                      style: TextStyle(color: tokens.signal, fontSize: 12),
-                    ),
-                  ],
-                  const SizedBox(height: NewUiTokens.spaceMd),
-                  Expanded(
-                    child: widget.loading
-                        ? Center(
-                            child: CircularProgressIndicator(
-                              color: tokens.signal,
-                            ),
-                          )
-                        : widget.error != null
-                            ? NewUiEmptyState.catalogLoadError(
-                                onReload: widget.onReload,
-                                onOpenSettings: widget.onOpenSettings,
-                              )
-                            : filtered.isEmpty
-                                ? _emptyBody(filteredEmpty: true)
-                                : NewUiCatalogTable(rows: filtered),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
