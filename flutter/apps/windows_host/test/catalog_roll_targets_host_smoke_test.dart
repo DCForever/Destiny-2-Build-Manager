@@ -156,7 +156,7 @@ void main() {
 
     await pumpCatalog(tester);
 
-    expect(find.byKey(const Key('new_ui_catalog_page')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_catalog_chips')), findsOneWidget);
     expect(find.byKey(const Key('catalog_query')), findsOneWidget);
     await _pumpFrames(tester);
 

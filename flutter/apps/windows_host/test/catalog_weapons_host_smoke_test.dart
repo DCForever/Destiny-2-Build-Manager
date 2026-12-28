@@ -307,11 +307,11 @@ void main() {
 
     Future<void> expectResidualNewUi(WidgetTester tester) async {
       await pumpResidualCatalog(tester);
-      expect(find.byKey(const Key('new_ui_catalog_page')), findsOneWidget);
-      expect(find.byKey(const Key('catalog_query')), findsOneWidget);
-      expect(find.byKey(const Key('catalog_detail_pane')), findsNothing);
+      expect(find.byKey(const Key('new_ui_catalog_chips')), findsOneWidget);
+      expect(find.text('Catalog'), findsOneWidget);
+      expect(find.byKey(const Key('weapon_instance_strip')), findsNothing);
       expect(find.byKey(const Key('catalog_perk_section_perks')), findsNothing);
-      expect(find.byKey(const Key('catalog_list')), findsNothing);
+      expect(find.byKey(const Key('new_ui_catalog_rail')), findsOneWidget);
     }
 
     testWidgets(
