@@ -208,7 +208,7 @@ class _NewUiBuildsBrowseState extends State<NewUiBuildsBrowse> {
             final cols =
                 NewUiBuildsBrowse.gridColumnCountForWidth(constraints.maxWidth);
             // Grow with text scaler so focus chips / footer stay visible
-            // (FEAT-20261224-043). Design extent 228 at scale 1.0.
+            // (FEAT-20261224-043). Design extent = NewUiTokens.cardGridExtent.
             final extent = NewUiTokens.scaledCardGridExtent(context);
             return GridView.builder(
               key: Key('new_ui_builds_grid_$cols'),

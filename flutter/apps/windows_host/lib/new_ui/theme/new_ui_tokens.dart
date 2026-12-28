@@ -84,9 +84,11 @@ class NewUiTokens extends ThemeExtension<NewUiTokens> {
   ///
   /// At text scale 1.0 this is the design value. Prefer
   /// [scaledCardGridExtent] in layout so large text does not clip card content.
-  static const double cardGridExtent = 228;
+  /// 300 fits stacked status badge + wrapped focus chips + subclass pill at
+  /// 860 dual-pane 2-col (BUG-20261228-009); was 228.
+  static const double cardGridExtent = 300;
 
-  /// [cardGridExtent] grown by the ambient text scaler (scale 1 → 228).
+  /// [cardGridExtent] grown by the ambient text scaler (scale 1 → 300).
   static double scaledCardGridExtent(BuildContext context) {
     final scale = MediaQuery.textScalerOf(context).scale(1.0);
     return cardGridExtent * scale;

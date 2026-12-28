@@ -82,107 +82,89 @@ class NewUiBuildCard extends StatelessWidget {
           button: true,
           selected: selected,
           label: title,
+          // Card is one button named by title; exclude nested text so a11y
+          // matches the browse semantics contract (and stays stable without
+          // the old in-card scroll viewport).
+          excludeSemantics: true,
           child: Container(
             decoration: BoxDecoration(
               border: Border.all(color: border),
               borderRadius: BorderRadius.circular(2),
             ),
             padding: const EdgeInsets.all(NewUiTokens.spaceMd),
-            child: _BuildCardViewport(
-              child: Column(
-                mainAxisSize: MainAxisSize.max,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _Header(
-                    title: title,
-                    loadout: loadout,
-                    sourceLine: isBackup
-                        ? kAutoBackupSourceLine
-                        : derivedName.sourceName,
-                    status: status,
-                    compact: compact,
-                  ),
+            // No in-card scroll viewport: mainAxisExtent must fit the full
+            // card (badge, wrapped chips, subclass pill). Scrolling hid the
+            // subclass pill as a bottom-edge sliver at 860.
+            child: Column(
+              mainAxisSize: MainAxisSize.max,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _Header(
+                  title: title,
+                  loadout: loadout,
+                  sourceLine: isBackup
+                      ? kAutoBackupSourceLine
+                      : derivedName.sourceName,
+                  status: status,
+                  compact: compact,
+                ),
+                const SizedBox(height: NewUiTokens.spaceXs),
+                NewUiExoticRow(
+                  armor: loadout.exoticArmor,
+                  weapon: loadout.exoticWeapon,
+                  armorIcon: exoticArmorIconPath,
+                  weaponIcon: exoticWeaponIconPath,
+                ),
+                if (!isBackup && loop.isNotEmpty) ...[
                   const SizedBox(height: NewUiTokens.spaceXs),
-                  NewUiExoticRow(
-                    armor: loadout.exoticArmor,
-                    weapon: loadout.exoticWeapon,
-                    armorIcon: exoticArmorIconPath,
-                    weaponIcon: exoticWeaponIconPath,
-                  ),
-                  if (!isBackup && loop.isNotEmpty) ...[
-                    const SizedBox(height: NewUiTokens.spaceXs),
-                    Text(
-                      loop,
-                      key: Key('new_ui_loop_${loadout.id}'),
-                      maxLines: (loadout.buildId ?? '').isEmpty ? 2 : 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: tokens.muted,
-                        fontSize: 11,
-                        height: 1.25,
-                      ),
+                  Text(
+                    loop,
+                    key: Key('new_ui_loop_${loadout.id}'),
+                    maxLines: (loadout.buildId ?? '').isEmpty ? 2 : 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: tokens.muted,
+                      fontSize: 11,
+                      height: 1.25,
                     ),
-                  ],
-                  if (bonuses.isNotEmpty) ...[
-                    const SizedBox(height: NewUiTokens.spaceXs),
-                    Wrap(
-                      spacing: NewUiTokens.spaceXs,
-                      runSpacing: NewUiTokens.spaceXs,
-                      children: [
-                        for (final b in bonuses)
-                          NewUiSetChip(label: '${b.pieces}pc ${b.setName}'),
-                      ],
-                    ),
-                  ],
-                  if (focus.isNotEmpty) ...[
-                    const SizedBox(height: NewUiTokens.spaceXs),
-                    Wrap(
-                      key: Key('new_ui_focus_row_${loadout.id}'),
-                      spacing: NewUiTokens.spaceXs,
-                      runSpacing: NewUiTokens.spaceXs,
-                      children: [
-                        for (final s in focus)
-                          NewUiFocusStatChip(
-                            label: s.label,
-                            value: s.value,
-                          ),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: NewUiTokens.spaceXs),
-                  _Footer(
-                    loadout: loadout,
-                    sourceLine: sourceLine,
                   ),
                 ],
-              ),
+                if (bonuses.isNotEmpty) ...[
+                  const SizedBox(height: NewUiTokens.spaceXs),
+                  Wrap(
+                    spacing: NewUiTokens.spaceXs,
+                    runSpacing: NewUiTokens.spaceXs,
+                    children: [
+                      for (final b in bonuses)
+                        NewUiSetChip(label: '${b.pieces}pc ${b.setName}'),
+                    ],
+                  ),
+                ],
+                if (focus.isNotEmpty) ...[
+                  const SizedBox(height: NewUiTokens.spaceXs),
+                  Wrap(
+                    key: Key('new_ui_focus_row_${loadout.id}'),
+                    spacing: NewUiTokens.spaceXs,
+                    runSpacing: NewUiTokens.spaceXs,
+                    children: [
+                      for (final s in focus)
+                        NewUiFocusStatChip(
+                          label: s.label,
+                          value: s.value,
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: NewUiTokens.spaceXs),
+                _Footer(
+                  loadout: loadout,
+                  sourceLine: sourceLine,
+                ),
+              ],
             ),
           ),
         ),
       ),
-    );
-  }
-}
-
-class _BuildCardViewport extends StatelessWidget {
-  const _BuildCardViewport({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // Never lay out wider than the grid cell. A forced 240px canvas inside
-        // a ~230px 2-col cell (860 dual-pane) clipped the status badge and the
-        // trailing focus chip ("Supe" / "Heal"). Chips use Wrap; title
-        // ellipsizes / badge stacks so content fits the real width.
-        if (!constraints.hasBoundedHeight || constraints.maxHeight >= 300) {
-          return child;
-        }
-        // Tight mainAxisExtent: vertical scroll only (a11y / wrapped chips).
-        return SingleChildScrollView(child: child);
-      },
     );
   }
 }

@@ -34,7 +34,10 @@ export lengths = tokens {
   exoticStripe: 3,
   goldStripe: 2,
   // Layout extents
-  cardGridExtent: 228,
+  // 300 fits stacked status badge + wrapped focus chips + subclass pill
+  // at 860 dual-pane 2-col (Inter and golden Ahem); was 228 before
+  // BUG-20261228-009.
+  cardGridExtent: 300,
   cardListExtent: 176,
   saveDialogWidth: 360,
   recentAppliesMax: 148,
