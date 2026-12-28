@@ -147,7 +147,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.byKey(const Key('new_ui_nav_rail')), findsOneWidget);
-    expect(find.byKey(const Key('settings_new_ui_toggle')), findsNothing);
 
     final pageKeys = <Key>[
       const Key('catalog_page'),
@@ -174,6 +173,8 @@ void main() {
 
     expect(find.byKey(const Key('new_ui_settings_page')), findsOneWidget);
     expect(find.byKey(const Key('settings_new_ui_toggle')), findsNothing);
+    expect(find.text('New UI (preview)'), findsNothing);
+    expect(find.byKey(const Key('new_ui_features_card')), findsOneWidget);
 
     for (final key in pageKeys) {
       expect(

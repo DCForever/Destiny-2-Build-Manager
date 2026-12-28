@@ -60,8 +60,19 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.byKey(const Key('new_ui_settings_page')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_account_panel')), findsOneWidget);
+    expect(find.byKey(const Key('oauth_sign_in')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_features_card')), findsOneWidget);
+    expect(find.byKey(const Key('settings_bulk_fill_in_toggle')), findsOneWidget);
+    expect(find.text('Bulk Fill In'), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_inventory_card')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_matrix_card')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_manifest_card')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_appearance_card')), findsOneWidget);
     expect(find.byKey(const Key('settings_new_ui_toggle')), findsNothing);
     expect(find.text('New UI (preview)'), findsNothing);
-    expect(find.byKey(const Key('settings_bulk_fill_in_toggle')), findsOneWidget);
+    expect(find.byKey(const Key('oauth_account_card')), findsNothing);
+    expect(find.byKey(const Key('inventory_sync_card')), findsNothing);
+    expect(find.byKey(const Key('manifest_status_card')), findsNothing);
   });
 }

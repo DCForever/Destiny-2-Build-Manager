@@ -233,20 +233,49 @@ void main() {
     expect(find.byKey(const Key('new_ui_settings_page')), findsOneWidget);
     expect(find.byKey(const Key('new_ui_account_panel')), findsOneWidget);
     expect(find.byKey(const Key('oauth_sign_in')), findsOneWidget);
+    expect(find.byKey(const Key('oauth_sign_out')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_secrets_notice')), findsOneWidget);
     expect(find.byKey(const Key('new_ui_features_card')), findsOneWidget);
     expect(find.byKey(const Key('settings_bulk_fill_in_toggle')), findsOneWidget);
+    expect(find.text('Bulk Fill In'), findsOneWidget);
     expect(find.byKey(const Key('settings_new_ui_toggle')), findsNothing);
     expect(find.text('New UI (preview)'), findsNothing);
     expect(find.byKey(const Key('new_ui_inventory_card')), findsOneWidget);
+    expect(find.byKey(const Key('inventory_last_sync')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_dim_armor_status')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_dim_weapons_status')), findsOneWidget);
     expect(find.byKey(const Key('new_ui_matrix_card')), findsOneWidget);
+    expect(find.byKey(const Key('warlock_matrix_path_field')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_matrix_status')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_appearance_card')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_appearance_System')), findsOneWidget);
+    expect(
+      find.byKey(const Key('new_ui_appearance_Neutral charcoal')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('new_ui_appearance_Neutral stage')),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('new_ui_manifest_card')), findsOneWidget);
     expect(find.byKey(const Key('manifest_cached_version')), findsOneWidget);
-    expect(find.textContaining('v1'), findsWidgets);
+    expect(find.textContaining('Version: v1'), findsOneWidget);
+    expect(find.textContaining('Entity cache: Built'), findsOneWidget);
+    expect(find.textContaining('armor sets'), findsOneWidget);
     expect(find.byKey(const Key('refresh_manifest')), findsOneWidget);
     // Legacy Settings keys stay gone.
     expect(find.byKey(const Key('oauth_account_card')), findsNothing);
     expect(find.byKey(const Key('inventory_sync_card')), findsNothing);
+    expect(find.byKey(const Key('inventory_sync_signed_out')), findsNothing);
+    expect(find.byKey(const Key('settings_warlock_matrix_path_card')), findsNothing);
+    expect(find.byKey(const Key('settings_dim_armor_csv_import_card')), findsNothing);
+    expect(find.byKey(const Key('settings_dim_weapons_csv_import_card')), findsNothing);
     expect(find.byKey(const Key('manifest_status_card')), findsNothing);
+    expect(find.byKey(const Key('cached_version')), findsNothing);
+    expect(find.byKey(const Key('manifest_readiness_badge')), findsNothing);
+    expect(find.byKey(const Key('entity_cache')), findsNothing);
+    expect(find.byKey(const Key('entity_cache_empty_warning')), findsNothing);
+    expect(find.byKey(const Key('reload_status')), findsNothing);
     await _drainFontCallbacks(tester);
   });
 
@@ -272,10 +301,16 @@ void main() {
     );
     await _pumpFrames(tester);
 
+    expect(find.byKey(const Key('new_ui_settings_page')), findsOneWidget);
     expect(find.byKey(const Key('new_ui_manifest_card')), findsOneWidget);
     expect(find.byKey(const Key('manifest_cached_version')), findsOneWidget);
     expect(find.textContaining('Version: —'), findsOneWidget);
     expect(find.textContaining('Entity cache: Missing'), findsOneWidget);
+    expect(find.byKey(const Key('settings_new_ui_toggle')), findsNothing);
+    expect(find.byKey(const Key('manifest_status_card')), findsNothing);
+    expect(find.byKey(const Key('entity_cache_empty_warning')), findsNothing);
+    expect(find.byKey(const Key('manifest_readiness_badge')), findsNothing);
+    expect(find.text('NOT DOWNLOADED'), findsNothing);
     await tester.scrollUntilVisible(
       find.byKey(const Key('refresh_manifest')),
       200,

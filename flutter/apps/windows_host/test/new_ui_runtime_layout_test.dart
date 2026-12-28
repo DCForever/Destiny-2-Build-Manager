@@ -198,7 +198,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(changed, 0);
-    expect(bulk.error, isNotNull);
+    expect(
+      bulk.error,
+      contains('save failed'),
+      reason: 'Bulk Fill In write failure must surface the store error text',
+    );
+    expect(bulk.enabled, isFalse);
     _expectNoFlutterException(tester);
   });
 

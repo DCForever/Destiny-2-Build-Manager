@@ -73,9 +73,44 @@ void main() {
           reason: 'New UI Settings required at $size',
         );
         expect(
+          find.byKey(const Key('new_ui_account_panel')),
+          findsOneWidget,
+          reason: 'account panel required at $size',
+        );
+        expect(
+          find.byKey(const Key('new_ui_features_card')),
+          findsOneWidget,
+          reason: 'features card required at $size',
+        );
+        expect(
+          find.byKey(const Key('settings_bulk_fill_in_toggle')),
+          findsOneWidget,
+          reason: 'Bulk Fill In remains at $size',
+        );
+        expect(
+          find.byKey(const Key('new_ui_inventory_card')),
+          findsOneWidget,
+          reason: 'inventory card required at $size',
+        );
+        expect(
+          find.byKey(const Key('new_ui_manifest_card')),
+          findsOneWidget,
+          reason: 'manifest card required at $size',
+        );
+        expect(
           find.byKey(const Key('settings_oauth_card')),
           findsNothing,
           reason: 'legacy Settings oauth card must stay gone at $size',
+        );
+        expect(
+          find.byKey(const Key('oauth_account_card')),
+          findsNothing,
+          reason: 'legacy oauth_account_card must stay gone at $size',
+        );
+        expect(
+          find.byKey(const Key('inventory_sync_card')),
+          findsNothing,
+          reason: 'legacy inventory_sync_card must stay gone at $size',
         );
         expect(
           find.byKey(const Key('settings_new_ui_toggle')),
