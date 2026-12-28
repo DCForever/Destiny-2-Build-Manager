@@ -53,22 +53,27 @@ class NewUiBuildsBrowse extends StatefulWidget {
   /// Starting sort (tests); production leaves [BuildsMockSort.defaultOrder].
   final BuildsMockSort initialSort;
 
-  /// Minimum card width before dropping a grid column (padding excluded).
+  /// Minimum card width before dropping to a single column (padding excluded).
   ///
-  /// Chosen so dual-pane ~500px browse (860 shell) still fits 2 columns, while
-  /// phone-width browse (~330 after shell) collapses to 1 (BUG-20261228-009).
+  /// Dual-pane ~500px browse (860 shell) still fits 2 columns; phone-width
+  /// browse (~330 after shell) collapses to 1 (BUG-20261228-009). The legacy
+  /// 900px breakpoint still decides 2 vs 3 when two columns fit.
   static const double minGridCardWidth = 200;
 
-  /// How many grid columns fit in [maxWidth] without going below
-  /// [minGridCardWidth] (accounts for grid padding + gutters). Caps at 3.
+  /// Pre-412 desktop breakpoint: below this (when 2 cols fit) use 2, else 3.
+  static const double gridThreeColBreakpoint = 900;
+
+  /// Column count for the browse grid.
+  ///
+  /// - 1 when two [minGridCardWidth] cards cannot fit (412 phone).
+  /// - Else 2 below [gridThreeColBreakpoint], 3 at/above it (860/1280 unchanged).
   static int gridColumnCountForWidth(double maxWidth) {
     final inner = maxWidth - NewUiTokens.spaceMd * 2;
     final gap = NewUiTokens.spaceMd;
-    if (inner <= 0) return 1;
-    final cols = ((inner + gap) / (minGridCardWidth + gap)).floor();
-    if (cols < 1) return 1;
-    if (cols > 3) return 3;
-    return cols;
+    final canTwo = inner >= minGridCardWidth * 2 + gap;
+    if (!canTwo) return 1;
+    if (maxWidth < gridThreeColBreakpoint) return 2;
+    return 3;
   }
 
   @override
