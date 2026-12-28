@@ -586,6 +586,27 @@ export function joinExpectCallLines(lines, start, maxLines = 12) {
   return chunk;
 }
 
+/**
+ * Rebuild a multi-line expect(...) from HEAD source at a 1-based line number.
+ * Needed because `git diff --unified=0` omits unchanged context lines that sit
+ * between added `expect(` / `findsNothing` wrappers.
+ * @param {string|null|undefined} headSrc
+ * @param {number|null|undefined} lineNo
+ * @param {string} fallbackText
+ * @returns {string}
+ */
+export function expandExpectFromHead(headSrc, lineNo, fallbackText) {
+  if (!headSrc || lineNo == null || !(lineNo >= 1)) {
+    return fallbackText;
+  }
+  const lines = String(headSrc).split("\n");
+  const idx = lineNo - 1;
+  if (idx < 0 || idx >= lines.length) return fallbackText;
+  if (!ASSERT_RE.test(stripComments(lines[idx] || ""))) return fallbackText;
+  const rebuilt = joinExpectCallLines(lines, idx);
+  return rebuilt || fallbackText;
+}
+
 export function findAddedAssertLinesWithNumbers(diff) {
   const out = [];
   let cur = null;
@@ -1389,14 +1410,25 @@ export function testImportsDeletedProduction(
   return false;
 }
 
+// Named args after the string (e.g. findRichText: true) before the closing ).
+const FIND_TEXT_NAMED_ARGS =
+  "(?:\\s*,\\s*[A-Za-z_][\\w.]*\\s*:\\s*[^,)]+)*\\s*,?\\s*";
+
 // Allow newlines/indent between expect( / find.text( / findsNothing so a
 // multi-line expect(...) call matches the same way as a single-line assert.
-const GHOST_FINDS_NOTHING_RE =
-  /expect\s*\(\s*find\.text(?:Containing)?\s*\(\s*(['"])([^'"]+)\1\s*,?\s*\)\s*,\s*findsNothing/;
+const GHOST_FINDS_NOTHING_RE = new RegExp(
+  String.raw`expect\s*\(\s*find\.text(?:Containing)?\s*\(\s*(['"])([^'"]+)\1` +
+    FIND_TEXT_NAMED_ARGS +
+    String.raw`\)\s*,\s*findsNothing`,
+);
 
-// Optional trailing comma after the string (Dart multi-arg / formatting style).
-const FIND_TEXT_CALL_RE =
-  /find\.text(?:Containing)?\s*\(\s*(['"])([^'"]*)\1\s*,?\s*\)/g;
+// Optional named args + trailing comma after the string (Dart style).
+const FIND_TEXT_CALL_RE = new RegExp(
+  String.raw`find\.text(?:Containing)?\s*\(\s*(['"])([^'"]*)\1` +
+    FIND_TEXT_NAMED_ARGS +
+    String.raw`\)`,
+  "g",
+);
 
 /**
  * Remove find.text / find.textContaining string arguments that are followed
@@ -1692,9 +1724,14 @@ export function analyzeWeakenedDiff(diff, nameStatusLines = [], options = {}) {
       ? findDartTestCallbackBodyLineRanges(headSrcForPad)
       : [];
     const numberedHits = addedAssertHitsByPath.get(path) || [];
+    // Prefer HEAD-file rebuild so unified=0 diffs still see context lines
+    // inside multi-line expect(...) spans (Skeptic #227 follow-up).
     const padCandidates =
       numberedHits.length > 0
-        ? numberedHits.map((h) => ({ text: h.text, line: h.line }))
+        ? numberedHits.map((h) => ({
+            text: expandExpectFromHead(headSrcForPad, h.line, h.text),
+            line: h.line,
+          }))
         : st.addedAssertLines.map((text) => ({ text, line: null }));
 
     /** @type {Map<string, Map<string, number>>} */
