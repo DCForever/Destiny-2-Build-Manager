@@ -139,7 +139,7 @@ void main() {
     // Precondition: the DIM catalog loaded and matched this build.
     expect(controller.dimStatus, DimLoadoutsPanelStatus.loaded);
     expect(controller.dimLoadoutFor(build)?.statConstraints, isNotNull);
-    await tester.tap(find.byKey(const Key('builds_mock_card_bug018')).first);
+    await tester.tap(find.byKey(const Key('new_ui_build_card_bug018')).first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     final button = find.byKey(const Key('builds_mock_optimize_bug018'));

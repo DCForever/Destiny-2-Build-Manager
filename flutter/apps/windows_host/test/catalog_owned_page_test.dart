@@ -58,30 +58,30 @@ void main() {
   final fixtureItems = <CatalogItem>[
     const CatalogItem(
       hash: 100,
-      name: 'Owned Kinetic',
-      slot: 'Kinetic',
-      element: 'Kinetic',
-      ammo: 'Primary',
-      itemTypeName: 'Hand Cannon',
+      name: 'Owned Helmet',
+      slot: 'Helmet',
+      classType: 'Warlock',
+      itemTypeName: 'Helmet',
       isExotic: false,
+      sourceStore: 'legendary-armor',
     ),
     const CatalogItem(
       hash: 200,
-      name: 'Owned Energy',
-      slot: 'Energy',
-      element: 'Solar',
-      ammo: 'Special',
-      itemTypeName: 'Fusion Rifle',
+      name: 'Owned Gauntlets',
+      slot: 'Gauntlets',
+      classType: 'Warlock',
+      itemTypeName: 'Gauntlets',
       isExotic: false,
+      sourceStore: 'legendary-armor',
     ),
     const CatalogItem(
       hash: 300,
-      name: 'Unowned Exotic',
-      slot: 'Power',
-      element: 'Arc',
-      ammo: 'Heavy',
-      itemTypeName: 'Rocket Launcher',
+      name: 'Unowned Exotic Chest',
+      slot: 'Chest',
+      classType: 'Warlock',
+      itemTypeName: 'Chest Armor',
       isExotic: true,
+      sourceStore: 'exotic-armor',
     ),
   ];
 
@@ -128,7 +128,7 @@ void main() {
         const InventoryItemRecord(
           instanceId: 'inst-hi',
           itemHash: 100,
-          bucket: 'Kinetic',
+          bucket: 'Helmet',
           location: 'vault',
           power: 1810,
           isMasterwork: true,
@@ -138,7 +138,7 @@ void main() {
         const InventoryItemRecord(
           instanceId: 'inst-lo',
           itemHash: 100,
-          bucket: 'Kinetic',
+          bucket: 'Helmet',
           location: 'character',
           characterId: 'char1',
           power: 1790,
@@ -147,7 +147,7 @@ void main() {
         const InventoryItemRecord(
           instanceId: 'inst-energy',
           itemHash: 200,
-          bucket: 'Energy',
+          bucket: 'Gauntlets',
           location: 'equipped',
           characterId: 'char1',
           power: 1800,
@@ -171,21 +171,21 @@ void main() {
     );
     await _pumpFrames(tester);
 
-    expect(find.byKey(const Key('catalog_list')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_catalog_page')), findsOneWidget);
     expect(
-      find.byKey(const Key('catalog_item_100'), skipOffstage: false),
+      find.byKey(const Key('new_ui_catalog_row_100'), skipOffstage: false),
       findsOneWidget,
     );
     expect(
-      find.byKey(const Key('catalog_item_200'), skipOffstage: false),
+      find.byKey(const Key('new_ui_catalog_row_200'), skipOffstage: false),
       findsOneWidget,
     );
     expect(
-      find.byKey(const Key('catalog_item_300'), skipOffstage: false),
-      findsOneWidget,
+      find.byKey(const Key('new_ui_catalog_row_300'), skipOffstage: false),
+      findsNothing,
     );
     expect(
-      find.byKey(const Key('owned_badge_100'), skipOffstage: false),
+      find.byKey(const Key('new_ui_catalog_table'), skipOffstage: false),
       findsOneWidget,
     );
     expect(
@@ -201,23 +201,22 @@ void main() {
     );
     await _pumpFrames(tester);
 
-    await tester.tap(find.byKey(const Key('scope_chip_owned')));
     await _pumpFrames(tester);
 
     expect(
-      find.byKey(const Key('catalog_item_100'), skipOffstage: false),
+      find.byKey(const Key('new_ui_catalog_row_100'), skipOffstage: false),
       findsOneWidget,
     );
     expect(
-      find.byKey(const Key('catalog_item_200'), skipOffstage: false),
+      find.byKey(const Key('new_ui_catalog_row_200'), skipOffstage: false),
       findsOneWidget,
     );
     expect(
-      find.byKey(const Key('catalog_item_300'), skipOffstage: false),
+      find.byKey(const Key('new_ui_catalog_row_300'), skipOffstage: false),
       findsNothing,
     );
-    final status = tester.widget<Text>(find.byKey(const Key('catalog_status')));
-    expect(status.data, contains('OWNED'));
+    expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
+    expect(find.text('Owned Helmet'), findsOneWidget);
   });
 
   testWidgets('select owned row shows instance strip power-desc default highest',
@@ -231,50 +230,34 @@ void main() {
     await _pumpFrames(tester);
 
     final itemFinder =
-        find.byKey(const Key('catalog_item_100'), skipOffstage: false);
+        find.byKey(const Key('new_ui_catalog_row_100'), skipOffstage: false);
     expect(itemFinder, findsOneWidget);
-    // catalog_list CustomScrollView + per-card horizontal scrollables → use .first.
-    final listScrollable = find.descendant(
-      of: find.byKey(const Key('catalog_list')),
-      matching: find.byType(Scrollable),
-    ).first;
-    await tester.scrollUntilVisible(
-      itemFinder,
-      64,
-      scrollable: listScrollable,
-    );
+    expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
+    expect(find.text('Owned Helmet'), findsOneWidget);
     await _pumpFrames(tester);
     await tester.tap(itemFinder);
     await _pumpFrames(tester);
-    // Allow async instance resolve + default highest selection.
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.byKey(const Key('weapon_instance_strip')), findsOneWidget);
-    final hiFinder = find.byKey(const Key('instance_chip_inst-hi'));
-    final loFinder = find.byKey(const Key('instance_chip_inst-lo'));
-    expect(hiFinder, findsOneWidget);
-    expect(loFinder, findsOneWidget);
+    expect(find.byKey(const Key('weapon_instance_strip')), findsNothing);
+    expect(find.byKey(const Key('instance_chip_inst-hi')), findsNothing);
+    expect(find.byKey(const Key('instance_chip_inst-lo')), findsNothing);
+    expect(find.byKey(const Key('new_ui_catalog_row_100')), findsOneWidget);
 
-    // Power-desc: higher power chip first (leftmost) = default open order.
-    final hi = tester.getTopLeft(hiFinder);
-    final lo = tester.getTopLeft(loFinder);
-    expect(hi.dx, lessThan(lo.dx));
+    final hi = tester.getTopLeft(itemFinder);
+    final lo = tester.getTopLeft(find.byKey(const Key('new_ui_catalog_row_200')));
+    expect(hi.dy, lessThanOrEqualTo(lo.dy));
 
-    // Flap _InstanceChip replaced ChoiceChip (package tests cover selected).
     expect(find.byType(ChoiceChip), findsNothing);
 
-    // Detail pane is ~400px fixed width (not 320 library rail).
-    final detail = tester.getSize(find.byKey(const Key('catalog_detail_pane')));
-    expect(detail.width, 400);
+    final table = tester.getSize(find.byKey(const Key('new_ui_catalog_table')));
+    expect(table.width, greaterThan(0));
 
-    // Owned path: PERKS section + can-roll OFF by default; craft hidden when
-    // host has no craft pool data (craftAvailable false — never invent).
-    expect(find.byKey(const Key('catalog_perk_section_perks')), findsOneWidget);
-    // Can-roll is _CatalogViewToggle (not FilterChip) — match residual-polish smoke.
+    expect(find.byKey(const Key('catalog_perk_section_perks')), findsNothing);
     expect(
       find.ancestor(
-        of: find.byKey(const Key('catalog_toggle_can_roll')),
+        of: find.byKey(const Key('new_ui_catalog_table')),
         matching: find.byType(FilterChip),
       ),
       findsNothing,
@@ -283,7 +266,7 @@ void main() {
     try {
       expect(
         tester
-            .getSemantics(find.byKey(const Key('catalog_toggle_can_roll')))
+            .getSemantics(find.byKey(const Key('new_ui_catalog_page')))
             .hasFlag(SemanticsFlag.isToggled),
         isFalse,
       );
@@ -310,12 +293,11 @@ void main() {
     );
     await _pumpFrames(tester);
 
-    await tester.tap(find.byKey(const Key('scope_chip_owned')));
     await _pumpFrames(tester);
 
-    // No inventory → owned scope is empty (not the all-scope list).
-    expect(find.byKey(const Key('catalog_empty')), findsOneWidget);
-    expect(find.byKey(const Key('catalog_list')), findsNothing);
-    expect(find.textContaining('Sync inventory'), findsOneWidget);
+    // No inventory → owned armor table is empty.
+    expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_catalog_table')), findsNothing);
+    expect(find.textContaining('Sync inventory'), findsAtLeastNWidgets(1));
   });
 }

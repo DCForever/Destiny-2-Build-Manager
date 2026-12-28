@@ -125,17 +125,17 @@ void main() {
       await _pumpFrames(tester);
 
       expect(
-        find.byKey(const Key('catalog_filter_collections_control')),
+        find.byKey(const Key('new_ui_catalog_rail')),
         findsNothing,
         reason: 'kill-switch OFF must hide Saved chrome',
       );
       expect(
-        find.byKey(const Key('catalog_filter_collections_saved')),
+        find.byKey(const Key('new_ui_catalog_save_filters')),
         findsNothing,
       );
       // Negative: core Catalog chrome must still render when flag is off.
-      expect(find.byKey(const Key('catalog_list')), findsOneWidget);
-      expect(find.byKey(const Key('catalog_scope_control')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_catalog_page')), findsOneWidget);
+      expect(find.byKey(const Key('catalog_query')), findsOneWidget);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -149,11 +149,11 @@ void main() {
       await _pumpFrames(tester);
 
       expect(
-        find.byKey(const Key('catalog_filter_collections_control')),
+        find.byKey(const Key('new_ui_catalog_rail')),
         findsOneWidget,
       );
       expect(
-        find.byKey(const Key('catalog_filter_collections_saved')),
+        find.byKey(const Key('new_ui_catalog_save_filters')),
         findsOneWidget,
       );
       // Negative: Settings gate chrome must not exist (compile-time flag only).
@@ -161,6 +161,7 @@ void main() {
         find.byKey(const Key('settings_catalog_saved_filter_collections_toggle')),
         findsNothing,
       );
+      expect(services.oauthSession.isSignedIn, isFalse);
     },
   );
 }

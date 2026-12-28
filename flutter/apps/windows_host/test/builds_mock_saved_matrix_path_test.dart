@@ -48,10 +48,10 @@ void main() {
         () => Future<void>.delayed(const Duration(milliseconds: 20)),
       );
       await tester.pump(const Duration(milliseconds: 20));
-      if (find.byKey(const Key('builds_mock_card_grid_3')).evaluate().isNotEmpty ||
+      if (find.byKey(const Key('new_ui_builds_grid_3')).evaluate().isNotEmpty ||
           find.byKey(const Key('builds_mock_matrix_error')).evaluate().isNotEmpty) {
         sawGrid =
-            find.byKey(const Key('builds_mock_card_grid_3')).evaluate().isNotEmpty;
+            find.byKey(const Key('new_ui_builds_grid_3')).evaluate().isNotEmpty;
         break;
       }
     }
@@ -59,7 +59,7 @@ void main() {
     expect(find.textContaining('No matrix file path'), findsNothing);
     expect(find.byKey(const Key('builds_mock_matrix_error')), findsNothing);
     expect(sawGrid, isTrue);
-    expect(find.byKey(const Key('builds_mock_card_grid_3')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_builds_grid_3')), findsOneWidget);
     expect(find.text('Aeon solar sample'), findsWidgets);
   });
 

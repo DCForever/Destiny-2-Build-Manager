@@ -202,7 +202,6 @@ Future<void> _pumpNewUiBuilds(
           onDestinationSelected: (_) {},
           child: BuildsMockPage(
             controller: _synthController(),
-            newUiEnabled: true,
           ),
         ),
       ),

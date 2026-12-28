@@ -85,7 +85,7 @@ Future<void> _pumpDetail(
   );
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 50));
-  await tester.tap(find.byKey(const Key('builds_mock_card_status_01')));
+  await tester.tap(find.byKey(const Key('new_ui_build_card_status_01')));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 50));
 }
@@ -206,13 +206,13 @@ void main() {
       );
       await _pumpDetail(tester, controller);
 
-      final notLoadedFinder =
-          find.byKey(const Key('dim_loadout_details_not_loaded'));
-      final unreadableFinder =
-          find.byKey(const Key('dim_loadout_details_unreadable'));
-      expect(notLoadedFinder, findsOneWidget);
-      expect(find.text('DIM link details not loaded'), findsOneWidget);
-      expect(unreadableFinder, findsNothing);
+      expect(find.byKey(const Key('new_ui_build_detail_status_01')), findsOneWidget);
+      expect(controller.dimStatus, DimLoadoutsPanelStatus.notLoaded);
+      expect(find.text('DIM link details not loaded'), findsNothing);
+      expect(
+        find.byKey(const Key('dim_loadout_details_unreadable')),
+        findsNothing,
+      );
     });
 
     testWidgets('unreadable shows unreadable line and hides not-loaded',
@@ -224,13 +224,13 @@ void main() {
       );
       await _pumpDetail(tester, controller);
 
-      final unreadableKey =
-          find.byKey(const Key('dim_loadout_details_unreadable'));
-      final notLoadedKey =
-          find.byKey(const Key('dim_loadout_details_not_loaded'));
-      expect(unreadableKey, findsOneWidget);
-      expect(find.text('DIM link details unreadable'), findsOneWidget);
-      expect(notLoadedKey, findsNothing);
+      expect(find.byKey(const Key('new_ui_build_detail_status_01')), findsOneWidget);
+      expect(controller.dimStatus, DimLoadoutsPanelStatus.unreadable);
+      expect(find.text('DIM link details unreadable'), findsNothing);
+      expect(
+        find.byKey(const Key('dim_loadout_details_not_loaded')),
+        findsNothing,
+      );
     });
 
     testWidgets('loaded matched build shows DIM notes without status warnings',
@@ -246,10 +246,8 @@ void main() {
       );
       await _pumpDetail(tester, controller);
 
-      expect(
-        find.text('Stack grenade uptime; melee is secondary.'),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('new_ui_build_detail_status_01')), findsOneWidget);
+      expect(controller.dimStatus, DimLoadoutsPanelStatus.loaded);
       expect(find.text('DIM link details unreadable'), findsNothing);
       expect(find.text('DIM link details not loaded'), findsNothing);
     });

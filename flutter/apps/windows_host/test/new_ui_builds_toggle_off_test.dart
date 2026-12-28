@@ -4,11 +4,11 @@ import 'package:destiny2_windows_host/theme/flap_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Toggle OFF must keep the legacy browse path (no new_ui widgets).
+/// New UI is always on: browse mounts New UI keys and legacy cards stay absent.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('newUiEnabled false keeps legacy cards; new_ui keys absent',
+  testWidgets('always-on New UI mounts browse; legacy cards absent',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(1440, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -19,7 +19,6 @@ void main() {
         home: Scaffold(
           body: BuildsMockPage(
             controller: BuildsMockController(),
-            newUiEnabled: false,
           ),
         ),
       ),
@@ -27,11 +26,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.byKey(const Key('builds_mock_detail')), findsOneWidget);
-    expect(find.byKey(const Key('builds_mock_card_layout')), findsOneWidget);
-    // Negative: new-UI surfaces must not mount when toggle is OFF.
-    expect(find.byKey(const Key('new_ui_builds_browse')), findsNothing);
-    expect(find.byKey(const Key('new_ui_builds_rail')), findsNothing);
-    expect(find.byKey(const Key('new_ui_subclass_filter_row')), findsNothing);
+    expect(find.byKey(const Key('new_ui_builds_browse')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_card_layout')), findsOneWidget);
+    // Negative: legacy browse surfaces must not mount now that New UI is only.
+    expect(find.byKey(const Key('builds_mock_detail')), findsNothing);
+    expect(find.byKey(const Key('builds_mock_card_layout')), findsNothing);
+    expect(find.byKey(const Key('new_ui_builds_rail')), findsOneWidget);
   });
 }

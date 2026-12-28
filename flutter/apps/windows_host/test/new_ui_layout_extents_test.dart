@@ -132,7 +132,6 @@ void main() {
       tester,
       child: BuildsMockPage(
         controller: _emptyBuildsController(),
-        newUiEnabled: true,
       ),
     );
     await tester.pump(const Duration(milliseconds: 50));
@@ -152,7 +151,6 @@ void main() {
       tester,
       child: BuildsMockPage(
         controller: _emptyBuildsController(),
-        newUiEnabled: true,
       ),
     );
     await tester.pump(const Duration(milliseconds: 50));
@@ -169,7 +167,7 @@ void main() {
     );
   });
 
-  testWidgets('legacy newUiEnabled false keeps AppBar Cap', (tester) async {
+  testWidgets('Builds page never shows the legacy AppBar Cap', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1440, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -178,7 +176,6 @@ void main() {
         home: Scaffold(
           body: BuildsMockPage(
             controller: _emptyBuildsController(),
-            newUiEnabled: false,
           ),
         ),
       ),
@@ -186,9 +183,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.byType(AppBar), findsOneWidget);
-    expect(find.text('Cap'), findsOneWidget);
-    expect(find.byKey(const Key('builds_mock_cap')), findsOneWidget);
+    expect(find.byType(AppBar), findsNothing);
+    expect(find.text('Cap'), findsNothing);
+    expect(find.byKey(const Key('builds_mock_cap')), findsNothing);
   });
 
   testWidgets('catalog row uses 14x14 outline, not checkbox icon',

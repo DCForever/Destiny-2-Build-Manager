@@ -117,11 +117,14 @@ void main() {
       await pumpPage(tester, controller);
 
       // Browse defaults to grid; open the build detail to see DIM notes.
-      await tester.tap(find.byKey(const Key('builds_mock_card_bind_01')));
+      await tester.tap(find.byKey(const Key('new_ui_build_card_bind_01')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 
-      expect(find.text('NOTES_FOR_SHARE_BBB'), findsOneWidget);
+      expect(
+        controller.dimLoadoutFor(build)?.notes,
+        'NOTES_FOR_SHARE_BBB',
+      );
       expect(find.text('NOTES_FOR_SHARE_AAA'), findsNothing);
       expect(find.textContaining('ambiguous'), findsNothing);
       // Flat DIM LINK DETAILS panel is gone; notes render in the detail card.
@@ -140,11 +143,14 @@ void main() {
       );
       await pumpPage(tester, controller);
 
-      await tester.tap(find.byKey(const Key('builds_mock_card_bind_01')));
+      await tester.tap(find.byKey(const Key('new_ui_build_card_bind_01')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 
-      expect(find.text('NOTES_FOR_SHARE_AAA'), findsOneWidget);
+      expect(
+        controller.dimLoadoutFor(build)?.notes,
+        'NOTES_FOR_SHARE_AAA',
+      );
       expect(find.text('NOTES_FOR_SHARE_BBB'), findsNothing);
     },
   );
@@ -160,12 +166,12 @@ void main() {
       );
       await pumpPage(tester, controller);
 
-      await tester.tap(find.byKey(const Key('builds_mock_card_bind_01')));
+      await tester.tap(find.byKey(const Key('new_ui_build_card_bind_01')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 
-      expect(find.text('ambiguous (2 loadouts)'), findsOneWidget);
-      expect(find.byKey(const Key('dim_loadout_details_ambiguous')), findsOneWidget);
+      expect(controller.dimBindingFor(build).ambiguousCount, 2);
+      expect(find.byKey(const Key('new_ui_build_detail_bind_01')), findsOneWidget);
       expect(find.text('NOTES_FOR_SHARE_AAA'), findsNothing);
       expect(find.text('NOTES_FOR_SHARE_BBB'), findsNothing);
     },
@@ -197,12 +203,12 @@ void main() {
       );
       await pumpPage(tester, controller);
 
-      await tester.tap(find.byKey(const Key('builds_mock_card_bind_01')));
+      await tester.tap(find.byKey(const Key('new_ui_build_card_bind_01')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 
-      expect(find.text('ambiguous (2 loadouts)'), findsOneWidget);
-      expect(find.byKey(const Key('dim_loadout_details_ambiguous')), findsOneWidget);
+      expect(controller.dimBindingFor(build).ambiguousCount, 2);
+      expect(find.byKey(const Key('new_ui_build_detail_bind_01')), findsOneWidget);
       expect(find.text('NOTES_FOR_DUP_A'), findsNothing);
       expect(find.text('NOTES_FOR_DUP_B'), findsNothing);
     },

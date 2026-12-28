@@ -111,7 +111,6 @@ Future<void> _pumpBuilds(
       home: Scaffold(
         body: BuildsMockPage(
           controller: controller,
-          newUiEnabled: true,
         ),
       ),
     ),

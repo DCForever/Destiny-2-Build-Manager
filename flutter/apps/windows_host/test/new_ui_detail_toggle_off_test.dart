@@ -4,11 +4,11 @@ import 'package:destiny2_windows_host/theme/flap_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Toggle OFF must keep legacy detail (no new_ui detail keys).
+/// New UI is always on: detail mounts New UI keys and legacy detail stays absent.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('newUiEnabled false keeps legacy detail; new_ui detail absent',
+  testWidgets('always-on New UI mounts detail; legacy detail absent',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(1440, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -23,7 +23,6 @@ void main() {
         home: Scaffold(
           body: BuildsMockPage(
             controller: controller,
-            newUiEnabled: false,
           ),
         ),
       ),
@@ -31,11 +30,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.byKey(const Key('builds_mock_build_detail')), findsOneWidget);
-    expect(find.byKey(const Key('builds_mock_detail_back')), findsOneWidget);
-    // Negative: new-UI detail surfaces must not mount when toggle is OFF.
-    expect(find.byKey(Key('new_ui_build_detail_$firstId')), findsNothing);
-    expect(find.byKey(const Key('new_ui_detail_tabs')), findsNothing);
-    expect(find.byKey(const Key('new_ui_detail_overview')), findsNothing);
+    expect(find.byKey(Key('new_ui_build_detail_$firstId')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_detail_tabs')), findsOneWidget);
+    // Negative: legacy detail surfaces must not mount now that New UI is only.
+    expect(find.byKey(const Key('builds_mock_build_detail')), findsNothing);
+    expect(find.byKey(const Key('builds_mock_detail_back')), findsNothing);
+    expect(find.byKey(const Key('new_ui_detail_back')), findsOneWidget);
   });
 }

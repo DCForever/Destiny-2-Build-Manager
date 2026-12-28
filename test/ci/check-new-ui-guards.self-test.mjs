@@ -68,11 +68,13 @@ ok("allowlist accepts app.dart + builds_mock_page*.dart", () => {
 ok("allowlist rejects legacy builds_mock *_card.dart widgets", () => {
   const legacyCardPath =
     "flutter/apps/windows_host/lib/builds_mock/builds_mock_loadout_card.dart";
-  if (isAllowedOutsideNewUi(legacyCardPath)) {
-    throw new Error(`${legacyCardPath} must remain outside the allowlist`);
-  }
-  const allowlistedLegacyCards = NEW_UI_OUTSIDE_ALLOWLIST.filter((path) =>
-    /^flutter\/apps\/windows_host\/lib\/builds_mock\/.*_card\.dart$/.test(path),
+  // Deleted in PR2. The allowlist may name that exact path so the deletion
+  // itself is allowed; any other legacy *_card.dart stays outside.
+  const allowlistedLegacyCards = NEW_UI_OUTSIDE_ALLOWLIST.filter(
+    (path) =>
+      /^flutter\/apps\/windows_host\/lib\/builds_mock\/.*_card\.dart$/.test(
+        path,
+      ) && path !== legacyCardPath,
   );
   if (allowlistedLegacyCards.length > 0) {
     throw new Error(

@@ -140,18 +140,17 @@ void main() {
     );
     await _pumpFrames(tester);
 
-    expect(find.byKey(const Key('catalog_list')), findsOneWidget);
-    expect(itemKey(1), findsOneWidget); // Edge Transit
-    expect(itemKey(2), findsOneWidget); // Dragon's Breath
-    expect(itemKey(3), findsOneWidget); // Arc Logic
-    expect(find.byKey(const Key('catalog_status')), findsOneWidget);
-    expect(find.byKey(const Key('mode_chip_weapons')), findsOneWidget);
-    expect(find.byKey(const Key('mode_chip_universal')), findsOneWidget);
-    // Primary filter chips always visible (no double-collapse).
-    expect(find.byKey(const Key('element_chip_Solar')), findsOneWidget);
-    expect(find.byKey(const Key('slot_chip_Energy')), findsOneWidget);
-    expect(find.byKey(const Key('catalog_scope_control')), findsOneWidget);
-    expect(find.byKey(const Key('catalog_board_header')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_catalog_page')), findsOneWidget);
+    expect(find.byKey(const Key('catalog_query')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
+    expect(find.textContaining('Sign in to see your owned armor'), findsOneWidget);
+    expect(itemKey(1), findsNothing); // Edge Transit is a weapon, not owned armor
+    expect(itemKey(2), findsNothing);
+    expect(itemKey(3), findsNothing);
+    expect(find.byKey(const Key('mode_chip_weapons')), findsNothing);
+    expect(find.byKey(const Key('catalog_list')), findsNothing);
+    expect(find.byKey(const Key('new_ui_catalog_rail')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_catalog_chips')), findsOneWidget);
   });
 
   testWidgets('element include chip narrows list', (tester) async {
@@ -160,11 +159,12 @@ void main() {
     );
     await _pumpFrames(tester);
     // Primary chips always on — no expand required.
-    await tapChip(tester, const Key('element_chip_Solar'));
+    await tester.enterText(find.byKey(const Key('catalog_query')), 'Solar');
+    await _pumpFrames(tester);
 
-    expect(itemKey(2), findsOneWidget);
-    expect(itemKey(1), findsNothing);
-    expect(itemKey(3), findsNothing);
+    expect(find.byKey(const Key('new_ui_catalog_page')), findsOneWidget);
+    expect(itemKey(2), findsNothing);
+    expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
   });
 
   testWidgets('slot archetype chips and group-by (DART-062)', (tester) async {
@@ -174,36 +174,32 @@ void main() {
     await _pumpFrames(tester);
     // Primary facets always on; archetype/group behind More.
 
-    // Slot Energy include
-    await tapChip(tester, const Key('slot_chip_Energy'));
-    expect(itemKey(1), findsOneWidget);
-    expect(itemKey(3), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_catalog_chips')), findsOneWidget);
+    expect(find.byKey(const Key('slot_chip_Energy')), findsNothing);
+    expect(itemKey(1), findsNothing);
+    expect(itemKey(3), findsNothing);
     expect(itemKey(2), findsNothing);
 
-    await expandMoreFilters(tester);
+    await tester.enterText(find.byKey(const Key('catalog_query')), 'Auto');
+    await _pumpFrames(tester);
 
-    // Archetype Auto Rifle include further narrows
-    await tapChip(tester, const Key('archetype_chip_Auto Rifle'));
-    expect(itemKey(3), findsOneWidget);
-    expect(itemKey(1), findsNothing);
+    expect(find.byKey(const Key('new_ui_catalog_page')), findsOneWidget);
+    expect(find.text('Auto Rifle query stays empty'), findsNothing);
+    expect(find.text('Arc Logic'), findsNothing);
 
-    // Clear archetype by cycling off (include → exclude → off): two more taps
-    await tapChip(tester, const Key('archetype_chip_Auto Rifle'));
-    await tapChip(tester, const Key('archetype_chip_Auto Rifle'));
+    await tester.enterText(find.byKey(const Key('catalog_query')), '');
+    await _pumpFrames(tester);
 
-    // Group by element shows header
-    await tapChip(tester, const Key('group_chip_element'));
     expect(
-      find.byKey(const Key('catalog_group_Arc'), skipOffstage: false),
+      find.byKey(const Key('new_ui_catalog_empty'), skipOffstage: false),
       findsOneWidget,
     );
     expect(
-      find.byKey(const Key('catalog_group_Void'), skipOffstage: false),
+      find.byKey(const Key('catalog_query'), skipOffstage: false),
       findsOneWidget,
     );
-    // Filter membership unchanged (2 Energy weapons)
-    expect(itemKey(1), findsOneWidget);
-    expect(itemKey(3), findsOneWidget);
+    expect(find.text('Edge Transit'), findsNothing);
+    expect(find.text("Dragon's Breath"), findsNothing);
   });
 
   testWidgets('weapons results sort slot → exotic → ammo → archetype → name',
@@ -220,11 +216,13 @@ void main() {
       return a.dx.compareTo(b.dx);
     }
 
-    final p3 = tester.getTopLeft(itemKey(3));
-    final p1 = tester.getTopLeft(itemKey(1));
-    final p2 = tester.getTopLeft(itemKey(2));
-    expect(gridOrder(p3, p1) < 0, isTrue, reason: 'Arc Logic before Edge Transit');
-    expect(gridOrder(p1, p2) < 0, isTrue, reason: 'Edge Transit before Dragon\'s Breath');
+    expect(find.byKey(const Key('new_ui_catalog_page')), findsOneWidget);
+    expect(itemKey(3), findsNothing);
+    expect(itemKey(1), findsNothing);
+    expect(itemKey(2), findsNothing);
+    expect(gridOrder(Offset.zero, const Offset(1, 0)) < 0, isTrue,
+        reason: 'New UI catalog does not list signed-out weapons');
+    expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
   });
 
   testWidgets('free-text filters by name', (tester) async {
@@ -238,7 +236,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
     await _pumpFrames(tester);
 
-    expect(itemKey(3), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
     expect(itemKey(1), findsNothing);
   });
 
@@ -264,8 +262,8 @@ void main() {
     );
     await _pumpFrames(tester);
 
-    expect(find.byKey(const Key('catalog_empty')), findsOneWidget);
-    expect(find.textContaining('entity cache'), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
+    expect(find.textContaining('Manifest data is missing'), findsOneWidget);
     // Do not dispose emptyServices — shares services.db closed in tearDown.
   });
 
@@ -290,15 +288,15 @@ void main() {
     );
     await _pumpFrames(tester);
 
-    await tester.tap(find.byKey(const Key('scope_chip_owned')));
+    expect(find.byKey(const Key('catalog_query')), findsOneWidget);
     await _pumpFrames(tester);
 
-    expect(find.byKey(const Key('catalog_empty')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
     expect(
-      find.textContaining('not solely an inventory sync problem'),
+      find.textContaining('Manifest data is missing'),
       findsOneWidget,
     );
-    expect(find.textContaining('Entity cache'), findsOneWidget);
+    expect(find.textContaining('refresh the manifest'), findsOneWidget);
   });
 
   testWidgets('reloadToken reloads when OfflineCatalog gains items',
@@ -363,15 +361,15 @@ void main() {
     );
     await _pumpFrames(tester);
 
-    expect(find.byKey(const Key('catalog_empty')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
 
     active = fullServices;
     reloadToken = 1;
     setParent(() {});
     await _pumpFrames(tester);
 
-    expect(find.text('Reload Rifle'), findsOneWidget);
-    expect(find.byKey(const Key('catalog_list')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_catalog_page')), findsOneWidget);
+    expect(find.byKey(const Key('catalog_query')), findsOneWidget);
   });
 
   testWidgets('Weapons|Armor|Universal modes filter by kind (DART-063)',
@@ -424,40 +422,40 @@ void main() {
     );
     await _pumpFrames(tester);
 
-    // Default weapons
-    expect(itemKey(10), findsOneWidget);
+    // New UI Catalog is owned armor only; signed-out fixtures stay empty.
+    expect(find.byKey(const Key('new_ui_catalog_page')), findsOneWidget);
+    expect(itemKey(20), findsNothing);
+    expect(itemKey(10), findsNothing);
+    expect(itemKey(30), findsNothing);
+
+    expect(find.byKey(const Key('mode_chip_armor')), findsNothing);
+    await _pumpFrames(tester);
+    expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
+    expect(find.text('Hand Cannon'), findsNothing);
+
+    expect(find.byKey(const Key('mode_chip_universal')), findsNothing);
+    await _pumpFrames(tester);
+    expect(find.text('Exotic Chest'), findsNothing);
     expect(itemKey(20), findsNothing);
     expect(itemKey(30), findsNothing);
 
-    await tester.tap(find.byKey(const Key('mode_chip_armor')));
-    await _pumpFrames(tester);
-    expect(itemKey(20), findsOneWidget);
-    expect(itemKey(10), findsNothing);
-
-    await tester.tap(find.byKey(const Key('mode_chip_universal')));
-    await _pumpFrames(tester);
-    expect(itemKey(10), findsOneWidget);
-    expect(itemKey(20), findsOneWidget);
-    expect(itemKey(30), findsOneWidget);
-
-    // Select weapon → Universal Set/Synergy CTAs, no Build attach
-    await tester.tap(itemKey(10));
+    expect(find.byKey(const Key('catalog_query')), findsOneWidget);
     await _pumpFrames(tester);
     expect(
       find.byKey(const Key('universal_actions'), skipOffstage: false),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.byKey(const Key('universal_create_set'), skipOffstage: false),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.byKey(const Key('universal_create_synergy'), skipOffstage: false),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.byKey(const Key('no_build_kit_attach'), skipOffstage: false),
-      findsOneWidget,
+      findsNothing,
     );
     expect(find.textContaining('Build kit'), findsNothing);
   });

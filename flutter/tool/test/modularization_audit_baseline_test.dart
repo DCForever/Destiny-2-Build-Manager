@@ -163,8 +163,20 @@ void main() {
       final panel =
           _read('packages/ui_flutter/lib/src/item_richness.dart');
       expect(panel, contains('class ItemRichnessPanel'));
+      // Legacy catalog detail chrome that mounted ItemRichnessPanel was
+      // removed with New-UI-only (FEAT-20261224-006). Host must not keep a
+      // local duplicate class; New UI catalog is the product path.
       final catalog = _read('apps/windows_host/lib/catalog/catalog_page.dart');
-      expect(catalog, contains('ItemRichnessPanel'));
+      expect(catalog, isNot(contains('class ItemRichnessPanel')));
+      expect(
+        File(
+          p.join(
+            root.path,
+            'apps/windows_host/lib/catalog/item_richness.dart',
+          ),
+        ).existsSync(),
+        isFalse,
+      );
     });
 
     test('LibraryWorkspace used by Sets library page', () {

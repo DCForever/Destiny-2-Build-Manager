@@ -594,7 +594,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 
-      await tester.tap(find.byKey(const Key('builds_mock_card_b01')).first);
+      await tester.tap(find.byKey(const Key('new_ui_build_card_b01')).first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 
@@ -647,7 +647,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 
-      await tester.tap(find.byKey(const Key('builds_mock_card_b01')).first);
+      await tester.tap(find.byKey(const Key('new_ui_build_card_b01')).first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 

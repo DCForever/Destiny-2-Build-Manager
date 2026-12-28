@@ -291,7 +291,6 @@ void main() {
               ),
               storageRoot: root,
               services: services,
-              newUiEnabled: true,
               matrixPathSettingResolved: true,
               initialFillInPlansForTest: const {},
               fillInCacheLoader: () async =>

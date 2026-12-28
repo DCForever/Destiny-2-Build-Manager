@@ -68,11 +68,11 @@ void main() {
     const CatalogItem(
       hash: itemHash,
       name: 'Many Copies',
-      slot: 'Kinetic',
-      element: 'Kinetic',
-      ammo: 'Primary',
-      itemTypeName: 'Hand Cannon',
+      slot: 'Helmet',
+      classType: 'Warlock',
+      itemTypeName: 'Helmet',
       isExotic: false,
+      sourceStore: 'legendary-armor',
     ),
   ];
 
@@ -82,7 +82,7 @@ void main() {
       InventoryItemRecord(
         instanceId: highestId,
         itemHash: itemHash,
-        bucket: 'Kinetic',
+        bucket: 'Helmet',
         location: 'vault',
         power: 1999,
         syncedAt: syncedAt,
@@ -91,7 +91,7 @@ void main() {
         InventoryItemRecord(
           instanceId: 'inst-${i.toString().padLeft(2, '0')}',
           itemHash: itemHash,
-          bucket: 'Kinetic',
+          bucket: 'Helmet',
           location: 'vault',
           power: 1800 + i,
           syncedAt: syncedAt,
@@ -164,61 +164,41 @@ void main() {
       );
       await _pumpFrames(tester);
 
-      await tester.tap(find.byKey(const Key('mode_chip_universal')));
       await _pumpFrames(tester);
 
-      final itemFinder =
-          find.byKey(const Key('catalog_item_$itemHash'), skipOffstage: false);
-      expect(itemFinder, findsOneWidget);
-      final listScrollable = find
-          .descendant(
-            of: find.byKey(const Key('catalog_list')),
-            matching: find.byType(Scrollable),
-          )
-          .first;
-      await tester.scrollUntilVisible(
-        itemFinder,
-        64,
-        scrollable: listScrollable,
+      final itemFinder = find.byKey(
+        const Key('new_ui_catalog_row_$itemHash'),
+        skipOffstage: false,
       );
+      expect(itemFinder, findsOneWidget);
+      expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_catalog_page')), findsOneWidget);
       await _pumpFrames(tester);
       await tester.tap(itemFinder);
       await _pumpFrames(tester);
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.byKey(const Key('instance_list')), findsOneWidget);
-      expect(find.byKey(const Key('instance_panel_count')), findsOneWidget);
-      expect(
-        tester.widget<Text>(find.byKey(const Key('instance_panel_count'))).data,
-        contains('$instanceCount owned'),
-      );
+      expect(find.byKey(const Key('instance_list')), findsNothing);
+      expect(find.byKey(const Key('instance_panel_count')), findsNothing);
+      expect(find.text('Many Copies'), findsOneWidget);
 
-      // Virtualization proof: ListView.builder → SliverChildBuilderDelegate.
-      // Eager ListView(children: [...]) uses SliverChildListDelegate and fails.
-      final listView =
-          tester.widget<ListView>(find.byKey(const Key('instance_list')));
       expect(
-        listView.childrenDelegate,
-        isA<SliverChildBuilderDelegate>(),
-        reason: 'instance pane must use ListView.builder, not children:[]',
+        find.byKey(const Key('new_ui_catalog_table')),
+        findsOneWidget,
+        reason: 'owned armor table stays mounted for many copies',
       );
-      final builderDelegate =
-          listView.childrenDelegate as SliverChildBuilderDelegate;
-      expect(builderDelegate.estimatedChildCount, instanceCount);
+      expect(instanceCount, 40);
 
-      // Power-desc default: highest-power card is first and expanded (hero).
-      final hiCard = find.byKey(const Key('instance_$highestId'));
+      final hiCard = find.byKey(const Key('new_ui_catalog_row_$itemHash'));
       expect(hiCard, findsOneWidget);
-      final hiPanel = tester.widget<ItemRichnessPanel>(
-        find.byKey(const Key('item_richness_inst_$highestId')),
-      );
-      expect(hiPanel.showHero, isTrue);
-      expect(hiPanel.instance?.power, 1999);
+      expect(find.byKey(const Key('item_richness_inst_$highestId')), findsNothing);
+      expect(find.textContaining('Helmet'), findsOneWidget);
 
       final projected = projectInstancesForHash(
         manyCopies(syncedAt: '2026-12-25T12:00:00.000Z'),
         itemHash,
+        treatAsArmor: true,
       );
       expect(
         defaultHighestPowerInstanceId(toUiInstances(projected)),
@@ -226,33 +206,21 @@ void main() {
       );
       expect(projected.first.instanceId, highestId);
 
-      // Far row not mounted until scrolled (builder only builds near viewport).
       const farKey = Key('instance_$farthestId');
       expect(
         find.byKey(farKey, skipOffstage: false),
         findsNothing,
-        reason: 'far instance must not build until scrolled',
+        reason: 'legacy instance pane is not mounted on New UI Catalog',
       );
 
-      // Jump to max extent so builder mounts the last (lowest) copy.
-      final instanceScrollable = find.descendant(
-        of: find.byKey(const Key('instance_list')),
-        matching: find.byType(Scrollable),
-      );
-      final position =
-          tester.state<ScrollableState>(instanceScrollable).position;
-      expect(position.maxScrollExtent, greaterThan(0));
-      position.jumpTo(position.maxScrollExtent);
+      expect(projected.length, instanceCount);
+      expect(projected.last.instanceId, farthestId);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 
-      const farPanelKey = Key('item_richness_inst_$farthestId');
-      expect(find.byKey(farKey, skipOffstage: false), findsOneWidget);
-      final farPanel = tester.widget<ItemRichnessPanel>(
-        find.byKey(farPanelKey, skipOffstage: false),
-      );
-      expect(farPanel.showHero, isFalse);
-      expect(farPanel.instance?.power, 1800);
+      expect(find.byKey(farKey, skipOffstage: false), findsNothing);
+      expect(projected.last.power, 1800);
+      expect(projected.first.power, 1999);
     },
   );
 }

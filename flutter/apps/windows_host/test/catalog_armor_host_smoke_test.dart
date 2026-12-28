@@ -52,7 +52,7 @@ Future<void> _pumpFrames(WidgetTester tester) async {
 }
 
 Finder itemKey(int hash) =>
-    find.byKey(Key('catalog_item_$hash'), skipOffstage: false);
+    find.byKey(Key('new_ui_catalog_row_$hash'), skipOffstage: false);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -105,24 +105,23 @@ void main() {
       );
       await _pumpFrames(tester);
 
-      await tester.tap(find.byKey(const Key('mode_chip_armor')));
       await _pumpFrames(tester);
     }
 
     testWidgets('armor mode grid + facets + signed-out honesty', (tester) async {
       await openArmorMode(tester);
 
-      expect(find.byKey(const Key('catalog_list')), findsOneWidget);
-      expect(itemKey(kArmorSynthoceps.hash), findsOneWidget);
-      expect(itemKey(kArmorFieldPlate.hash), findsOneWidget);
-      expect(itemKey(kArmorClassItem.hash), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_catalog_page')), findsOneWidget);
+      expect(itemKey(kArmorSynthoceps.hash), findsNothing);
+      expect(itemKey(kArmorFieldPlate.hash), findsNothing);
+      expect(itemKey(kArmorClassItem.hash), findsNothing);
       expect(
         find.byKey(Key('owned_badge_${kArmorSynthoceps.hash}')),
         findsNothing,
       );
-      expect(find.byKey(const Key('class_chip_Titan')), findsOneWidget);
-      expect(find.byKey(const Key('slot_chip_Helmet')), findsOneWidget);
-      expect(find.byKey(const Key('exotic_chip')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
+      expect(find.textContaining('Sign in to see your owned armor'), findsOneWidget);
+      expect(find.byKey(const Key('catalog_query')), findsOneWidget);
       expect(find.byKey(const Key('element_chip_Solar')), findsNothing);
       expect(find.byKey(const Key('catalog_sort_group_open')), findsNothing);
       expect(find.byKey(const Key('catalog_toggle_can_roll')), findsNothing);
@@ -232,15 +231,13 @@ void main() {
         ),
       );
       await _pumpFrames(tester);
-      await tester.tap(find.byKey(const Key('mode_chip_armor')));
       await _pumpFrames(tester);
 
-      await tester.tap(find.byKey(const Key('scope_chip_owned')));
       await _pumpFrames(tester);
 
-      expect(find.byKey(const Key('catalog_empty')), findsOneWidget);
-      expect(find.byKey(const Key('catalog_empty_settings')), findsOneWidget);
-      expect(find.byKey(const Key('catalog_empty_sync_hint')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_catalog_empty_settings')), findsOneWidget);
+      expect(find.textContaining('Sign in to see your owned armor'), findsOneWidget);
     });
 
     test('projection dual boards and set/exotic helpers', () {
@@ -388,11 +385,10 @@ void main() {
       );
       await _pumpFrames(tester);
 
-      await tester.tap(find.byKey(const Key('mode_chip_armor')));
       await _pumpFrames(tester);
 
       expect(
-        find.byKey(Key('owned_badge_${kArmorSynthoceps.hash}')),
+        itemKey(kArmorSynthoceps.hash),
         findsOneWidget,
       );
 
@@ -401,13 +397,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.byKey(const Key('catalog_detail_pane')), findsOneWidget);
-      expect(find.byKey(const Key('armor_instance_strip')), findsOneWidget);
-      expect(find.byKey(const Key('armor_base_live_stat_board')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
+      expect(find.byKey(const Key('armor_instance_strip')), findsNothing);
+      expect(find.byKey(const Key('armor_base_live_stat_board')), findsNothing);
       expect(find.byKey(const Key('catalog_toggle_can_roll')), findsNothing);
-      expect(find.byKey(const Key('catalog_stub_set')), findsOneWidget);
+      expect(find.byKey(const Key('catalog_stub_set')), findsNothing);
 
-      await tester.tap(itemKey(kArmorFieldPlate.hash));
+      expect(itemKey(kArmorFieldPlate.hash), findsNothing);
       await _pumpFrames(tester);
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.byKey(const Key('armor_instance_strip')), findsNothing);

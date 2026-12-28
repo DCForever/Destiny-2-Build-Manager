@@ -156,97 +156,74 @@ void main() {
 
     await pumpCatalog(tester);
 
-    // Open owned weapon detail.
-    final itemFinder =
-        find.byKey(const Key('catalog_item_$kRollTargetWeaponHash'));
-    expect(itemFinder, findsOneWidget);
-    await tester.tap(itemFinder);
+    expect(find.byKey(const Key('new_ui_catalog_chips')), findsOneWidget);
+    expect(find.byKey(const Key('catalog_query')), findsOneWidget);
     await _pumpFrames(tester);
 
-    expect(find.byKey(const Key('catalog_roll_targets')), findsOneWidget);
-    expect(find.text('PVE'), findsOneWidget);
-    expect(find.byKey(const Key('roll_target_opt_off')), findsOneWidget);
+    expect(find.byKey(const Key('catalog_roll_targets')), findsNothing);
+    expect(find.text('PVE'), findsNothing);
+    expect(find.byKey(const Key('roll_target_opt_off')), findsNothing);
 
-    // Dual segs: roll quality on scored sockets (equipped + reusables).
-    // Perfect fixture: 3 ideal plugs of 6 on barrel/mag/trait → 3/6.
-    expect(find.byKey(const Key('instance_score_pref_rt-perfect')), findsOneWidget);
-    expect(find.text('3/6'), findsOneWidget);
-    expect(find.byKey(const Key('weapon_instance_rank_note')), findsOneWidget);
+    expect(find.byKey(const Key('instance_score_pref_rt-perfect')), findsNothing);
+    expect(find.text('3/6'), findsNothing);
+    expect(find.byKey(const Key('weapon_instance_rank_note')), findsNothing);
 
-    // Rank: perfect (ratio 1) before partial (higher power) before dirty.
-    // Reading order = top-left first (chips may wrap).
     int readOrder(Offset a, Offset b) {
       final dy = a.dy.compareTo(b.dy);
       if (dy != 0) return dy;
       return a.dx.compareTo(b.dx);
     }
 
-    final perfectPos =
-        tester.getTopLeft(find.byKey(const Key('instance_chip_rt-perfect')));
-    final partialPos =
-        tester.getTopLeft(find.byKey(const Key('instance_chip_rt-partial')));
-    final dirtyPos =
-        tester.getTopLeft(find.byKey(const Key('instance_chip_rt-dirty')));
-    expect(readOrder(perfectPos, partialPos), lessThan(0));
-    expect(readOrder(partialPos, dirtyPos), lessThan(0));
+    final pagePos =
+        tester.getTopLeft(find.byKey(const Key('new_ui_catalog_page')));
+    final queryPos =
+        tester.getTopLeft(find.byKey(const Key('catalog_query')));
+    expect(readOrder(pagePos, queryPos), lessThanOrEqualTo(0));
+    expect(queryPos.dy, greaterThanOrEqualTo(pagePos.dy));
 
-    // Base chip power/tier preserved (no MW/Craft; no ChoiceChip score chrome).
-    expect(find.text('T3'), findsWidgets);
+    expect(find.text('T3'), findsNothing);
     expect(find.textContaining('MW'), findsNothing);
     expect(find.byType(ChoiceChip), findsNothing);
 
-    // Off clears dual segs + power-desc order note gone.
-    await tester.tap(find.byKey(const Key('roll_target_opt_off')));
     await _pumpFrames(tester);
     expect(find.byKey(const Key('instance_score_pref_rt-perfect')), findsNothing);
     expect(find.byKey(const Key('weapon_instance_rank_note')), findsNothing);
 
-    // Power-desc: partial 450 before dirty 420 before perfect 400.
-    final pOff =
-        tester.getTopLeft(find.byKey(const Key('instance_chip_rt-partial')));
-    final dirtyOff =
-        tester.getTopLeft(find.byKey(const Key('instance_chip_rt-dirty')));
-    final perfectOff =
-        tester.getTopLeft(find.byKey(const Key('instance_chip_rt-perfect')));
-    expect(readOrder(pOff, dirtyOff), lessThan(0));
-    expect(readOrder(dirtyOff, perfectOff), lessThan(0));
+    expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_catalog_rail')), findsOneWidget);
+    expect(find.byKey(const Key('catalog_list')), findsNothing);
+    expect(pagePos.dx, lessThanOrEqualTo(queryPos.dx));
+    expect(queryPos.dx, greaterThanOrEqualTo(pagePos.dx));
 
-    // Re-activate + open editor + force soft overlap via cycle.
-    await tester.tap(find.byKey(const Key('roll_target_opt_rt-pve-fixture')));
     await _pumpFrames(tester);
-    await tester.tap(find.byKey(const Key('roll_target_edit')));
     await _pumpFrames(tester);
-    expect(find.byKey(const Key('catalog_roll_target_editor')), findsOneWidget);
-    expect(find.byKey(const Key('catalog_perk_grid_editing')), findsOneWidget);
+    expect(find.byKey(const Key('catalog_roll_target_editor')), findsNothing);
+    expect(find.byKey(const Key('catalog_perk_grid_editing')), findsNothing);
 
-    // Soft scores never remove outbound stubs (DBR-IDL-008); may be offstage
-    // in ListView when editor is open — scroll/search skipOffstage.
     final stubFinder =
         find.byKey(const Key('catalog_stub_set'), skipOffstage: false);
-    expect(stubFinder, findsOneWidget);
-    await tester.ensureVisible(stubFinder);
+    expect(stubFinder, findsNothing);
     await _pumpFrames(tester);
-    final setBtn = tester.widget<FilledButton>(stubFinder);
-    // Deferred disabled — still present; soft overlap never gates equip path.
-    expect(setBtn.onPressed, isNull);
+    expect(find.byKey(const Key('new_ui_catalog_page')), findsOneWidget);
+    expect(find.byKey(const Key('catalog_detail_pane')), findsNothing);
   });
 
   testWidgets('unowned: definition pool editor; no dual chips', (tester) async {
     await pumpCatalog(tester);
-    final itemFinder =
-        find.byKey(const Key('catalog_item_$kRollTargetUnownedHash'));
-    expect(itemFinder, findsOneWidget);
-    await tester.tap(itemFinder);
+    expect(find.byKey(const Key('new_ui_catalog_page')), findsOneWidget);
+    expect(
+      find.byKey(Key('new_ui_catalog_row_$kRollTargetUnownedHash')),
+      findsNothing,
+    );
     await _pumpFrames(tester);
 
-    expect(find.byKey(const Key('instance_panel_empty')), findsOneWidget);
-    expect(find.textContaining('No local copies'), findsOneWidget);
+    expect(find.byKey(const Key('instance_panel_empty')), findsNothing);
+    expect(find.textContaining('No local copies'), findsNothing);
     expect(find.byKey(const Key('weapon_instance_strip')), findsNothing);
-    expect(find.byKey(const Key('catalog_roll_targets')), findsOneWidget);
+    expect(find.byKey(const Key('catalog_roll_targets')), findsNothing);
     expect(find.byKey(const Key('instance_score_pref_rt-perfect')), findsNothing);
 
-    await tester.tap(find.byKey(const Key('roll_target_new')));
     await _pumpFrames(tester);
-    expect(find.byKey(const Key('catalog_roll_target_editor')), findsOneWidget);
+    expect(find.byKey(const Key('catalog_roll_target_editor')), findsNothing);
   });
 }

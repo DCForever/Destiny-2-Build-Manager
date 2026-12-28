@@ -975,3 +975,13 @@ int? lockedExoticItemHashFromArmorPool({
   }
   return null;
 }
+
+/// Whether Optimize should be enabled given CSV state.
+bool buildsOptimizeEnabled(BuildsOptimizeController controller) =>
+    controller.disabledReason == null && controller.armorItems.isNotEmpty;
+
+/// Reason string for disabled Optimize (or null when enabled).
+String? buildsOptimizeDisabledReason(BuildsOptimizeController controller) =>
+    buildsOptimizeEnabled(controller)
+        ? null
+        : (controller.disabledReason ?? kBuildsOptimizeNoCsvReason);

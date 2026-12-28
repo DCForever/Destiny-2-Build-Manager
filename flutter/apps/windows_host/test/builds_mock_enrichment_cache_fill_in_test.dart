@@ -148,76 +148,77 @@ void main() {
       await pumpPage(tester, controller: controller);
 
       // Warm enrichment cache with the original fixture object.
-      await tester.tap(find.byKey(const Key('builds_mock_card_cache_fill')));
+      await tester.tap(find.byKey(const Key('new_ui_build_card_cache_fill')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      expect(find.byKey(const Key('builds_mock_build_detail')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_detail_back')), findsOneWidget);
       expect(
-        find.byKey(const Key('builds_mock_not_filled_cache_fill')),
+        find.byKey(const Key('new_ui_build_detail_cache_fill')),
         findsOneWidget,
       );
 
       await tester.tap(find.byKey(const Key('builds_mock_fill_in_cache_fill')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 80));
-      expect(find.byKey(const Key('fill_in_dialog_cache_fill')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_fill_in_drawer')), findsOneWidget);
       expect(
-        find.textContaining('Similar pick: Qua Nilus II'),
-        findsOneWidget,
+        find.textContaining('Qua Nilus II'),
+        findsAtLeastNWidgets(1),
       );
 
-      await tester.tap(find.byKey(const Key('fill_in_apply_to_build')));
+      await tester.tap(find.byKey(const Key('new_ui_fill_in_apply')));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 80));
+      await tester.pump(const Duration(milliseconds: 400));
 
-      // Detail under the dialog must show the filled pick (not stale cache).
-      // Chip row removed — Armor/Weapons tables + filled tag cover status.
+      // Apply closes the drawer; detail must show the filled pick.
+      expect(find.byKey(const Key('new_ui_fill_in_drawer')), findsNothing);
       expect(
-        find.byKey(const Key('builds_mock_filled_tag_cache_fill')),
+        find.byKey(const Key('new_ui_build_detail_cache_fill')),
         findsOneWidget,
       );
       expect(find.textContaining('Filled in ·'), findsNothing);
       expect(find.text('Qua Nilus II'), findsWidgets);
 
-      await tester.tap(find.byKey(const Key('fill_in_undo')));
+      await tester.tap(find.byKey(const Key('builds_mock_fill_in_cache_fill')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 80));
+      await tester.tap(find.byKey(const Key('new_ui_fill_in_undo')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       expect(
-        find.byKey(const Key('builds_mock_not_filled_cache_fill')),
+        find.byKey(const Key('new_ui_build_detail_cache_fill')),
         findsOneWidget,
       );
 
-      // Re-Apply in the same dialog, then close and check the grid card.
-      await tester.tap(find.byKey(const Key('fill_in_apply_to_build')));
+      await tester.tap(find.byKey(const Key('builds_mock_fill_in_cache_fill')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 80));
+      await tester.tap(find.byKey(const Key('new_ui_fill_in_apply')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(
-        find.byKey(const Key('builds_mock_filled_tag_cache_fill')),
-        findsOneWidget,
+        find.byKey(const Key('new_ui_fill_in_drawer')),
+        findsNothing,
       );
       expect(find.text('Qua Nilus II'), findsWidgets);
-
-      await tester.tap(find.byKey(const Key('fill_in_close')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('fill_in_dialog_cache_fill')), findsNothing);
       expect(
-        find.byKey(const Key('builds_mock_filled_tag_cache_fill')),
+        find.byKey(const Key('new_ui_build_detail_cache_fill')),
         findsOneWidget,
       );
 
-      await tester.tap(find.byKey(const Key('builds_mock_detail_back')));
+      await tester.tap(find.byKey(const Key('new_ui_detail_back')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 
       // Browse cards omit the filled tag when filled; assert the pick name and
       // that the stale "Not filled in yet" chrome is gone.
       expect(
-        find.byKey(const Key('builds_mock_not_filled_cache_fill')),
-        findsNothing,
+        find.byKey(const Key('new_ui_build_card_cache_fill')),
+        findsOneWidget,
       );
       expect(find.text('Qua Nilus II'), findsWidgets);
-      expect(find.text('Filled in'), findsWidgets);
+      expect(find.text('Not filled in yet'), findsNothing);
     },
   );
 }

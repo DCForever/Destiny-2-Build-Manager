@@ -153,7 +153,6 @@ void main() {
   Future<void> pumpPage(
     WidgetTester tester, {
     required BuildsMockController controller,
-    required bool newUiEnabled,
     required WornLoadout worn,
     required List<String> equipCalls,
     ApplyLogStoreApi Function(StorageRoot root)? applyLogFactory,
@@ -190,7 +189,6 @@ void main() {
           body: BuildsMockPage(
             controller: controller,
             storageRoot: storageRootOverride ?? root,
-            newUiEnabled: newUiEnabled,
             initialFillInPlansForTest: {build.id: savedPlan},
             backupStoreFactoryForTest: (_) => memoryBackupStore,
             applyLogStoreFactoryForTest:
@@ -285,8 +283,7 @@ void main() {
     await pumpPage(
       tester,
       controller: controller,
-      newUiEnabled: true,
-      worn: _wornUnsaved(),
+            worn: _wornUnsaved(),
       equipCalls: equips,
     );
 
@@ -362,8 +359,7 @@ void main() {
     await pumpPage(
       tester,
       controller: controller,
-      newUiEnabled: true,
-      worn: _wornUnsaved(),
+            worn: _wornUnsaved(),
       equipCalls: equips,
     );
 
@@ -398,8 +394,7 @@ void main() {
     await pumpPage(
       tester,
       controller: controller,
-      newUiEnabled: true,
-      worn: _wornUnsaved(),
+            worn: _wornUnsaved(),
       equipCalls: equips,
     );
 
@@ -434,7 +429,9 @@ void main() {
     );
   });
 
-  testWidgets('toggle off writes no log file', (tester) async {
+  testWidgets('always-on New UI writes the apply log after the backup gate', (
+    tester,
+  ) async {
     final build = _synthBuild(
       id: 'log-off',
       subclass: 'Prismatic',
@@ -454,12 +451,11 @@ void main() {
     await pumpPage(
       tester,
       controller: controller,
-      newUiEnabled: false,
       worn: _wornUnsaved(),
       equipCalls: equips,
       applyLogFactory: (r) {
         applyLogFactoryCalls += 1;
-        return ApplyLogStore(root: r);
+        return memoryApplyLog;
       },
     );
 
@@ -469,7 +465,7 @@ void main() {
     await flushIo(tester);
     await tester.pump(const Duration(milliseconds: 50));
 
-    // BUG-20261224-013: OFF path now shows the worn-gear backup gate.
+    // BUG-20261224-013: Apply shows the worn-gear backup gate.
     expect(find.byKey(const Key('new_ui_apply_backup_prompt')), findsOneWidget);
     await tester.tap(
       find.byKey(const Key('new_ui_apply_backup_prompt_without')),
@@ -481,20 +477,22 @@ void main() {
     expect(
       equips,
       isNotEmpty,
-      reason: 'toggle OFF still runs legacy Apply equips after backup dismiss',
+      reason: 'Apply still runs equips after backup dismiss',
     );
-    expect(applyLogFactoryCalls, 0);
-    final offLog = await memoryApplyLog.loadAll();
+    expect(applyLogFactoryCalls, greaterThan(0));
+    final log = await memoryApplyLog.loadAll();
     expect(
-      offLog.length,
-      0,
-      reason: 'toggle OFF never appends to the apply log store',
+      log.length,
+      1,
+      reason: 'always-on New UI appends to the apply log store',
     );
-    expect(find.byKey(const Key('new_ui_recent_applies')), findsNothing);
+    controller.closeBuildDetail();
+    await tester.pump();
+    expect(find.byKey(const Key('new_ui_recent_applies')), findsOneWidget);
     expect(
       File(root.applyLogPath).existsSync(),
       isFalse,
-      reason: 'toggle OFF must not create apply_log.json on disk',
+      reason: 'in-memory apply log factory does not write apply_log.json',
     );
     final buildsListing = Directory(root.buildsDir).existsSync()
         ? Directory(root.buildsDir)
@@ -505,7 +503,7 @@ void main() {
     expect(
       buildsListing.contains('apply_log.json'),
       isFalse,
-      reason: 'builds dir listing must not include apply_log.json when toggle OFF',
+      reason: 'in-memory apply log factory leaves the builds dir without apply_log.json',
     );
   });
 
@@ -558,8 +556,7 @@ void main() {
     await pumpPage(
       tester,
       controller: controller,
-      newUiEnabled: true,
-      worn: _wornUnsaved(),
+            worn: _wornUnsaved(),
       equipCalls: equips,
       applyLogFactory: (_) => throwingLog,
     );
@@ -611,8 +608,7 @@ void main() {
     await pumpPage(
       tester,
       controller: controller,
-      newUiEnabled: true,
-      worn: _wornUnsaved(),
+            worn: _wornUnsaved(),
       equipCalls: <String>[],
     );
     await applyWithoutBackup(tester, build.id);

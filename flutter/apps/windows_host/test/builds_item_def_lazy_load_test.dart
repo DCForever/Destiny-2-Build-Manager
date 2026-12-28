@@ -275,8 +275,8 @@ void main() {
         0,
         reason: 'Opening Builds list must not load DestinyInventoryItemDefinition',
       );
-      expect(find.byKey(const Key('builds_mock_card_lazy029')), findsWidgets);
-      expect(find.byKey(const Key('builds_mock_build_detail')), findsNothing);
+      expect(find.byKey(const Key('new_ui_build_card_lazy029')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_detail_back')), findsNothing);
     },
   );
 
@@ -399,7 +399,7 @@ void main() {
         reason: 'setup: list path has no plug strip yet',
       );
 
-      await tester.tap(find.byKey(const Key('builds_mock_card_lazy029')).first);
+      await tester.tap(find.byKey(const Key('new_ui_build_card_lazy029')).first);
       await _pumpSettle(tester);
 
       expect(
@@ -407,8 +407,8 @@ void main() {
         1,
         reason: 'build-detail option (a) loads item defs once via shared Future',
       );
-      expect(find.byKey(const Key('builds_mock_build_detail')), findsOneWidget);
-      expect(find.byKey(const Key('builds_mock_stats_row')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_detail_back')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_stats_panel')), findsOneWidget);
 
       expect(
         optimize.armorItems.first.statValues[ArmorStatName.weapons],
@@ -420,14 +420,14 @@ void main() {
         expected[ArmorStatName.melee],
       );
 
-      final statsRow = find.byKey(const Key('builds_mock_stats_row'));
+      final statsRow = find.byKey(const Key('new_ui_stats_panel'));
       expect(
-        find.descendant(of: statsRow, matching: find.text('20')),
+        find.descendant(of: statsRow, matching: find.textContaining('20 /')),
         findsWidgets,
         reason: 'displayed Weapons must be adjusted 20 (main parity)',
       );
       expect(
-        find.descendant(of: statsRow, matching: find.text('30')),
+        find.descendant(of: statsRow, matching: find.textContaining('30 /')),
         findsNothing,
         reason: 'unadjusted live Weapons 30 must not remain on detail',
       );
@@ -556,7 +556,7 @@ void main() {
       await tester.pump();
 
       // First detail open: load fails; resolver stays unset.
-      await tester.tap(find.byKey(const Key('builds_mock_card_lazy029')).first);
+      await tester.tap(find.byKey(const Key('new_ui_build_card_lazy029')).first);
       await _pumpSettle(tester);
       expect(tracking.destinyInventoryItemDefinitionLoads, 1);
       expect(optimize.armorPoolPlugResolver, isNull);

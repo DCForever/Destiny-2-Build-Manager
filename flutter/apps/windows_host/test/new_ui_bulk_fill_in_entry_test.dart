@@ -152,7 +152,6 @@ void main() {
             // On-open recheck reads settings file (default OFF); keep ON for
             // this New UI entry proof.
             bulkFillInEnabledRecheck: () async => true,
-            newUiEnabled: true,
             fillInCacheLoader: () async =>
                 FillInCacheLoadResult.ok(_richInventory()),
           ),
@@ -198,7 +197,6 @@ void main() {
         home: BuildsMockPage(
           controller: controller,
           bulkFillInEnabled: false,
-          newUiEnabled: true,
         ),
       ),
     );

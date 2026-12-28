@@ -85,7 +85,7 @@ void main() {
         navIndex: Destiny2WindowsAppNav.builds,
       );
       await settleForGolden(tester);
-      expect(find.text('Showing 15 of 15 builds'), findsOneWidget);
+      expect(find.text('15 of 15'), findsOneWidget);
       await expectGolden(
         tester,
         find.byType(MaterialApp),
@@ -100,10 +100,10 @@ void main() {
         size: kUiPolishDesktop,
         navIndex: Destiny2WindowsAppNav.builds,
       );
-      await tester.tap(find.byKey(const Key('builds_mock_card_b01')).first);
+      await tester.tap(find.byKey(const Key('new_ui_build_card_b01')).first);
       await pumpFrames(tester);
       await settleForGolden(tester);
-      expect(find.byKey(const Key('builds_mock_build_detail')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_detail_back')), findsOneWidget);
       await expectGolden(
         tester,
         find.byType(MaterialApp),
@@ -190,7 +190,7 @@ void main() {
         size: kUiPolishNarrow,
         controller: BuildsMockController(),
       );
-      await tester.tap(find.byKey(const Key('builds_mock_card_b01')).first);
+      await tester.tap(find.byKey(const Key('new_ui_build_card_b01')).first);
       await pumpFrames(tester);
       await settleForGolden(tester);
       await expectGolden(
