@@ -92,79 +92,116 @@ class NewUiBuildCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(2),
             ),
             padding: const EdgeInsets.all(NewUiTokens.spaceMd),
-            // No in-card scroll viewport: mainAxisExtent must fit the full
-            // card (badge, wrapped chips, subclass pill). Scrolling hid the
-            // subclass pill as a bottom-edge sliver at 860.
-            child: Column(
-              mainAxisSize: MainAxisSize.max,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _Header(
-                  title: title,
-                  loadout: loadout,
-                  sourceLine: isBackup
-                      ? kAutoBackupSourceLine
-                      : derivedName.sourceName,
-                  status: status,
-                  compact: compact,
-                ),
-                const SizedBox(height: NewUiTokens.spaceXs),
-                NewUiExoticRow(
-                  armor: loadout.exoticArmor,
-                  weapon: loadout.exoticWeapon,
-                  armorIcon: exoticArmorIconPath,
-                  weaponIcon: exoticWeaponIconPath,
-                ),
-                if (!isBackup && loop.isNotEmpty) ...[
+            child: _BuildCardViewport(
+              child: Column(
+                mainAxisSize: MainAxisSize.max,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _Header(
+                    title: title,
+                    loadout: loadout,
+                    sourceLine: isBackup
+                        ? kAutoBackupSourceLine
+                        : derivedName.sourceName,
+                    status: status,
+                    compact: compact,
+                  ),
                   const SizedBox(height: NewUiTokens.spaceXs),
-                  Text(
-                    loop,
-                    key: Key('new_ui_loop_${loadout.id}'),
-                    maxLines: (loadout.buildId ?? '').isEmpty ? 2 : 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: tokens.muted,
-                      fontSize: 11,
-                      height: 1.25,
+                  NewUiExoticRow(
+                    armor: loadout.exoticArmor,
+                    weapon: loadout.exoticWeapon,
+                    armorIcon: exoticArmorIconPath,
+                    weaponIcon: exoticWeaponIconPath,
+                  ),
+                  if (!isBackup && loop.isNotEmpty) ...[
+                    const SizedBox(height: NewUiTokens.spaceXs),
+                    Text(
+                      loop,
+                      key: Key('new_ui_loop_${loadout.id}'),
+                      maxLines: (loadout.buildId ?? '').isEmpty ? 2 : 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: tokens.muted,
+                        fontSize: 11,
+                        height: 1.25,
+                      ),
                     ),
-                  ),
-                ],
-                if (bonuses.isNotEmpty) ...[
+                  ],
+                  if (bonuses.isNotEmpty) ...[
+                    const SizedBox(height: NewUiTokens.spaceXs),
+                    Wrap(
+                      spacing: NewUiTokens.spaceXs,
+                      runSpacing: NewUiTokens.spaceXs,
+                      children: [
+                        for (final b in bonuses)
+                          NewUiSetChip(label: '${b.pieces}pc ${b.setName}'),
+                      ],
+                    ),
+                  ],
+                  if (focus.isNotEmpty) ...[
+                    const SizedBox(height: NewUiTokens.spaceXs),
+                    Wrap(
+                      key: Key('new_ui_focus_row_${loadout.id}'),
+                      spacing: NewUiTokens.spaceXs,
+                      runSpacing: NewUiTokens.spaceXs,
+                      children: [
+                        for (final s in focus)
+                          NewUiFocusStatChip(
+                            label: s.label,
+                            value: s.value,
+                          ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: NewUiTokens.spaceXs),
-                  Wrap(
-                    spacing: NewUiTokens.spaceXs,
-                    runSpacing: NewUiTokens.spaceXs,
-                    children: [
-                      for (final b in bonuses)
-                        NewUiSetChip(label: '${b.pieces}pc ${b.setName}'),
-                    ],
+                  _Footer(
+                    loadout: loadout,
+                    sourceLine: sourceLine,
                   ),
                 ],
-                if (focus.isNotEmpty) ...[
-                  const SizedBox(height: NewUiTokens.spaceXs),
-                  Wrap(
-                    key: Key('new_ui_focus_row_${loadout.id}'),
-                    spacing: NewUiTokens.spaceXs,
-                    runSpacing: NewUiTokens.spaceXs,
-                    children: [
-                      for (final s in focus)
-                        NewUiFocusStatChip(
-                          label: s.label,
-                          value: s.value,
-                        ),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: NewUiTokens.spaceXs),
-                _Footer(
-                  loadout: loadout,
-                  sourceLine: sourceLine,
-                ),
-              ],
+              ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Scroll only for extreme short harness bounds (e.g. 120×90). Normal grid
+/// cells use [NewUiTokens.cardGridExtent] and must fit without scrolling —
+/// scrolling at design height clipped the subclass pill at 860.
+class _BuildCardViewport extends StatelessWidget {
+  const _BuildCardViewport({required this.child});
+
+  final Widget child;
+
+  /// Padding + border already consumed outside this [LayoutBuilder].
+  static const double _chromeInset = NewUiTokens.spaceMd * 2 + 2;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Compare against the *inner* design height — this builder sits inside
+        // card padding, so maxHeight is ~extent-18 on a normal grid cell.
+        final designInnerHeight = NewUiTokens.cardGridExtent - _chromeInset;
+        if (!constraints.hasBoundedHeight ||
+            constraints.maxHeight >= designInnerHeight - 0.5) {
+          return child;
+        }
+        // Extreme short cell: keep a min layout width for exotic rows, but
+        // never invent width wider than a grid cell that is already ≥240.
+        final width =
+            constraints.maxWidth < 240 ? 240.0 : constraints.maxWidth;
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(
+            width: width,
+            child: SingleChildScrollView(child: child),
+          ),
+        );
+      },
     );
   }
 }
