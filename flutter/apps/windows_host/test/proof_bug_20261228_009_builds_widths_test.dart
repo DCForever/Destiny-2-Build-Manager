@@ -1,7 +1,13 @@
 /// Proof captures for BUG-20261228-009 — Builds list at 1280 / 860 / 412.
 /// Lives on proof/bug-20261228-009 only (not the fix PR).
+///
+/// Uses the Inter FontLoader harness (#217 / #221) so flutter_tester renders
+/// readable glyphs instead of Ahem blocks.
 @Tags(['ui_polish_golden'])
 library;
+
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
 import 'package:destiny2_windows_host/builds_mock/builds_mock_controller.dart';
@@ -12,7 +18,39 @@ import 'package:destiny2_windows_host/new_ui/shell/new_ui_shell.dart';
 import 'package:destiny2_windows_host/new_ui/theme/new_ui_tokens.dart';
 import 'package:destiny2_windows_host/theme/flap_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+/// Load Inter / mono / icons the way #221 proof and a11y tests do.
+Future<void> _loadInterFontLoader(WidgetTester tester) async {
+  GoogleFonts.config.allowRuntimeFetching = false;
+  final gf = '${Directory.current.path}/assets/google_fonts';
+  Future<void> load(String family, String path) async {
+    final loader = FontLoader(family);
+    final bytes = await tester.runAsync(() => File(path).readAsBytes());
+    loader.addFont(Future.value(ByteData.view(bytes!.buffer)));
+    await loader.load();
+  }
+
+  await load('Inter_regular', '$gf/Inter-Regular.ttf');
+  await load('Inter_500', '$gf/Inter-Medium.ttf');
+  // Also register as plain Inter / Roboto so bare TextStyle inherits readable
+  // glyphs (card chrome often omits fontFamily and would otherwise paint Ahem).
+  await load('Inter', '$gf/Inter-Regular.ttf');
+  await load('Roboto', '$gf/Inter-Regular.ttf');
+  await load('monospace', '$gf/JetBrainsMono-Regular.ttf');
+  await load('JetBrains Mono', '$gf/JetBrainsMono-Regular.ttf');
+  final iconsPath =
+      '/opt/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf';
+  if (File(iconsPath).existsSync()) {
+    await load('MaterialIcons', iconsPath);
+  }
+  // Warm neonBody / neonMono family resolution.
+  neonBody(color: const Color(0xFFFFFFFF), fontSize: 12);
+  neonMono(color: const Color(0xFFFFFFFF), fontSize: 12);
+  await GoogleFonts.pendingFonts();
+}
 
 MockBuild _synth({
   required String id,
@@ -130,6 +168,8 @@ BuildsMockController _warlockController() {
 }
 
 Future<void> _pump(WidgetTester tester, Size size) async {
+  await _loadInterFontLoader(tester);
+
   final binding = tester.binding;
   await binding.setSurfaceSize(size);
   binding.platformDispatcher.views.first.devicePixelRatio = 1.0;
@@ -139,14 +179,16 @@ Future<void> _pump(WidgetTester tester, Size size) async {
 
   final base = buildFlapTheme(brightness: Brightness.dark);
   final flap = base.extension<FlapPalette>()!;
+  final interTheme = base.textTheme.apply(fontFamily: 'Inter_regular');
   final theme = ThemeData(
     useMaterial3: base.useMaterial3,
     brightness: Brightness.dark,
     colorScheme: base.colorScheme,
     scaffoldBackgroundColor: base.scaffoldBackgroundColor,
     appBarTheme: base.appBarTheme,
-    textTheme: base.textTheme,
-    primaryTextTheme: base.primaryTextTheme,
+    fontFamily: 'Inter_regular',
+    textTheme: interTheme,
+    primaryTextTheme: interTheme,
     splashFactory: NoSplash.splashFactory,
     extensions: <ThemeExtension<dynamic>>[flap, NewUiTokens.dark],
   );
@@ -169,6 +211,8 @@ Future<void> _pump(WidgetTester tester, Size size) async {
     ),
   );
   await tester.pump();
+  await GoogleFonts.pendingFonts();
+  await tester.pump();
   await tester.pump(const Duration(milliseconds: 50));
 }
 
@@ -179,6 +223,15 @@ void main() {
     testWidgets('proof builds list w$width', (tester) async {
       await _pump(tester, Size(width, 900));
       expect(find.byKey(const Key('new_ui_builds_workspace')), findsOneWidget);
+      // Sanity: Inter metrics, not Ahem tofu (Inter "Any"/"Builds" is narrower).
+      final buildsLabel = find.text('Builds');
+      expect(buildsLabel, findsWidgets);
+      final labelWidth = tester.getSize(buildsLabel.first).width;
+      expect(
+        labelWidth,
+        lessThan(80),
+        reason: 'Inter "Builds" should be narrower than Ahem blocks',
+      );
       final name = width == 412
           ? 'builds_w412'
           : width == 860
