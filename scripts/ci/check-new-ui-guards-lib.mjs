@@ -43,6 +43,8 @@ export const NEW_UI_OUTSIDE_ALLOWLIST = [
   "flutter/apps/windows_host/lib/builds_mock/builds_mock_logic.dart",
   "flutter/apps/windows_host/lib/builds_mock/builds_mock_matrix.dart",
   "flutter/apps/windows_host/lib/builds_mock/builds_mock_models.dart",
+  // Live optimize controller (still imported by New UI detail / armor pool).
+  "flutter/apps/windows_host/lib/optimize/builds_optimize_controller.dart",
   "flutter/packages/domain/lib/src/warlock_matrix/parse_warlock_matrix.dart",
   "flutter/packages/domain/lib/src/warlock_matrix/warlock_matrix_build.dart",
   // DIM share URL unify (FEAT-20261224-014): domain allowlist/parser + callers

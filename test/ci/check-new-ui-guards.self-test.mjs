@@ -88,6 +88,25 @@ ok("allowlist rejects legacy builds_mock *_card.dart widgets", () => {
   }
 });
 
+ok("allowlist accepts live builds_optimize_controller.dart", () => {
+  const path =
+    "flutter/apps/windows_host/lib/optimize/builds_optimize_controller.dart";
+  if (!isAllowedOutsideNewUi(path)) {
+    throw new Error(
+      "builds_optimize_controller.dart is still live (New UI detail/pool) and must stay allowlisted",
+    );
+  }
+  if (!NEW_UI_OUTSIDE_ALLOWLIST.includes(path)) {
+    throw new Error("controller must be an explicit NEW_UI_OUTSIDE_ALLOWLIST entry");
+  }
+  const v = findBoundaryViolations([path]);
+  if (v.includes(path)) {
+    throw new Error(
+      `editing builds_optimize_controller.dart must be allowed; got ${JSON.stringify(v)}`,
+    );
+  }
+});
+
 ok("boundary flags re-added deleted legacy production paths", () => {
   const readded = [
     "flutter/apps/windows_host/lib/builds_mock/builds_mock_loadout_card.dart",
@@ -96,7 +115,6 @@ ok("boundary flags re-added deleted legacy production paths", () => {
     "flutter/apps/windows_host/lib/optimize/builds_armor_pool_panel.dart",
     "flutter/apps/windows_host/lib/optimize/builds_optimize_results_panel.dart",
     "flutter/apps/windows_host/lib/optimize/builds_weapon_optimize_results_panel.dart",
-    "flutter/apps/windows_host/lib/optimize/builds_optimize_controller.dart",
   ];
   const v = findBoundaryViolations(readded);
   for (const path of readded) {
