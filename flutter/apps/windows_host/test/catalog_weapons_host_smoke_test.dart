@@ -355,7 +355,7 @@ void main() {
         expect(find.byKey(const Key('new_ui_catalog_chips')), findsOneWidget);
         // New UI Catalog lists owned armor when signed in; weapons stay hidden.
         expect(itemKey(92001), findsOneWidget);
-        expect(find.text('Smoke Owned Helm'), findsWidgets);
+        expect(find.text('Smoke Owned Helm'), findsOneWidget);
         expect(itemKey(92002), findsNothing);
         expect(itemKey(kResidualEnhancedWeaponHash), findsNothing);
         expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
@@ -370,7 +370,7 @@ void main() {
         await expectResidualNewUi(tester);
         // New UI Catalog lists owned armor when signed in; weapons stay hidden.
         expect(itemKey(92001), findsOneWidget);
-        expect(find.text('Smoke Owned Helm'), findsWidgets);
+        expect(find.text('Smoke Owned Helm'), findsOneWidget);
         expect(itemKey(92002), findsNothing);
         expect(itemKey(kResidualEnhancedWeaponHash), findsNothing);
         expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
@@ -385,7 +385,7 @@ void main() {
         await expectResidualNewUi(tester);
         // New UI Catalog lists owned armor when signed in; weapons stay hidden.
         expect(itemKey(92001), findsOneWidget);
-        expect(find.text('Smoke Owned Helm'), findsWidgets);
+        expect(find.text('Smoke Owned Helm'), findsOneWidget);
         expect(itemKey(92002), findsNothing);
         expect(itemKey(kResidualEnhancedWeaponHash), findsNothing);
         expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
@@ -400,7 +400,7 @@ void main() {
         await expectResidualNewUi(tester);
         // New UI Catalog lists owned armor when signed in; weapons stay hidden.
         expect(itemKey(92001), findsOneWidget);
-        expect(find.text('Smoke Owned Helm'), findsWidgets);
+        expect(find.text('Smoke Owned Helm'), findsOneWidget);
         expect(itemKey(92002), findsNothing);
         expect(itemKey(kResidualEnhancedWeaponHash), findsNothing);
         expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
@@ -415,7 +415,7 @@ void main() {
         await expectResidualNewUi(tester);
         // New UI Catalog lists owned armor when signed in; weapons stay hidden.
         expect(itemKey(92001), findsOneWidget);
-        expect(find.text('Smoke Owned Helm'), findsWidgets);
+        expect(find.text('Smoke Owned Helm'), findsOneWidget);
         expect(itemKey(92002), findsNothing);
         expect(itemKey(kResidualEnhancedWeaponHash), findsNothing);
         expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
@@ -430,7 +430,7 @@ void main() {
         await expectResidualNewUi(tester);
         // New UI Catalog lists owned armor when signed in; weapons stay hidden.
         expect(itemKey(92001), findsOneWidget);
-        expect(find.text('Smoke Owned Helm'), findsWidgets);
+        expect(find.text('Smoke Owned Helm'), findsOneWidget);
         expect(itemKey(92002), findsNothing);
         expect(itemKey(kResidualEnhancedWeaponHash), findsNothing);
         expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
@@ -445,7 +445,7 @@ void main() {
         await expectResidualNewUi(tester);
         // New UI Catalog lists owned armor when signed in; weapons stay hidden.
         expect(itemKey(92001), findsOneWidget);
-        expect(find.text('Smoke Owned Helm'), findsWidgets);
+        expect(find.text('Smoke Owned Helm'), findsOneWidget);
         expect(itemKey(92002), findsNothing);
         expect(itemKey(kResidualEnhancedWeaponHash), findsNothing);
         expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
@@ -460,7 +460,7 @@ void main() {
         await expectResidualNewUi(tester);
         // New UI Catalog lists owned armor when signed in; weapons stay hidden.
         expect(itemKey(92001), findsOneWidget);
-        expect(find.text('Smoke Owned Helm'), findsWidgets);
+        expect(find.text('Smoke Owned Helm'), findsOneWidget);
         expect(itemKey(92002), findsNothing);
         expect(itemKey(kResidualEnhancedWeaponHash), findsNothing);
         expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
@@ -475,7 +475,7 @@ void main() {
         await expectResidualNewUi(tester);
         // New UI Catalog lists owned armor when signed in; weapons stay hidden.
         expect(itemKey(92001), findsOneWidget);
-        expect(find.text('Smoke Owned Helm'), findsWidgets);
+        expect(find.text('Smoke Owned Helm'), findsOneWidget);
         expect(itemKey(92002), findsNothing);
         expect(itemKey(kResidualEnhancedWeaponHash), findsNothing);
         expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
@@ -490,7 +490,7 @@ void main() {
         await expectResidualNewUi(tester);
         // New UI Catalog lists owned armor when signed in; weapons stay hidden.
         expect(itemKey(92001), findsOneWidget);
-        expect(find.text('Smoke Owned Helm'), findsWidgets);
+        expect(find.text('Smoke Owned Helm'), findsOneWidget);
         expect(itemKey(92002), findsNothing);
         expect(itemKey(kResidualEnhancedWeaponHash), findsNothing);
         expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
@@ -505,7 +505,7 @@ void main() {
         await expectResidualNewUi(tester);
         // New UI Catalog lists owned armor when signed in; weapons stay hidden.
         expect(itemKey(92001), findsOneWidget);
-        expect(find.text('Smoke Owned Helm'), findsWidgets);
+        expect(find.text('Smoke Owned Helm'), findsOneWidget);
         expect(itemKey(92002), findsNothing);
         expect(itemKey(kResidualEnhancedWeaponHash), findsNothing);
         expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
@@ -520,7 +520,7 @@ void main() {
         await expectResidualNewUi(tester);
         // New UI Catalog lists owned armor when signed in; weapons stay hidden.
         expect(itemKey(92001), findsOneWidget);
-        expect(find.text('Smoke Owned Helm'), findsWidgets);
+        expect(find.text('Smoke Owned Helm'), findsOneWidget);
         expect(itemKey(92002), findsNothing);
         expect(itemKey(kResidualEnhancedWeaponHash), findsNothing);
         expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
@@ -535,7 +535,7 @@ void main() {
         await expectResidualNewUi(tester);
         // New UI Catalog lists owned armor when signed in; weapons stay hidden.
         expect(itemKey(92001), findsOneWidget);
-        expect(find.text('Smoke Owned Helm'), findsWidgets);
+        expect(find.text('Smoke Owned Helm'), findsOneWidget);
         expect(itemKey(92002), findsNothing);
         expect(itemKey(kResidualEnhancedWeaponHash), findsNothing);
         expect(find.byKey(const Key('new_ui_catalog_table')), findsOneWidget);
