@@ -15,10 +15,14 @@ import {
   findUnreachableAssertLineRanges,
   findTautologicalAssertsInSource,
   isCiGatePath,
+  joinExpectCallLines,
   parseCallAssignment,
   parseLiteralAssignment,
   resolveBase,
 } from "../../scripts/ci/check-weakened-tests-lib.mjs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 function ok(name, fn) {
   fn();
@@ -1934,6 +1938,61 @@ ok("ghost findsNothing literal absent from lib/fixtures is padding", () => {
   }
 });
 
+ok("multi-line ghost findsNothing expect is padding", () => {
+  const diff = [
+    "diff --git a/flutter/apps/windows_host/test/catalog_weapons_host_smoke_test.dart b/flutter/apps/windows_host/test/catalog_weapons_host_smoke_test.dart",
+    "--- a/flutter/apps/windows_host/test/catalog_weapons_host_smoke_test.dart",
+    "+++ b/flutter/apps/windows_host/test/catalog_weapons_host_smoke_test.dart",
+    "@@ -1,0 +1,4 @@",
+    "+    expect(",
+    "+      find.text('weapons-smoke-anchor-multi-0'),",
+    "+      findsNothing,",
+    "+    );",
+  ].join("\n");
+  const hits = findAddedAssertLinesWithNumbers(diff);
+  if (
+    !hits.some((h) =>
+      /weapons-smoke-anchor-multi-0/.test(h.text) && /findsNothing/.test(h.text),
+    )
+  ) {
+    throw new Error(
+      `multi-line expect must be joined for ghost scan, got ${JSON.stringify(hits)}`,
+    );
+  }
+  const joined = joinExpectCallLines(
+    [
+      "    expect(",
+      "      find.text('weapons-smoke-anchor-multi-0'),",
+      "      findsNothing,",
+      "    );",
+    ],
+    0,
+  );
+  const direct = ghostFindsNothingLiteral(
+    joined,
+    "Edge Transit Catalog Sign in to see your owned armor.",
+  );
+  if (direct !== "weapons-smoke-anchor-multi-0") {
+    throw new Error(`expected multi-line ghost literal, got ${direct}`);
+  }
+  const f = analyzeWeakenedDiff(diff, [], {
+    literalCorpus: "Edge Transit Catalog Sign in to see your owned armor.",
+  });
+  if (
+    !f.some(
+      (x) =>
+        x.kind === "padding-assert" &&
+        String(x.detail).includes(
+          "ghost-findsNothing: weapons-smoke-anchor-multi-0",
+        ),
+    )
+  ) {
+    throw new Error(
+      `expected multi-line ghost findsNothing padding, got ${JSON.stringify(f)}`,
+    );
+  }
+});
+
 ok("findsNothing for a lib/fixture literal is not ghost padding", () => {
   const line = "expect(find.text('Edge Transit'), findsNothing);";
   const ghost = ghostFindsNothingLiteral(
@@ -1958,6 +2017,37 @@ ok("findsNothing for a lib/fixture literal is not ghost padding", () => {
   }
 });
 
+ok("findsNothing for test-only literal is not ghost when corpus includes tests", () => {
+  // Negative control: literals that live only in test data / fixtures must
+  // not be flagged once collectLiteralCorpus includes test sources.
+  const corpus = [
+    "enterText(..., 'zzz-no-match');",
+    "name: 'Smoke Owned Helm',",
+  ].join("\n");
+  for (const literal of ["zzz-no-match", "Smoke Owned Helm"]) {
+    const ghost = ghostFindsNothingLiteral(
+      `expect(find.text('${literal}'), findsNothing);`,
+      corpus,
+    );
+    if (ghost) {
+      throw new Error(`test-data literal ${literal} must not be ghost, got ${ghost}`);
+    }
+  }
+  const diff = [
+    "diff --git a/flutter/apps/windows_host/test/catalog_weapons_host_smoke_test.dart b/flutter/apps/windows_host/test/catalog_weapons_host_smoke_test.dart",
+    "--- a/flutter/apps/windows_host/test/catalog_weapons_host_smoke_test.dart",
+    "+++ b/flutter/apps/windows_host/test/catalog_weapons_host_smoke_test.dart",
+    "@@ -1,0 +1,1 @@",
+    "+    expect(find.text('Smoke Owned Helm'), findsNothing);",
+  ].join("\n");
+  const f = analyzeWeakenedDiff(diff, [], { literalCorpus: corpus });
+  if (f.some((x) => String(x.detail || "").includes("ghost-findsNothing"))) {
+    throw new Error(
+      `test-data findsNothing must not be ghost padding, got ${JSON.stringify(f)}`,
+    );
+  }
+});
+
 ok("deleted golden PNG is not a weakened test file", () => {
   const path =
     "flutter/apps/windows_host/test/goldens/ui_polish/shell_settings_desktop.png";
@@ -1973,9 +2063,39 @@ ok("deleted golden PNG is not a weakened test file", () => {
   }
 });
 
-ok("collectLiteralCorpus skips *_test.dart files", () => {
+ok("collectLiteralCorpus includes *_test.dart and fixtures", () => {
   if (typeof collectLiteralCorpus !== "function") {
     throw new Error("collectLiteralCorpus must be exported");
+  }
+  const root = mkdtempSync(join(tmpdir(), "ghost-corpus-"));
+  try {
+    const libDir = join(root, "lib");
+    const testDir = join(root, "test");
+    const fixtureDir = join(root, "test", "fixtures");
+    mkdirSync(libDir, { recursive: true });
+    mkdirSync(fixtureDir, { recursive: true });
+    writeFileSync(join(libDir, "product.dart"), "const kLib = 'from-lib';\n");
+    writeFileSync(
+      join(testDir, "smoke_test.dart"),
+      "const kTest = 'Smoke Owned Helm';\nconst kQuery = 'zzz-no-match';\n",
+    );
+    writeFileSync(
+      join(fixtureDir, "armor.json"),
+      '{"name":"fixture-helm"}\n',
+    );
+    const corpus = collectLiteralCorpus(root);
+    for (const needle of [
+      "from-lib",
+      "Smoke Owned Helm",
+      "zzz-no-match",
+      "fixture-helm",
+    ]) {
+      if (!corpus.includes(needle)) {
+        throw new Error(`corpus must include ${needle}`);
+      }
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
 

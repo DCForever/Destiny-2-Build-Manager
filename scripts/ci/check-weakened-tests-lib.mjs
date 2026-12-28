@@ -536,11 +536,36 @@ export function skippedRangeHasAsserts(src, range) {
  * Map unified-diff added lines that look like asserts to new-file line numbers.
  * @returns {{ path: string, line: number, text: string }[]}
  */
+/**
+ * Join a multi-line expect(...) starting at `start` in `lines` (full source
+ * lines, not diff prefixes). Stops when parentheses balance or after maxLines.
+ * @param {string[]} lines
+ * @param {number} start
+ * @param {number} [maxLines]
+ * @returns {string}
+ */
+export function joinExpectCallLines(lines, start, maxLines = 12) {
+  if (!Array.isArray(lines) || start < 0 || start >= lines.length) return "";
+  let chunk = String(lines[start] || "");
+  let end = start;
+  const limit = Math.max(1, maxLines);
+  while (end + 1 < lines.length && end - start < limit - 1) {
+    const opens = (chunk.match(/\(/g) || []).length;
+    const closes = (chunk.match(/\)/g) || []).length;
+    if (opens > 0 && closes >= opens) break;
+    end += 1;
+    chunk += `\n${lines[end]}`;
+  }
+  return chunk;
+}
+
 export function findAddedAssertLinesWithNumbers(diff) {
   const out = [];
   let cur = null;
   let newLine = 0;
-  for (const line of (diff || "").split("\n")) {
+  const raw = (diff || "").split("\n");
+  for (let i = 0; i < raw.length; i++) {
+    const line = raw[i];
     const file = line.match(/^diff --git a\/(.+) b\/(.+)$/);
     if (file) {
       cur = file[2];
@@ -556,7 +581,41 @@ export function findAddedAssertLinesWithNumbers(diff) {
     if (line.startsWith("+") && !line.startsWith("+++")) {
       const body = line.slice(1);
       if (ASSERT_RE.test(stripComments(body))) {
-        out.push({ path: cur, line: newLine, text: body });
+        // Capture the whole expect(...) even when find.text / findsNothing
+        // land on following added lines (ghost-findsNothing multi-line).
+        const spanBodies = [body];
+        let j = i + 1;
+        const balanced = (text) => {
+          const opens = (text.match(/\(/g) || []).length;
+          const closes = (text.match(/\)/g) || []).length;
+          return opens > 0 && closes >= opens;
+        };
+        let chunk = body;
+        while (
+          j < raw.length &&
+          spanBodies.length < 12 &&
+          !balanced(chunk)
+        ) {
+          const peek = raw[j];
+          if (peek.startsWith("diff --git ") || peek.startsWith("@@ ")) break;
+          if (peek.startsWith("-") && !peek.startsWith("---")) {
+            j += 1;
+            continue;
+          }
+          if (peek.startsWith("+") && !peek.startsWith("+++")) {
+            spanBodies.push(peek.slice(1));
+            chunk = joinExpectCallLines(spanBodies, 0, spanBodies.length);
+            j += 1;
+            continue;
+          }
+          // Context or other line between added lines: stop joining.
+          break;
+        }
+        out.push({
+          path: cur,
+          line: newLine,
+          text: chunk,
+        });
       }
       newLine += 1;
     } else if (line.startsWith("-") && !line.startsWith("---")) {
@@ -1302,14 +1361,17 @@ export function testImportsDeletedProduction(
   return false;
 }
 
+// Allow newlines/indent between expect( / find.text( / findsNothing so a
+// multi-line expect(...) call matches the same way as a single-line assert.
 const GHOST_FINDS_NOTHING_RE =
   /expect\s*\(\s*find\.text(?:Containing)?\s*\(\s*(['"])([^'"]+)\1\s*\)\s*,\s*findsNothing/;
 
 /**
- * Concatenate lib + non-test fixture sources so ghost findsNothing literals
- * can be checked against strings that actually exist in product/fixtures.
+ * Concatenate lib + test sources + fixture sources so ghost findsNothing
+ * literals can be checked against strings that exist in product code, tests,
+ * or fixtures (e.g. smoke-test owned names like 'Smoke Owned Helm').
  * @param {string} flutterRoot
- * @param {{ readFile?: (p: string, enc?: string) => string }} [opts]
+ * @param {{ readFile?: (p: string, enc?: string) => string, extraRoots?: string[] }} [opts]
  */
 export function collectLiteralCorpus(flutterRoot, opts = {}) {
   const readFile = opts.readFile || ((p) => readFileSync(p, "utf8"));
@@ -1336,7 +1398,8 @@ export function collectLiteralCorpus(flutterRoot, opts = {}) {
         walk(p);
         continue;
       }
-      if (/_test\.dart$/i.test(name)) continue;
+      // Include *_test.dart (test sources) and *fixture* files; skip goldens.
+      if (/\.png$/i.test(name)) continue;
       if (!/\.(dart|json|txt|md)$/i.test(name)) continue;
       try {
         chunks.push(readFile(p, "utf8"));
@@ -1346,12 +1409,16 @@ export function collectLiteralCorpus(flutterRoot, opts = {}) {
     }
   };
   walk(String(flutterRoot || "flutter").replace(/\\/g, "/"));
+  for (const root of opts.extraRoots || []) {
+    walk(String(root || "").replace(/\\/g, "/"));
+  }
   return chunks.join("\n");
 }
 
 /**
  * Added expect(find.text('literal'), findsNothing) whose literal is absent
- * from lib/fixtures is padding, not a real negative assert.
+ * from lib/test/fixtures is padding, not a real negative assert.
+ * Matches single-line and multi-line expect(...) forms.
  * @param {string} line
  * @param {string} corpus
  * @returns {string|null} literal when ghost
