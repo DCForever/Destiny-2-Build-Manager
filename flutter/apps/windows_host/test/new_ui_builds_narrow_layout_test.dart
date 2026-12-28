@@ -2,6 +2,9 @@
 /// stack card text one letter per line when the filter rail is present.
 library;
 
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
 import 'package:destiny2_windows_host/builds_mock/builds_mock_controller.dart';
 import 'package:destiny2_windows_host/builds_mock/builds_mock_fixture.dart';
@@ -11,10 +14,34 @@ import 'package:destiny2_windows_host/new_ui/shell/new_ui_shell.dart';
 import 'package:destiny2_windows_host/new_ui/theme/new_ui_tokens.dart';
 import 'package:destiny2_windows_host/theme/flap_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'support/ui_polish_golden_harness.dart';
+
+/// Inter metrics match the proof harness so 860 dual-pane height clipping
+/// (stacked badge + wrapped chips) is caught here, not only in screenshots.
+Future<void> _loadInterFonts(WidgetTester tester) async {
+  GoogleFonts.config.allowRuntimeFetching = false;
+  final gf = '${Directory.current.path}/assets/google_fonts';
+  Future<void> load(String family, String path) async {
+    final loader = FontLoader(family);
+    final bytes = await tester.runAsync(() => File(path).readAsBytes());
+    loader.addFont(Future.value(ByteData.view(bytes!.buffer)));
+    await loader.load();
+  }
+
+  await load('Inter_regular', '$gf/Inter-Regular.ttf');
+  await load('Inter_500', '$gf/Inter-Medium.ttf');
+  await load('Inter', '$gf/Inter-Regular.ttf');
+  await load('Roboto', '$gf/Inter-Regular.ttf');
+  await load('monospace', '$gf/JetBrainsMono-Regular.ttf');
+  await load('JetBrains Mono', '$gf/JetBrainsMono-Regular.ttf');
+  neonBody(color: const Color(0xFFFFFFFF), fontSize: 12);
+  neonMono(color: const Color(0xFFFFFFFF), fontSize: 12);
+  await GoogleFonts.pendingFonts();
+}
 
 MockBuild _synth({
   required String id,
@@ -40,7 +67,8 @@ MockBuild _synth({
         statTotal: 68,
       ),
     ],
-    loop: 'Synthetic loop for narrow layout only.',
+    // Match proof copy length — shorter loops hide the 860 height clip.
+    loop: 'Synthetic Warlock loop for proof capture.',
     artifact: const MockArtifact(name: '—', season: ''),
     setBonuses: const [
       MockSetBonus(
@@ -119,10 +147,7 @@ Future<void> _pumpBuildsAt(
   WidgetTester tester, {
   required Size size,
 }) async {
-  GoogleFonts.config.allowRuntimeFetching = false;
-  neonBody(color: const Color(0xFFFFFFFF), fontSize: 12);
-  neonMono(color: const Color(0xFFFFFFFF), fontSize: 12);
-  await GoogleFonts.pendingFonts();
+  await _loadInterFonts(tester);
 
   final binding = tester.binding;
   await binding.setSurfaceSize(size);
@@ -133,14 +158,16 @@ Future<void> _pumpBuildsAt(
 
   final base = buildFlapTheme(brightness: Brightness.dark);
   final flap = base.extension<FlapPalette>()!;
+  final interTheme = base.textTheme.apply(fontFamily: 'Inter_regular');
   final theme = ThemeData(
     useMaterial3: base.useMaterial3,
     brightness: Brightness.dark,
     colorScheme: base.colorScheme,
     scaffoldBackgroundColor: base.scaffoldBackgroundColor,
     appBarTheme: base.appBarTheme,
-    textTheme: base.textTheme,
-    primaryTextTheme: base.primaryTextTheme,
+    fontFamily: 'Inter_regular',
+    textTheme: interTheme,
+    primaryTextTheme: interTheme,
     splashFactory: NoSplash.splashFactory,
     extensions: <ThemeExtension<dynamic>>[flap, NewUiTokens.dark],
   );
@@ -175,11 +202,13 @@ bool _rectFullyInside(Rect outer, Rect inner, {double epsilon = 0.5}) {
       inner.bottom <= outer.bottom + epsilon;
 }
 
-/// Assert status badge + every focus chip stay fully painted inside [card].
+/// Assert status badge, focus chips, footer, and subclass pill stay inside
+/// [card] (no horizontal or vertical clip at the cell edge).
 void _expectCardChipsAndBadgeUnclipped(
   WidgetTester tester, {
   required Finder card,
   required String cardId,
+  required String subclass,
   required List<String> focusStatLabels,
   required String reasonPrefix,
 }) {
@@ -242,6 +271,59 @@ void _expectCardChipsAndBadgeUnclipped(
       reason: '$reasonPrefix: focus chip "$label" text must be complete',
     );
   }
+
+  final footer = find.byKey(Key('new_ui_build_card_footer_$cardId'));
+  expect(footer, findsOneWidget);
+  expect(
+    _rectFullyInside(cardRect, tester.getRect(footer)),
+    isTrue,
+    reason: '$reasonPrefix: footer must stay fully inside the card',
+  );
+
+  final subclassPill = find.descendant(
+    of: card,
+    matching: find.byKey(
+      Key('new_ui_subclass_chip_${subclass.toLowerCase()}'),
+    ),
+  );
+  expect(
+    subclassPill,
+    findsOneWidget,
+    reason: '$reasonPrefix: subclass pill "$subclass" must be present',
+  );
+  expect(
+    _rectFullyInside(cardRect, tester.getRect(subclassPill)),
+    isTrue,
+    reason:
+        '$reasonPrefix: subclass pill must not clip at the card bottom edge',
+  );
+  expect(
+    find.descendant(of: subclassPill, matching: find.text(subclass)),
+    findsOneWidget,
+    reason: '$reasonPrefix: subclass pill label "$subclass" must be complete',
+  );
+
+  // A non-zero vertical scroll extent means the subclass pill only fits by
+  // scrolling inside the cell — proof shows that as a clipped sliver.
+  var maxScrollExtent = 0.0;
+  for (final element in find.descendant(
+    of: card,
+    matching: find.byType(Scrollable),
+  ).evaluate()) {
+    final state = (element as StatefulElement).state as ScrollableState;
+    final position = state.position;
+    if (position.hasContentDimensions &&
+        position.maxScrollExtent > maxScrollExtent) {
+      maxScrollExtent = position.maxScrollExtent;
+    }
+  }
+  expect(
+    maxScrollExtent,
+    0.0,
+    reason:
+        '$reasonPrefix: card content must fit without vertical scroll '
+        '(subclass pill was clipped when extent was $maxScrollExtent)',
+  );
 }
 
 void main() {
@@ -335,17 +417,10 @@ void main() {
         tester,
         card: card,
         cardId: 'n1',
+        subclass: 'Prismatic',
         // Super 130, Melee 110, Grenade 95
         focusStatLabels: const ['Super', 'Melee', 'Grenade'],
         reasonPrefix: '412',
-      );
-
-      final footer = find.byKey(const Key('new_ui_build_card_footer_n1'));
-      expect(footer, findsOneWidget);
-      expect(
-        _rectFullyInside(cardRect, tester.getRect(footer)),
-        isTrue,
-        reason: 'footer / trailing chips must stay inside the card at 412',
       );
 
       expect(
@@ -366,7 +441,7 @@ void main() {
   );
 
   testWidgets(
-    'builds list at 860: dual-pane 2-col without clipped badge or focus chips',
+    'builds list at 860: dual-pane 2-col without clipped badge, chips, or subclass pill',
     (tester) async {
       final overflows = installOverflowSoftFail();
 
@@ -383,24 +458,27 @@ void main() {
           tester.getSize(find.text('Dawn Chorus + Ergo Sum').first);
       expect(titleSize.width, greaterThan(titleSize.height));
 
-      // Starfire card: Grenade 100+ / Class / Super — used to clip as "Supe".
+      // Starfire card: Grenade 100+ / Class / Super — used to clip as "Supe";
+      // stacked badge + wrap must not push the Solar subclass pill off-card.
       final starfire = find.byKey(const Key('new_ui_build_card_n3'));
       expect(starfire, findsOneWidget);
       _expectCardChipsAndBadgeUnclipped(
         tester,
         card: starfire,
         cardId: 'n3',
+        subclass: 'Solar',
         focusStatLabels: const ['Grenade', 'Class', 'Super'],
         reasonPrefix: '860/Starfire',
       );
 
-      // Dawn Chorus card: Super / Melee / Grenade — badge must stay whole.
+      // Dawn Chorus card: Super / Melee / Grenade — badge + Prismatic pill.
       final dawn = find.byKey(const Key('new_ui_build_card_n1'));
       expect(dawn, findsOneWidget);
       _expectCardChipsAndBadgeUnclipped(
         tester,
         card: dawn,
         cardId: 'n1',
+        subclass: 'Prismatic',
         focusStatLabels: const ['Super', 'Melee', 'Grenade'],
         reasonPrefix: '860/Dawn',
       );
@@ -410,6 +488,26 @@ void main() {
         isEmpty,
         reason: 'RenderFlex overflow must stay gone at 860x900',
       );
+    },
+  );
+
+  testWidgets(
+    'builds list at 1280: 3-col cards keep subclass pill inside the cell',
+    (tester) async {
+      final overflows = installOverflowSoftFail();
+      await _pumpBuildsAt(tester, size: const Size(1280, 900));
+      expect(find.byKey(const Key('new_ui_builds_grid_3')), findsOneWidget);
+      final dawn = find.byKey(const Key('new_ui_build_card_n1'));
+      expect(dawn, findsOneWidget);
+      _expectCardChipsAndBadgeUnclipped(
+        tester,
+        card: dawn,
+        cardId: 'n1',
+        subclass: 'Prismatic',
+        focusStatLabels: const ['Super', 'Melee', 'Grenade'],
+        reasonPrefix: '1280/Dawn',
+      );
+      expect(overflows, isEmpty);
     },
   );
 }
