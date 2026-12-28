@@ -1788,7 +1788,9 @@ class _CatalogPageState extends State<CatalogPage> {
         _emptyReason == CatalogEmptyReason.noStores;
     final signedIn = widget.services.oauthSession.isSignedIn;
     final invEmpty = _bridge.inventory.isEmpty && !entityEmpty;
-    return NewUiCatalogPage(
+    return Material(
+      color: Colors.transparent,
+      child: NewUiCatalogPage(
       rows: _newUiOwnedArmorRows(),
       collections: _newUiCollectionRows(),
       savedFilterCollectionsEnabled: widget.savedFilterCollectionsEnabled,
@@ -1819,6 +1821,7 @@ class _CatalogPageState extends State<CatalogPage> {
       onReload: _error != null || entityEmpty || invEmpty ? _load : null,
       onSync: invEmpty && signedIn ? _syncInventory : null,
       onOpenSettings: widget.onOpenSettings,
+      ),
     );
   }
 

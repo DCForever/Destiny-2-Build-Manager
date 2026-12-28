@@ -96,55 +96,73 @@ class _NewUiBuildsBrowseState extends State<NewUiBuildsBrowse> {
             NewUiTokens.spaceMd,
             0,
           ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Builds',
-                      style: TextStyle(
-                        color: tokens.foreground,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        height: 1.2,
-                      ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final title = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Builds',
+                    style: TextStyle(
+                      color: tokens.foreground,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      height: 1.2,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Open a build to see its armor pool and run Optimize or Fill In.',
-                      style: TextStyle(
-                        color: tokens.muted,
-                        fontSize: 11,
-                        height: 1.25,
-                      ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Open a build to see its armor pool and run Optimize or Fill In.',
+                    style: TextStyle(
+                      color: tokens.muted,
+                      fontSize: 11,
+                      height: 1.25,
+                    ),
+                  ),
+                ],
+              );
+              final actions = <Widget>[
+                NewUiBuildsSortDropdown(
+                  sort: _sort,
+                  onChanged: (next) {
+                    if (next == null || next == _sort) return;
+                    setState(() => _sort = next);
+                  },
+                ),
+                NewUiBuildsLayoutSeg(
+                  layout: widget.cardLayout,
+                  onChanged: widget.onCardLayoutChanged,
+                ),
+                if (widget.bulkOptimizeAction != null)
+                  widget.bulkOptimizeAction!,
+                if (widget.bulkFillInAction != null) widget.bulkFillInAction!,
+              ];
+              if (constraints.maxWidth < 560) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    title,
+                    const SizedBox(height: NewUiTokens.spaceSm),
+                    Wrap(
+                      spacing: NewUiTokens.spaceSm,
+                      runSpacing: NewUiTokens.spaceXs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: actions,
                     ),
                   ],
-                ),
-              ),
-              NewUiBuildsSortDropdown(
-                sort: _sort,
-                onChanged: (next) {
-                  if (next == null || next == _sort) return;
-                  setState(() => _sort = next);
-                },
-              ),
-              const SizedBox(width: NewUiTokens.spaceSm),
-              NewUiBuildsLayoutSeg(
-                layout: widget.cardLayout,
-                onChanged: widget.onCardLayoutChanged,
-              ),
-              if (widget.bulkOptimizeAction != null) ...[
-                const SizedBox(width: NewUiTokens.spaceSm),
-                widget.bulkOptimizeAction!,
-              ],
-              if (widget.bulkFillInAction != null) ...[
-                const SizedBox(width: NewUiTokens.spaceSm),
-                widget.bulkFillInAction!,
-              ],
-            ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(child: title),
+                  for (var i = 0; i < actions.length; i++) ...[
+                    if (i > 0) const SizedBox(width: NewUiTokens.spaceSm),
+                    actions[i],
+                  ],
+                ],
+              );
+            },
           ),
         ),
         if (widget.cleanupBanner != null) widget.cleanupBanner!,

@@ -75,22 +75,22 @@ void main() {
       ),
     );
     await pumpPage(tester, controller: controller);
-    await tester.tap(find.byKey(const Key('builds_mock_card_with_sets')).first);
+    await tester.tap(find.byKey(const Key('new_ui_build_card_with_sets')).first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.byKey(const Key('builds_mock_build_detail')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_detail_back')), findsOneWidget);
     expect(
-      find.byKey(const Key('builds_mock_set_bonus_boxes')),
+      find.byKey(const Key('new_ui_set_bonuses')),
       findsWidgets,
     );
     expect(
-      find.byKey(const Key('builds_mock_set_bonus_Techsec_4pc')),
+      find.byKey(const Key('new_ui_set_bonus_Techsec_4pc_on')),
       findsWidgets,
     );
     // Combined 4pc — no separate 2pc box.
     expect(
-      find.byKey(const Key('builds_mock_set_bonus_Techsec_2pc')),
+      find.byKey(const Key('new_ui_set_bonus_Techsec_2pc_on')),
       findsNothing,
     );
   });
@@ -106,12 +106,12 @@ void main() {
       ),
     );
     await pumpPage(tester, controller: controller);
-    await tester.tap(find.byKey(const Key('builds_mock_card_plain')).first);
+    await tester.tap(find.byKey(const Key('new_ui_build_card_plain')).first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.byKey(const Key('builds_mock_build_detail')), findsOneWidget);
-    expect(find.byKey(const Key('builds_mock_set_bonus_boxes')), findsNothing);
+    expect(find.byKey(const Key('new_ui_detail_back')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_set_bonuses')), findsNothing);
   });
 
   testWidgets('detail derives proposed 2+2 from slot setIds when setBonuses empty',
@@ -154,18 +154,18 @@ void main() {
       ),
     );
     await pumpPage(tester, controller: controller);
-    await tester.tap(find.byKey(const Key('builds_mock_card_from_slots')).first);
+    await tester.tap(find.byKey(const Key('new_ui_build_card_from_slots')).first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.byKey(const Key('builds_mock_build_detail')), findsOneWidget);
-    expect(find.byKey(const Key('builds_mock_set_bonus_boxes')), findsWidgets);
+    expect(find.byKey(const Key('new_ui_detail_back')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_set_bonuses')), findsWidgets);
     expect(
-      find.byKey(const Key('builds_mock_set_bonus_Alpha_2pc')),
+      find.byKey(const Key('new_ui_set_bonus_Alpha_2pc_on')),
       findsWidgets,
     );
     expect(
-      find.byKey(const Key('builds_mock_set_bonus_Beta_2pc')),
+      find.byKey(const Key('new_ui_set_bonus_Beta_2pc_on')),
       findsWidgets,
     );
   });

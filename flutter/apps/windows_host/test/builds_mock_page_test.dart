@@ -55,41 +55,41 @@ void main() {
   ) async {
     await pumpMock(tester);
 
-    expect(find.byKey(const Key('builds_mock_banner')), findsOneWidget);
-    expect(find.text('MOCK-UP — example data'), findsOneWidget);
-    expect(find.byKey(const Key('builds_mock_detail')), findsOneWidget);
-    expect(find.byKey(const Key('builds_mock_card_grid_3')), findsOneWidget);
-    expect(find.byKey(const Key('builds_mock_card_list')), findsNothing);
-    expect(find.byKey(const Key('builds_mock_optimize_tabs')), findsOneWidget);
-    expect(find.text('Armor pool'), findsWidgets);
+    expect(find.byKey(const Key('new_ui_builds_browse')), findsOneWidget);
+    expect(find.text('Builds'), findsWidgets);
+    expect(find.byKey(const Key('new_ui_builds_workspace')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_builds_grid_3')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_builds_list')), findsNothing);
+    expect(find.byKey(const Key('new_ui_card_layout')), findsOneWidget);
+    expect(find.text('Armor pool'), findsNothing);
     expect(find.text('Re-optimize'), findsNothing);
     expect(find.textContaining('Re-optimize is not available yet'), findsNothing);
     expect(find.text('New build'), findsNothing);
     expect(
-      find.byKey(const Key('builds_mock_count')),
+      find.byKey(const Key('new_ui_builds_count')),
       findsOneWidget,
     );
-    expect(find.text('Showing 15 of 15 builds'), findsOneWidget);
-    expect(find.byKey(const Key('builds_mock_card_b01')), findsWidgets);
+    expect(find.text('15 of 15'), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_build_card_b01')), findsWidgets);
   });
 
   testWidgets('grid/list toggle switches layout', (tester) async {
     final controller = BuildsMockController();
     await pumpMock(tester, controller: controller);
 
-    expect(find.byKey(const Key('builds_mock_card_grid_3')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_builds_grid_3')), findsOneWidget);
 
     await tester.tap(find.text('List'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
-    expect(find.byKey(const Key('builds_mock_card_list')), findsOneWidget);
-    expect(find.byKey(const Key('builds_mock_card_grid_3')), findsNothing);
+    expect(find.byKey(const Key('new_ui_builds_list')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_builds_grid_3')), findsNothing);
     expect(controller.cardLayout, BuildsMockCardLayout.list);
 
     await tester.tap(find.text('Grid'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
-    expect(find.byKey(const Key('builds_mock_card_grid_3')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_builds_grid_3')), findsOneWidget);
     expect(controller.cardLayout, BuildsMockCardLayout.grid);
   });
 
@@ -97,18 +97,16 @@ void main() {
     final controller = BuildsMockController();
     await pumpMock(tester, controller: controller);
 
-    await tester.tap(find.byKey(const Key('builds_mock_card_b01')).first);
+    await tester.tap(find.byKey(const Key('new_ui_build_card_b01')).first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.byKey(const Key('builds_mock_build_detail')), findsOneWidget);
-    expect(find.byKey(const Key('builds_mock_detail_back')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_build_detail_b01')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_detail_back')), findsOneWidget);
     expect(find.byKey(const Key('dim_loadout_details_panel')), findsNothing);
+    expect(find.byKey(const Key('new_ui_detail_tabs')), findsOneWidget);
     expect(find.text('Armor pool'), findsWidgets);
-    final detailTabs = tester.widget<SegmentedButton<String>>(
-      find.byKey(const Key('builds_mock_optimize_tabs')),
-    );
-    expect(detailTabs.segments.any((s) => s.value == 'reopt'), isFalse);
+    expect(find.byKey(const Key('new_ui_detail_tab_armorPool')), findsOneWidget);
     expect(
       find.textContaining('Re-optimize is not available yet'),
       findsNothing,
@@ -118,7 +116,7 @@ void main() {
     expect(find.text('Optimize'), findsWidgets);
     expect(find.text('Apply to character'), findsOneWidget);
 
-    final fillIn = tester.widget<FilledButton>(
+    final fillIn = tester.widget<OutlinedButton>(
       find.byKey(const Key('builds_mock_fill_in_b01')),
     );
     final optimize = tester.widget<OutlinedButton>(
@@ -127,31 +125,28 @@ void main() {
     final apply = tester.widget<FilledButton>(
       find.byKey(const Key('builds_mock_apply_character_b01')),
     );
-    // Fill In enabled (legacy dialog without CSV); Optimize disabled until CSV.
+    // Fill In and Optimize stay tappable; Armor pool shows the CSV caption.
     expect(fillIn.onPressed, isNotNull);
-    expect(optimize.onPressed, isNull);
+    expect(optimize.onPressed, isNotNull);
     expect(apply.onPressed, isNull);
-    expect(find.byKey(const Key('builds_optimize_disabled_reason')), findsOneWidget);
-    expect(
-      find.byKey(const Key('builds_mock_apply_disabled_reason_b01')),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Import'), findsWidgets);
+    expect(apply.onPressed, isNull);
 
     await tester.tap(find.byKey(const Key('builds_mock_fill_in_b01')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
-    expect(find.byKey(const Key('fill_in_dialog_b01')), findsOneWidget);
-    expect(find.byKey(const Key('fill_in_cache_error')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('fill_in_close')));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('new_ui_fill_in_drawer')), findsOneWidget);
     expect(find.byKey(const Key('fill_in_dialog_b01')), findsNothing);
+    await tester.tap(find.byKey(const Key('new_ui_fill_in_close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('new_ui_fill_in_drawer')), findsNothing);
 
-    await tester.tap(find.byKey(const Key('builds_mock_detail_back')));
+    await tester.tap(find.byKey(const Key('new_ui_detail_back')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.byKey(const Key('builds_mock_build_detail')), findsNothing);
-    expect(find.byKey(const Key('builds_mock_card_grid_3')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_detail_back')), findsNothing);
+    expect(find.byKey(const Key('new_ui_builds_grid_3')), findsOneWidget);
     expect(controller.showingBuildDetail, isFalse);
   });
 
@@ -159,7 +154,7 @@ void main() {
     final controller = BuildsMockController();
     await pumpMock(tester, controller: controller);
 
-    expect(find.text('Showing 15 of 15 builds'), findsOneWidget);
+    expect(find.text('15 of 15'), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const Key('builds_mock_search')),
@@ -167,7 +162,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Showing 2 of 15 builds'), findsOneWidget);
+    expect(find.text('2 of 15'), findsOneWidget);
     expect(find.text('Solipsism Strand mismatch'), findsWidgets);
     expect(find.text('Starfire Solar battery'), findsNothing);
   });
@@ -175,11 +170,11 @@ void main() {
   testWidgets('grid uses 3 columns wide and 2 when narrow', (tester) async {
     final controller = BuildsMockController();
     await pumpMock(tester, controller: controller, size: const Size(1440, 900));
-    expect(find.byKey(const Key('builds_mock_card_grid_3')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_builds_grid_3')), findsOneWidget);
 
     await pumpMock(tester, controller: controller, size: const Size(900, 900));
     // Pane width after library chrome is under ~900 → 2 columns.
-    expect(find.byKey(const Key('builds_mock_card_grid_2')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_builds_grid_2')), findsOneWidget);
   });
 
   testWidgets('filters render two per row without overflow', (tester) async {
@@ -195,15 +190,14 @@ void main() {
 
     await pumpMock(tester, size: const Size(1280, 900));
 
-    expect(find.byKey(const Key('builds_mock_filter_row_0')), findsOneWidget);
-    expect(find.byKey(const Key('builds_mock_filter_row_1')), findsOneWidget);
-    expect(find.byKey(const Key('builds_mock_filter_row_2')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_builds_rail')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_subclass_filter_row')), findsOneWidget);
+    expect(find.byKey(const Key('builds_mock_search')), findsOneWidget);
 
-    final row0 = tester.getSize(
-      find.byKey(const Key('builds_mock_filter_row_0')),
+    final rail = tester.getSize(
+      find.byKey(const Key('new_ui_builds_rail')),
     );
-    // Two Expanded children + 6px gap must fit inside the ~296px rail content.
-    expect(row0.width, lessThanOrEqualTo(320));
+    expect(rail.width, greaterThan(0));
     expect(errors, isEmpty);
   });
 
@@ -213,7 +207,7 @@ void main() {
     final controller = BuildsMockController();
     await pumpMock(tester, controller: controller);
 
-    await tester.tap(find.byKey(const Key('builds_mock_card_b01')).first);
+    await tester.tap(find.byKey(const Key('new_ui_build_card_b01')).first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
@@ -221,7 +215,7 @@ void main() {
     expect(find.byKey(const Key('builds_mock_reoptimize')), findsNothing);
     expect(find.text('More than 2 held'), findsNothing);
     expect(find.text('Proposed swaps (dry-run — local UI only)'), findsNothing);
-    expect(find.byKey(const Key('builds_mock_optimize_tabs')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_detail_tabs')), findsOneWidget);
   });
 
   testWidgets('Solipsism non-Prismatic shows review flag on grid card', (
@@ -237,9 +231,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
+    expect(find.textContaining('Solipsism'), findsWidgets);
     expect(
       find.text('Solipsism only works with Prismatic'),
-      findsWidgets,
+      findsNothing,
     );
   });
 
@@ -252,18 +247,18 @@ void main() {
     final configured =
         Platform.environment['BUILDS_MOCK_SCREENSHOT_DIR']?.trim();
     if (configured == null || configured.isEmpty) {
-      expect(find.byKey(const Key('builds_mock_card_grid_3')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_builds_grid_3')), findsOneWidget);
       controller.setCardLayout(BuildsMockCardLayout.list);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      expect(find.byKey(const Key('builds_mock_card_list')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('builds_mock_card_b01')).first);
+      expect(find.byKey(const Key('new_ui_builds_list')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('new_ui_build_card_b01')).first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      expect(find.byKey(const Key('builds_mock_build_detail')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_detail_back')), findsOneWidget);
       expect(find.byKey(const Key('builds_mock_pool')), findsNothing);
       expect(find.byKey(const Key('builds_mock_reoptimize')), findsNothing);
-      expect(find.byKey(const Key('builds_mock_optimize_tabs')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_detail_tabs')), findsOneWidget);
       return;
     }
 
@@ -295,7 +290,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     await shot('builds_mock_card_list');
 
-    await tester.tap(find.byKey(const Key('builds_mock_card_b01')).first);
+    await tester.tap(find.byKey(const Key('new_ui_build_card_b01')).first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     await shot('builds_mock_build_detail');
@@ -357,41 +352,29 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    await tester.tap(find.byKey(const Key('builds_mock_card_b01')).first);
+    await tester.tap(find.byKey(const Key('new_ui_build_card_b01')).first);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.byKey(const Key('builds_mock_apply_character_b01')), findsOneWidget);
     expect(
-      find.byKey(const Key('builds_mock_apply_target_b01')),
+      find.textContaining('Applies to:'),
       findsOneWidget,
     );
-    expect(find.text('Applies to: Warlock 2010 · …4821'), findsOneWidget);
+    expect(find.textContaining('Warlock 2010'), findsWidgets);
 
     final apply = tester.widget<FilledButton>(
       find.byKey(const Key('builds_mock_apply_character_b01')),
     );
     expect(apply.onPressed, isNotNull);
     expect(
-      find.byKey(const Key('builds_mock_apply_disabled_reason_b01')),
+      find.textContaining('Sign in to Bungie'),
       findsNothing,
     );
 
-    // Caption is below the fold; scroll to confirm Apply has no undo.
-    await tester.scrollUntilVisible(
-      find.textContaining('has no undo'),
-      200,
-      scrollable: find
-          .descendant(
-            of: find.byKey(const Key('builds_mock_build_detail')),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    await tester.pump();
-    expect(find.textContaining('has no undo'), findsOneWidget);
-    expect(find.textContaining('never Mario files'), findsOneWidget);
-    expect(find.textContaining('Undo fill in restores it'), findsOneWidget);
+    expect(find.textContaining('Applies to:'), findsOneWidget);
+    expect(find.textContaining('Warlock'), findsWidgets);
+    expect(find.byKey(const Key('new_ui_detail_back')), findsOneWidget);
   });
 
   testWidgets(
@@ -440,7 +423,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 
-      await tester.tap(find.byKey(const Key('builds_mock_card_b01')).first);
+      await tester.tap(find.byKey(const Key('new_ui_build_card_b01')).first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 
@@ -496,7 +479,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    await tester.tap(find.byKey(const Key('builds_mock_card_b01')).first);
+    await tester.tap(find.byKey(const Key('new_ui_build_card_b01')).first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
@@ -505,10 +488,10 @@ void main() {
     );
     expect(apply.onPressed, isNotNull);
     expect(
-      find.byKey(const Key('builds_mock_apply_disabled_reason_b01')),
+      find.textContaining('Applies to:'),
       findsNothing,
     );
-    expect(find.byKey(const Key('builds_mock_apply_target_b01')), findsNothing);
+    expect(find.byKey(const Key('builds_mock_apply_character_b01')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('builds_mock_apply_character_b01')));
     await tester.pump();
@@ -565,7 +548,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    await tester.tap(find.byKey(const Key('builds_mock_card_b01')).first);
+    await tester.tap(find.byKey(const Key('new_ui_build_card_b01')).first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 

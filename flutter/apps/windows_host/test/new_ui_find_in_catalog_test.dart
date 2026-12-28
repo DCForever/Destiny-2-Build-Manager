@@ -68,10 +68,6 @@ BuildGapReport _gapReport() {
   );
 }
 
-Future<void> _enableNewUi(StorageRoot root) async {
-  await NewUiEnabledSetting(root: root).save(true);
-}
-
 Future<void> _pumpUntilNewUiRail(WidgetTester tester) async {
   for (var i = 0; i < 40; i++) {
     if (find.byKey(const Key('new_ui_nav_rail')).evaluate().isNotEmpty) {
@@ -82,7 +78,7 @@ Future<void> _pumpUntilNewUiRail(WidgetTester tester) async {
     );
     await tester.pump();
   }
-  fail('new_ui_nav_rail never appeared (New UI toggle did not enable)');
+  fail('new_ui_nav_rail never appeared');
 }
 
 Future<void> _selectNav(WidgetTester tester, int index) async {
@@ -110,7 +106,6 @@ void main() {
   setUp(() async {
     tempDir = await Directory.systemTemp.createTemp('find_in_catalog_shell_');
     services = await openOfflineServices(tempDir);
-    await _enableNewUi(services.storageRoot);
   });
 
   tearDown(() async {

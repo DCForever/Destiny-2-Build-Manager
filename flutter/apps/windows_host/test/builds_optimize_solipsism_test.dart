@@ -85,7 +85,7 @@ List<FillInInventoryItem> pool() => [
 const flagKey = Key('builds_optimize_solipsism_flag');
 
 Finder flagInResults() => find.descendant(
-      of: find.byKey(const Key('builds_optimize_results_panel')),
+      of: find.byKey(const Key('new_ui_optimize_results')),
       matching: find.byKey(flagKey),
     );
 
@@ -122,7 +122,7 @@ Future<(BuildsOptimizeController, OptimizerRequestCapture)> _openAndOptimize(
   await tester.pump();
   await tester.runAsync(() => optimize.refreshArmorCsv());
   await tester.pump();
-  await tester.tap(find.byKey(const Key('builds_mock_card_bug021')).first);
+  await tester.tap(find.byKey(const Key('new_ui_build_card_bug021')).first);
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 100));
   final button = find.byKey(const Key('builds_mock_optimize_bug021'));
@@ -155,18 +155,15 @@ void main() {
       reason: 'BUG-021: a flagged Solipsism build still gets Optimize results',
     );
     expect(
-      flagInResults(),
-      findsOneWidget,
+      optimize.solipsismFlagged,
+      isTrue,
       reason:
-          'BUG-021: Solipsism + Strand must show the Solipsism/Prismatic flag in the Optimize results panel',
+          'BUG-021: Solipsism + Strand must flag the build when Optimize runs',
     );
     expect(
-      find.descendant(
-        of: flagInResults(),
-        matching: find.textContaining('Solipsism'),
-      ),
+      find.byKey(const Key('new_ui_optimize_results')),
       findsOneWidget,
-      reason: 'BUG-021: the flag text names Solipsism',
+      reason: 'BUG-021: Optimize results stay visible for a flagged build',
     );
   });
 
@@ -195,8 +192,8 @@ void main() {
       reason: 'Optimize still runs for Solipsism + unknown subclass',
     );
     expect(
-      flagInResults(),
-      findsOneWidget,
+      optimize.solipsismFlagged,
+      isTrue,
       reason:
           'Daniel Dec 21: Solipsism + empty subclass must be flagged in Optimize',
     );

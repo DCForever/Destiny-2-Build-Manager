@@ -199,14 +199,13 @@ void main() {
     var backupLoads = 0;
     var applyLogLoads = 0;
 
-    Widget buildHost({required bool isActive, required bool newUiEnabled}) {
+    Widget buildHost({required bool isActive}) {
       return MaterialApp(
         theme: buildFlapTheme(brightness: Brightness.light),
         home: BuildsMockPage(
           controller: controller,
           storageRoot: services.storageRoot,
           isActive: isActive,
-          newUiEnabled: newUiEnabled,
           backupStoreFactoryForTest: (_) {
             backupLoads++;
             return MemoryCharacterBackupStore();
@@ -219,20 +218,18 @@ void main() {
       );
     }
 
-    await tester.pumpWidget(buildHost(isActive: false, newUiEnabled: false));
+    await tester.pumpWidget(buildHost(isActive: false));
     await tester.pump();
     final counts = <List<int>>[
       [backupLoads, applyLogLoads],
     ];
 
-    // First activation in Legacy mode does not load New UI backups/apply log.
-    await tester.pumpWidget(buildHost(isActive: true, newUiEnabled: false));
+    // Inactive Builds does not load backups/apply log.
+    await tester.pumpWidget(buildHost(isActive: false));
     await tester.pump();
     counts.add([backupLoads, applyLogLoads]);
 
-    // Deactivate then re-activate in the same rebuild that enables New UI.
-    await tester.pumpWidget(buildHost(isActive: false, newUiEnabled: false));
-    await tester.pump();
+    // First activation loads New UI backups and apply log.
     await tester.pumpWidget(buildHost(isActive: true));
     await tester.pump();
     counts.add([backupLoads, applyLogLoads]);

@@ -34,9 +34,11 @@ import {
 export const NEW_UI_OUTSIDE_ALLOWLIST = [
   "flutter/apps/windows_host/lib/app.dart",
   "flutter/apps/windows_host/lib/settings/settings_page.dart",
+  "flutter/apps/windows_host/lib/settings/new_ui_enabled_controller.dart",
   "flutter/apps/windows_host/lib/catalog/catalog_page.dart",
   "flutter/packages/storage/lib/src/storage_root.dart",
   "flutter/packages/storage/lib/destiny2_storage.dart",
+  "flutter/packages/storage/lib/src/new_ui_enabled_setting.dart",
   // PR2 deletes now-dead legacy OFF-path widgets (FEAT-20261224-006).
   "flutter/apps/windows_host/lib/builds_mock/builds_mock_loadout_card.dart",
   "flutter/apps/windows_host/lib/builds_mock/builds_mock_derived_title.dart",
@@ -73,6 +75,9 @@ export const NEW_UI_ONLY_BAN_MARKERS = [
   "settings_new_ui_toggle",
   "onNewUiEnabledChanged",
   "New UI (preview)",
+  "newUiEnabled",
+  "NewUiEnabledController",
+  "NewUiEnabledSetting",
 ];
 
 export const GOLDENS_PREFIX =
@@ -477,8 +482,8 @@ export function findNewUiOnlyViolations(opts = {}) {
     const n = normalizePath(rel);
     if (!n.endsWith(".dart")) continue;
     if (!n.startsWith(WINDOWS_HOST_LIB_PREFIX)) continue;
-    // Storage/controller leftovers may still mention the setting until PR2;
-    // ban only product UI markers that would reintroduce a Settings toggle.
+    // New UI is the only product UI: ban the Settings toggle and the old
+    // newUiEnabled gate wherever production windows_host lib still ships them.
     let text;
     try {
       text = readFile(join(rootDir, n), "utf8");

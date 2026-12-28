@@ -12,7 +12,6 @@ import 'dart:math';
 
 import 'package:destiny2_domain/destiny2_domain.dart';
 import 'package:destiny2_ui_flutter/destiny2_ui_flutter.dart';
-import 'package:destiny2_windows_host/builds_mock/builds_gap_report_section.dart';
 import 'package:destiny2_windows_host/builds_mock/builds_mock_derived_name.dart';
 import 'package:destiny2_windows_host/builds_mock/builds_mock_gear_tables.dart';
 import 'package:destiny2_windows_host/builds_mock/builds_mock_models.dart';
@@ -25,12 +24,12 @@ import 'package:destiny2_windows_host/fill_in/fill_in_cache_loader.dart';
 import 'package:destiny2_windows_host/fill_in/fill_in_plan_one.dart';
 import 'package:destiny2_windows_host/new_ui/apply/saved_build_fingerprint.dart';
 import 'package:destiny2_windows_host/new_ui/builds/new_ui_build_card.dart';
+import 'package:destiny2_windows_host/new_ui/detail/new_ui_armor_pool_tab.dart';
 import 'package:destiny2_windows_host/new_ui/detail/new_ui_gap_report_tab.dart';
 import 'package:destiny2_windows_host/new_ui/detail/new_ui_subclass_tab.dart';
 import 'package:destiny2_windows_host/new_ui/detail/new_ui_weapons_tab.dart';
 import 'package:destiny2_windows_host/new_ui/detail/subclass_plug_presentation.dart';
 import 'package:destiny2_windows_host/new_ui/theme/new_ui_tokens.dart';
-import 'package:destiny2_windows_host/optimize/builds_armor_pool_panel.dart';
 import 'package:destiny2_windows_host/optimize/builds_optimize_controller.dart';
 import 'package:destiny2_windows_host/optimize/weapon_optimize_apply.dart';
 import 'package:destiny2_windows_host/theme/flap_theme.dart';
@@ -791,7 +790,6 @@ void main() {
                         height: 640,
                         child: NewUiGapReportTab(report: gap),
                       ),
-                      BuildsGapReportSection(report: gap),
                     ] else
                       SizedBox(
                         height: 120,
@@ -799,9 +797,11 @@ void main() {
                       ),
                     SizedBox(
                       height: 360,
-                      child: BuildsArmorPoolPanel(
+                      child: NewUiArmorPoolTab(
                         controller: optimize,
                         guardianClass: GuardianClass.warlock,
+                        onUseResult: (_) async {},
+                        onCancel: () {},
                       ),
                     ),
                   ],
@@ -859,12 +859,12 @@ void main() {
         }
         if (gap.gaps.isNotEmpty) {
           expect(
-            find.textContaining('missing exotic'),
+            find.textContaining('Exotic'),
             findsWidgets,
             reason: 'gap copy $fixtureName',
           );
           expect(
-            find.byKey(const Key('builds_gap_report_section')),
+            find.byKey(const Key('new_ui_detail_gap')),
             findsOneWidget,
           );
         } else {
@@ -874,7 +874,7 @@ void main() {
           );
         }
         expect(
-          find.byKey(const Key('builds_armor_pool_panel')),
+          find.byKey(const Key('new_ui_detail_armor_pool')),
           findsOneWidget,
         );
       });

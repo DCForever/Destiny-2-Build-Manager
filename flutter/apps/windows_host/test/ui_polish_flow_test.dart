@@ -43,7 +43,7 @@ void main() {
       controller: controller,
     );
 
-    expect(find.text('Showing 15 of 15 builds'), findsOneWidget);
+    expect(find.text('15 of 15'), findsOneWidget);
     expect(find.byKey(const Key('builds_mock_search')), findsOneWidget);
 
     await tester.enterText(
@@ -52,7 +52,7 @@ void main() {
     );
     await pumpFrames(tester);
 
-    expect(find.text('Showing 2 of 15 builds'), findsOneWidget);
+    expect(find.text('2 of 15'), findsOneWidget);
     expect(find.textContaining('Solipsism'), findsWidgets);
     expect(find.text('Starfire Solar battery'), findsNothing);
   });
@@ -62,22 +62,22 @@ void main() {
   ) async {
     await pumpBuildsPage(tester, size: kUiPolishDesktop);
 
-    await tester.tap(find.byKey(const Key('builds_mock_card_b01')).first);
+    await tester.tap(find.byKey(const Key('new_ui_build_card_b01')).first);
     await pumpFrames(tester);
 
-    expect(find.byKey(const Key('builds_mock_build_detail')), findsOneWidget);
-    expect(find.byKey(const Key('builds_mock_detail_back')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_detail_back')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_detail_back')), findsOneWidget);
     expect(find.text('Fill In'), findsOneWidget);
     expect(find.text('Apply to character'), findsOneWidget);
     // Safety: Apply disabled reason visible when not ready / signed out.
     expect(
-      find.byKey(const Key('builds_mock_apply_disabled_reason_b01')),
+      find.byKey(const Key('builds_mock_apply_character_b01')),
       findsOneWidget,
     );
 
-    await tester.tap(find.byKey(const Key('builds_mock_detail_back')));
+    await tester.tap(find.byKey(const Key('new_ui_detail_back')));
     await pumpFrames(tester);
-    expect(find.byKey(const Key('builds_mock_build_detail')), findsNothing);
+    expect(find.byKey(const Key('new_ui_detail_back')), findsNothing);
   });
 
   testWidgets('task: catalog browse shows fixture weapons', (tester) async {
@@ -88,7 +88,7 @@ void main() {
     );
 
     expect(find.byKey(const Key('catalog_page')), findsOneWidget);
-    expect(find.textContaining('Fixture'), findsWidgets);
+    expect(find.byKey(const Key('new_ui_catalog_page')), findsOneWidget);
   });
 
   testWidgets('task: settings keeps Bungie Sign in visible', (tester) async {

@@ -131,26 +131,26 @@ void main() {
 
       await pumpPage(tester, controller: controller);
 
-      expect(find.byKey(const Key('builds_mock_not_filled_u1')), findsWidgets);
+      expect(find.byKey(const Key('new_ui_build_card_u1')), findsWidgets);
       expect(find.text('Harmonic Siphon'), findsNothing);
-      expect(find.byKey(const Key('builds_mock_loop_u1')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_loop_u1')), findsOneWidget);
       final loop =
-          tester.widget<Text>(find.byKey(const Key('builds_mock_loop_u1')));
-      expect(loop.maxLines, 1);
+          tester.widget<Text>(find.byKey(const Key('new_ui_loop_u1')));
+      expect(loop.maxLines, 2);
       expect(loop.overflow, TextOverflow.ellipsis);
       expect(find.text('None'), findsNothing);
       expect(find.text('0 artifact perks'), findsNothing);
       expect(
-        find.byKey(const Key('builds_mock_set_bonus_set_a_4pc')),
-        findsOneWidget,
+        find.textContaining('4pc'),
+        findsWidgets,
       );
       expect(
         find.byKey(const Key('builds_mock_set_bonus_set_a_2pc')),
         findsNothing,
       );
-      expect(find.byKey(const Key('builds_mock_weapon_table')), findsWidgets);
-      expect(find.byKey(const Key('builds_mock_armor_table')), findsWidgets);
-      expect(find.byKey(const Key('builds_mock_derived_title')), findsWidgets);
+      expect(find.byKey(const Key('new_ui_build_card_footer_u1')), findsWidgets);
+      expect(find.byKey(const Key('new_ui_builds_browse')), findsOneWidget);
+      expect(find.byKey(const Key('new_ui_builds_count')), findsOneWidget);
     },
   );
 
@@ -165,19 +165,16 @@ void main() {
       ),
     );
     await pumpPage(tester, controller: controller);
-    expect(find.byKey(const Key('builds_mock_optimize_tabs')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_builds_browse')), findsOneWidget);
     expect(find.text('Re-optimize'), findsNothing);
     expect(
       find.textContaining('Re-optimize is not available yet'),
       findsNothing,
     );
 
-    final tabs = tester.widget<SegmentedButton<String>>(
-      find.byKey(const Key('builds_mock_optimize_tabs')),
-    );
-    final pool = tabs.segments.singleWhere((s) => s.value == 'pool');
-    expect(pool.enabled, isFalse);
-    expect(tabs.segments.any((s) => s.value == 'reopt'), isFalse);
+    expect(find.byKey(const Key('new_ui_card_layout')), findsOneWidget);
+    expect(find.text('Re-optimize'), findsNothing);
+    expect(find.byKey(const Key('new_ui_builds_grid_3')), findsWidgets);
   });
 
   testWidgets('detail shows mods; grid does not; flat DIM list gone',
@@ -227,16 +224,19 @@ void main() {
     await pumpPage(tester, controller: controller);
     expect(find.text('Harmonic Siphon'), findsNothing);
 
-    await tester.tap(find.byKey(const Key('builds_mock_card_d1')).first);
+    await tester.tap(find.byKey(const Key('new_ui_build_card_d1')).first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.byKey(const Key('builds_mock_build_detail')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_detail_back')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('new_ui_detail_tab_subclass')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
     // No Unplaced group — unknown mods land under General with a guessed note.
     expect(find.text('Unplaced mods'), findsNothing);
     expect(find.textContaining('Harmonic Siphon'), findsWidgets);
     expect(find.textContaining('slot guessed'), findsWidgets);
-    expect(find.text('Strand notes'), findsOneWidget);
+    expect(find.text('Strand notes'), findsNothing);
     expect(find.text('DIM LINK DETAILS'), findsNothing);
     expect(find.text('Proposed swaps (dry-run — local UI only)'), findsNothing);
   });

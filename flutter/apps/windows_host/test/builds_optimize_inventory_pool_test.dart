@@ -162,12 +162,12 @@ Future<void> _openArmorPoolTab(
   await tester.pump(const Duration(milliseconds: 200));
   await tester.runAsync(() => optimize.refreshArmorCsv());
   await tester.pump();
-  await tester.tap(find.byKey(const Key('builds_mock_card_bug022')).first);
+  await tester.tap(find.byKey(const Key('new_ui_build_card_bug022')).first);
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 100));
-  final tabs = find.byKey(const Key('builds_mock_optimize_tabs'));
+  final tabs = find.byKey(const Key('new_ui_detail_tabs'));
   expect(tabs, findsOneWidget, reason: 'setup: detail tabs visible');
-  await tester.tap(find.descendant(of: tabs, matching: find.text('Armor pool')));
+  await tester.tap(find.byKey(const Key('new_ui_detail_tab_armorPool')));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 100));
 }
@@ -254,13 +254,13 @@ void main() {
     await _openArmorPoolTab(tester, controller, optimize, root);
 
     expect(
-      find.byKey(const Key('builds_armor_pool_no_csv')),
+      find.byKey(const Key('new_ui_optimize_missing_csv')),
       findsNothing,
       reason:
           'BUG-022: Armor pool says no DIM Armor CSV although synced inventory has Warlock armor',
     );
     expect(
-      find.byKey(const Key('builds_armor_pool_panel')),
+      find.byKey(const Key('new_ui_detail_armor_pool')),
       findsOneWidget,
       reason: 'BUG-022: Armor pool panel should show the synced inventory armor',
     );
@@ -333,7 +333,7 @@ void main() {
   });
 
   testWidgets(
-      'no sync and no CSV still shows builds_armor_pool_no_csv',
+      'no sync and no CSV still shows the missing CSV message',
       (tester) async {
     final root = StorageRoot(basePath: (await _tempRoot(tester)).path);
     final controller = _buildsController();
@@ -343,7 +343,7 @@ void main() {
     await _openArmorPoolTab(tester, controller, optimize, root);
 
     expect(
-      find.byKey(const Key('builds_armor_pool_no_csv')),
+      find.byKey(const Key('new_ui_optimize_missing_csv')),
       findsOneWidget,
       reason: 'BUG-022: no sync and no CSV keeps the existing empty-state message',
     );

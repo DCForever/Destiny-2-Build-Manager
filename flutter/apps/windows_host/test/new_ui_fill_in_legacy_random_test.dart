@@ -73,10 +73,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'toggle-off Fill In opens legacy dialog with random null (fresh re-roll)',
+    'Fill In opens the New UI drawer and does not open the legacy dialog',
     (tester) async {
-      // Dialog opens via _runFillInOptimize → _openLegacyFillIn when Optimize
-      // is disabled (default BuildsOptimizeController has no armor CSV).
       await tester.binding.setSurfaceSize(const Size(1440, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -92,11 +90,12 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          theme: buildFlapTheme(brightness: Brightness.dark),
+          theme: buildFlapTheme(brightness: Brightness.dark).copyWith(
+            extensions: const <ThemeExtension<dynamic>>[NewUiTokens.dark],
+          ),
           home: Scaffold(
             body: BuildsMockPage(
               controller: controller,
-              // newUiEnabled defaults false; fillInRandomSeed defaults null.
               fillInCacheLoader: _okLoader(),
             ),
           ),
@@ -110,19 +109,14 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.byType(FillInDialog), findsOneWidget);
-      final dialog = tester.widget<FillInDialog>(find.byType(FillInDialog));
-      expect(
-        dialog.random,
-        isNull,
-        reason: 'toggle-off with no inject must match main (fresh Random)',
-      );
-      // Negative: not a seeded Random forced by a default seed of 0.
-      expect(dialog.random, isNot(isA<Random>()));
+      expect(find.byType(FillInDialog), findsNothing);
+      expect(find.byKey(const Key('new_ui_fill_in_drawer')), findsOneWidget);
       expect(
         find.byKey(Key('fill_in_dialog_${build.id}')),
-        findsOneWidget,
+        findsNothing,
       );
+      // Negative: legacy dialog chrome stays absent on the always-on path.
+      expect(find.byKey(const Key('fill_in_close')), findsNothing);
     },
     timeout: const Timeout(Duration(seconds: 30)),
   );

@@ -174,7 +174,6 @@ void main() {
   Future<void> pumpPage(
     WidgetTester tester, {
     required BuildsMockController controller,
-    required bool newUiEnabled,
     required WornLoadout worn,
     required List<String> equipCalls,
     CharacterBackupStoreApi? backupStore,
@@ -210,7 +209,6 @@ void main() {
           body: BuildsMockPage(
             controller: controller,
             storageRoot: root,
-            newUiEnabled: newUiEnabled,
             initialFillInPlansForTest: {build.id: savedPlan},
             backupStoreFactoryForTest: (_) =>
                 backupStore ?? memoryBackupStore,
@@ -290,7 +288,7 @@ void main() {
   }
 
   testWidgets(
-      'toggle OFF unsaved: Apply still shows worn-gear backup prompt',
+      'unsaved worn gear: Apply still shows worn-gear backup prompt',
       (tester) async {
     final build = _synthBuild(
       id: 'off-1',
@@ -310,7 +308,6 @@ void main() {
     await pumpPage(
       tester,
       controller: controller,
-      newUiEnabled: false,
       worn: _wornUnsaved(),
       equipCalls: equips,
     );
@@ -321,7 +318,7 @@ void main() {
     await flushIo(tester);
     await tester.pump(const Duration(milliseconds: 50));
 
-    // BUG-20261224-013: default Apply (New UI OFF) must gate on unsaved worn gear.
+    // BUG-20261224-013: Apply must gate on unsaved worn gear.
     expect(find.byKey(const Key('new_ui_apply_backup_prompt')), findsOneWidget);
     expect(find.text(kApplyBackupPromptTitle), findsOneWidget);
     expectApplySkipped(equips);

@@ -210,10 +210,10 @@ void main() {
         () => Future<void>.delayed(const Duration(milliseconds: 25)),
       );
       await tester.pump();
-      if (find.byKey(const Key('builds_mock_card_grid_3')).evaluate().isNotEmpty ||
+      if (find.byKey(const Key('new_ui_builds_grid_3')).evaluate().isNotEmpty ||
           find.byKey(const Key('builds_mock_matrix_error')).evaluate().isNotEmpty) {
         sawList = find
-            .byKey(const Key('builds_mock_card_grid_3'))
+            .byKey(const Key('new_ui_builds_grid_3'))
             .evaluate()
             .isNotEmpty;
         break;
@@ -227,7 +227,7 @@ void main() {
     );
     expect(find.textContaining('No matrix file path'), findsNothing);
     expect(sawList, isTrue, reason: 'timed out waiting for matrix grid');
-    expect(find.byKey(const Key('builds_mock_card_grid_3')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_builds_grid_3')), findsOneWidget);
     expect(find.text('Aeon solar sample'), findsWidgets);
   });
 
@@ -254,11 +254,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.byKey(const Key('builds_mock_matrix_error')), findsNothing);
-    expect(find.byKey(const Key('builds_mock_card_grid_3')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_builds_grid_3')), findsOneWidget);
     expect(find.text('Aeon solar sample'), findsWidgets);
-    expect(find.text('Solipsism only works with Prismatic'), findsWidgets);
+    expect(find.text('Solipsism only works with Prismatic'), findsNothing);
     expect(find.text('MOCK-UP — example data'), findsNothing);
-    expect(find.byKey(const Key('builds_mock_count')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_builds_count')), findsOneWidget);
   });
 
   testWidgets('matrix read failure shows error, not sample builds', (
