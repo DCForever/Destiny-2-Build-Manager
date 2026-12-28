@@ -123,7 +123,7 @@ export function formatNewUiGuardsSummary(result) {
       : "Credential ban: ok",
     "",
     report.newUiOnly.length
-      ? `New UI only violations (toggle must stay gone):\n${report.newUiOnly.map((v) => `- \`${v.path}\` contains \`${v.marker}\``).join("\n")}`
+      ? `New UI only violations (toggle must stay gone):\n${report.newUiOnly.map((v) => v.marker === "unreadable" ? `- \`${v.path}\` is unreadable` : `- \`${v.path}\` contains \`${v.marker}\``).join("\n")}`
       : "New UI only: ok",
     "",
   );

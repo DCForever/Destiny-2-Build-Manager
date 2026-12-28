@@ -68,13 +68,11 @@ ok("allowlist accepts app.dart + builds_mock_page*.dart", () => {
 ok("allowlist rejects legacy builds_mock *_card.dart widgets", () => {
   const legacyCardPath =
     "flutter/apps/windows_host/lib/builds_mock/builds_mock_loadout_card.dart";
-  // Deleted in PR2. The allowlist may name that exact path so the deletion
-  // itself is allowed; any other legacy *_card.dart stays outside.
-  const allowlistedLegacyCards = NEW_UI_OUTSIDE_ALLOWLIST.filter(
-    (path) =>
-      /^flutter\/apps\/windows_host\/lib\/builds_mock\/.*_card\.dart$/.test(
-        path,
-      ) && path !== legacyCardPath,
+  if (isAllowedOutsideNewUi(legacyCardPath)) {
+    throw new Error("deleted loadout_card.dart must stay outside the allowlist");
+  }
+  const allowlistedLegacyCards = NEW_UI_OUTSIDE_ALLOWLIST.filter((path) =>
+    /^flutter\/apps\/windows_host\/lib\/builds_mock\/.*_card\.dart$/.test(path),
   );
   if (allowlistedLegacyCards.length > 0) {
     throw new Error(
@@ -87,6 +85,26 @@ ok("allowlist rejects legacy builds_mock *_card.dart widgets", () => {
     )
   ) {
     throw new Error("legacy *_card.dart pattern must not match the allowlist");
+  }
+});
+
+ok("boundary flags re-added deleted legacy production paths", () => {
+  const readded = [
+    "flutter/apps/windows_host/lib/builds_mock/builds_mock_loadout_card.dart",
+    "flutter/apps/windows_host/lib/builds_mock/builds_mock_derived_title.dart",
+    "flutter/apps/windows_host/lib/builds_mock/builds_gap_report_section.dart",
+    "flutter/apps/windows_host/lib/optimize/builds_armor_pool_panel.dart",
+    "flutter/apps/windows_host/lib/optimize/builds_optimize_results_panel.dart",
+    "flutter/apps/windows_host/lib/optimize/builds_weapon_optimize_results_panel.dart",
+    "flutter/apps/windows_host/lib/optimize/builds_optimize_controller.dart",
+  ];
+  const v = findBoundaryViolations(readded);
+  for (const path of readded) {
+    if (!v.includes(path)) {
+      throw new Error(
+        `re-added deleted path must be a boundary violation: ${path}; got ${JSON.stringify(v)}`,
+      );
+    }
   }
 });
 
@@ -992,6 +1010,22 @@ ok("newUiOnly passes when production lib has no toggle markers", () => {
   });
   if (v.length) {
     throw new Error(`clean lib must pass, got ${JSON.stringify(v)}`);
+  }
+});
+
+ok("newUiOnly fails closed when readFile throws", () => {
+  const v = findNewUiOnlyViolations({
+    listFiles: () => [
+      "flutter/apps/windows_host/lib/settings/settings_page.dart",
+    ],
+    readFile: () => {
+      throw new Error("EACCES: unreadable");
+    },
+  });
+  if (!v.some((x) => x.marker === "unreadable")) {
+    throw new Error(
+      `unreadable file must be a violation, got ${JSON.stringify(v)}`,
+    );
   }
 });
 

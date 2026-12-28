@@ -47,8 +47,7 @@ class _FakeRefresh implements ManifestRefreshApi {
       status();
 
   @override
-  Future<ManifestStatus> status() async =>
-      const ManifestStatus(
+  Future<ManifestStatus> status() async => const ManifestStatus(
         cachedVersion: 'ui-test-v1',
         remoteVersion: 'ui-test-v1',
         isStale: false,
@@ -258,8 +257,7 @@ void main() {
       expect(Destiny2WindowsApp.settingsNavIndex, 3);
     });
 
-    testWidgets(
-        'rail mounts Catalog, Sets, Builds, and Settings', (
+    testWidgets('rail mounts Catalog, Sets, Builds, and Settings', (
       tester,
     ) async {
       await _surface(tester);
@@ -292,29 +290,54 @@ void main() {
         find.byKey(const Key('settings_page'), skipOffstage: false),
         findsOneWidget,
       );
-      expect(find.byKey(const Key('loadouts_page'), skipOffstage: false), findsNothing);
+      expect(find.byKey(const Key('loadouts_page'), skipOffstage: false),
+          findsNothing);
       expect(find.text('Loadouts'), findsNothing);
-      expect(find.byKey(const Key('builds_equip_panel'), skipOffstage: false), findsNothing);
+      expect(find.byKey(const Key('builds_equip_panel'), skipOffstage: false),
+          findsNothing);
       expect(
         find.byKey(const Key('builds_dim_export_panel'), skipOffstage: false),
         findsNothing,
       );
-      expect(find.byKey(const Key('equip_panel'), skipOffstage: false), findsNothing);
-      expect(find.byKey(const Key('dim_export_panel'), skipOffstage: false), findsNothing);
-      expect(find.byKey(const Key('equip_apply_button'), skipOffstage: false), findsNothing);
-      expect(find.byKey(const Key('dim_export_copy_button'), skipOffstage: false), findsNothing);
+      expect(find.byKey(const Key('equip_panel'), skipOffstage: false),
+          findsNothing);
+      expect(find.byKey(const Key('dim_export_panel'), skipOffstage: false),
+          findsNothing);
+      expect(find.byKey(const Key('equip_apply_button'), skipOffstage: false),
+          findsNothing);
+      expect(
+          find.byKey(const Key('dim_export_copy_button'), skipOffstage: false),
+          findsNothing);
       expect(find.text('Copy DIM JSON'), findsNothing);
-      expect(find.byKey(const Key('loadouts_list'), skipOffstage: false), findsNothing);
-      expect(find.byKey(const Key('loadouts_title'), skipOffstage: false), findsNothing);
-      expect(find.byKey(const Key('loadouts_signed_out'), skipOffstage: false), findsNothing);
-      expect(find.byKey(const Key('loadouts_filters'), skipOffstage: false), findsNothing);
-      expect(find.byKey(const Key('equip_character_dropdown'), skipOffstage: false), findsNothing);
-      expect(find.byKey(const Key('equip_gaps_confirm'), skipOffstage: false), findsNothing);
-      expect(find.byKey(const Key('equip_step_report'), skipOffstage: false), findsNothing);
-      expect(find.byKey(const Key('dim_export_json_preview'), skipOffstage: false), findsNothing);
-      expect(find.byKey(const Key('dim_export_status_message'), skipOffstage: false), findsNothing);
-      expect(find.byKey(const Key('equip_soft_advisory'), skipOffstage: false), findsNothing);
-      expect(find.byKey(const Key('dim_export_soft_advisory'), skipOffstage: false), findsNothing);
+      expect(find.byKey(const Key('loadouts_list'), skipOffstage: false),
+          findsNothing);
+      expect(find.byKey(const Key('loadouts_title'), skipOffstage: false),
+          findsNothing);
+      expect(find.byKey(const Key('loadouts_signed_out'), skipOffstage: false),
+          findsNothing);
+      expect(find.byKey(const Key('loadouts_filters'), skipOffstage: false),
+          findsNothing);
+      expect(
+          find.byKey(const Key('equip_character_dropdown'),
+              skipOffstage: false),
+          findsNothing);
+      expect(find.byKey(const Key('equip_gaps_confirm'), skipOffstage: false),
+          findsNothing);
+      expect(find.byKey(const Key('equip_step_report'), skipOffstage: false),
+          findsNothing);
+      expect(
+          find.byKey(const Key('dim_export_json_preview'), skipOffstage: false),
+          findsNothing);
+      expect(
+          find.byKey(const Key('dim_export_status_message'),
+              skipOffstage: false),
+          findsNothing);
+      expect(find.byKey(const Key('equip_soft_advisory'), skipOffstage: false),
+          findsNothing);
+      expect(
+          find.byKey(const Key('dim_export_soft_advisory'),
+              skipOffstage: false),
+          findsNothing);
     });
 
     testWidgets('Settings destination shows trust chrome', (tester) async {
@@ -349,8 +372,7 @@ void main() {
   // BuildsLibraryPage deleted (FEAT-20261224-002). Left skipped — cannot unskip;
   // deleting the group drops asserts and fails required weakened-test
   // (no same-PR production delete to earn retired-test credit).
-  group('build primary create flow (shell-mounted)',
-      skip: true, () {
+  group('build primary create flow (shell-mounted)', skip: true, () {
     testWidgets(
         'Create with empty chips auto-adds selected type and shows detail chrome',
         (tester) async {
@@ -371,9 +393,11 @@ void main() {
       }
       expect(createBtn, findsOneWidget);
       expect(find.byKey(const Key('builds_create_step_class')), findsOneWidget);
-      expect(find.byKey(const Key('builds_create_step_synergy')), findsOneWidget);
+      expect(
+          find.byKey(const Key('builds_create_step_synergy')), findsOneWidget);
       expect(find.byKey(const Key('builds_create_step_name')), findsOneWidget);
-      expect(find.byKey(const Key('builds_create_synergy_type')), findsOneWidget);
+      expect(
+          find.byKey(const Key('builds_create_synergy_type')), findsOneWidget);
 
       // Product UX: Create auto-adds dropdown type when chips empty (not disabled).
       // Domain still requires ≥1 synergy on write — satisfied by auto-add path.
@@ -408,13 +432,15 @@ void main() {
       expect(find.byKey(const Key('builds_detail')), findsOneWidget);
       expect(find.byKey(const Key('builds_detail_title')), findsOneWidget);
       expect(find.byKey(const Key('builds_detail_class')), findsOneWidget);
-      expect(find.byKey(const Key('builds_detail_synergy_types')), findsOneWidget);
+      expect(
+          find.byKey(const Key('builds_detail_synergy_types')), findsOneWidget);
       expect(find.byKey(const Key('builds_zone_identity')), findsOneWidget);
       expect(find.byKey(const Key('builds_zone_loadout')), findsOneWidget);
       expect(find.byKey(const Key('builds_zone_readiness')), findsOneWidget);
       expect(find.byKey(const Key('builds_save_identity')), findsOneWidget);
       expect(find.byKey(const Key('builds_slot_pins_list')), findsOneWidget);
-      expect(find.byKey(const Key('builds_subclass_kit_summary')), findsOneWidget);
+      expect(
+          find.byKey(const Key('builds_subclass_kit_summary')), findsOneWidget);
     });
 
     testWidgets('Add another type chip path still creates via UI',
@@ -425,7 +451,8 @@ void main() {
       await _selectNav(tester, 1);
 
       if (find.byKey(const Key('builds_create_button')).evaluate().isEmpty) {
-        await tester.ensureVisible(find.byKey(const Key('builds_create_toggle')));
+        await tester
+            .ensureVisible(find.byKey(const Key('builds_create_toggle')));
         await tester.tap(find.byKey(const Key('builds_create_toggle')));
         await _pump(tester);
       }
@@ -435,7 +462,8 @@ void main() {
       await tester.ensureVisible(addBtn);
       await tester.tap(addBtn);
       await _pump(tester);
-      expect(find.byKey(const Key('builds_create_synergy_chips')), findsOneWidget);
+      expect(
+          find.byKey(const Key('builds_create_synergy_chips')), findsOneWidget);
 
       await tester.enterText(
         find.byKey(const Key('builds_create_name')),
@@ -456,8 +484,7 @@ void main() {
 
   // SynergiesLibraryPage deleted (FEAT-20261224-002). Left skipped — same
   // weakened-test constraint as the build group above (FEAT-20261224-047).
-  group('synergy primary create/list/detail (shell-mounted)',
-      skip: true, () {
+  group('synergy primary create/list/detail (shell-mounted)', skip: true, () {
     testWidgets('create synergy appears in list with designation detail',
         (tester) async {
       await _surface(tester);
@@ -492,8 +519,10 @@ void main() {
       expect(find.byKey(const Key('synergies_list')), findsOneWidget);
       expect(find.text('Shell Melee Combo'), findsWidgets);
       expect(find.byKey(const Key('synergies_detail')), findsOneWidget);
-      expect(find.byKey(const Key('synergies_detail_designation')), findsOneWidget);
-      expect(find.byKey(const Key('synergies_designation_locked')), findsOneWidget);
+      expect(find.byKey(const Key('synergies_detail_designation')),
+          findsOneWidget);
+      expect(find.byKey(const Key('synergies_designation_locked')),
+          findsOneWidget);
       expect(find.byKey(const Key('synergies_edit_name')), findsOneWidget);
       expect(find.byKey(const Key('synergies_save_identity')), findsOneWidget);
       expect(find.byKey(const Key('synergies_delete_button')), findsOneWidget);
@@ -581,8 +610,7 @@ void main() {
   // the mounted path. Unskip only with a rewrite against current keys.
   // (FEAT-20261224-047: left in place — deleting this skipped group drops
   // asserts and fails the required weakened-test heuristic.)
-  group('catalog primary filter + detail',
-      skip: true, () {
+  group('catalog primary filter + detail', skip: true, () {
     testWidgets('query, mode, scope, reload and select row show detail',
         (tester) async {
       await _surface(tester);
@@ -688,7 +716,12 @@ void main() {
       await _selectNav(tester, Destiny2WindowsApp.settingsNavIndex);
 
       expect(find.byKey(const Key('new_ui_account_panel')), findsOneWidget);
+      // New UI Settings does not render the Bungie membership id. Legacy
+      // OAuthAccountCard showed `Membership: $id` (`oauth_membership_id`).
+      // Closest signed-in identity chrome: session id + Signed in badge.
+      expect(services.oauthSession.membershipId, 'mem-shell-ui');
       expect(find.text('Signed in'), findsOneWidget);
+      expect(find.textContaining('Signed in with Bungie'), findsOneWidget);
       expect(find.byKey(const Key('oauth_sign_out')), findsOneWidget);
       // Sign-in CTA stays mounted but disabled while signed in.
       expect(find.byKey(const Key('oauth_sign_in')), findsOneWidget);

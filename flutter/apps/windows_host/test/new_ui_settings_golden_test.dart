@@ -32,13 +32,14 @@ class _MemBulk implements BulkFillInEnabledSettingStore {
 Future<void> _pumpSettings(
   WidgetTester tester, {
   required Brightness brightness,
+  Size size = const Size(1440, 900),
 }) async {
   GoogleFonts.config.allowRuntimeFetching = false;
   // Preload JetBrains Mono before first paint (matrix path mono label).
   neonMono(color: const Color(0xFFFFFFFF), fontSize: 12);
   await GoogleFonts.pendingFonts();
   final binding = tester.binding;
-  await binding.setSurfaceSize(const Size(1440, 900));
+  await binding.setSurfaceSize(size);
   binding.platformDispatcher.views.first.devicePixelRatio = 1.0;
   addTearDown(() async {
     await binding.setSurfaceSize(null);
@@ -86,9 +87,8 @@ Future<void> _pumpSettings(
       debugShowCheckedModeBanner: false,
       theme: theme,
       darkTheme: theme,
-      themeMode: brightness == Brightness.dark
-          ? ThemeMode.dark
-          : ThemeMode.light,
+      themeMode:
+          brightness == Brightness.dark ? ThemeMode.dark : ThemeMode.light,
       home: Scaffold(
         body: NewUiShell(
           selectedIndex: 3,
@@ -161,7 +161,8 @@ void main() {
     expect(find.text('Import DIM CSV'), findsOneWidget);
     expect(find.text('Change file'), findsOneWidget);
     expect(find.text('Refresh manifest'), findsOneWidget);
-    expect(find.byKey(const Key('settings_bulk_fill_in_toggle')), findsOneWidget);
+    expect(
+        find.byKey(const Key('settings_bulk_fill_in_toggle')), findsOneWidget);
     expect(find.byKey(const Key('settings_new_ui_toggle')), findsNothing);
     expect(
       find.byKey(const Key('oauth_client_credential_field')),
@@ -181,6 +182,22 @@ void main() {
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/new_ui/settings_light.png'),
+    );
+  }, timeout: const Timeout(Duration(seconds: 60)));
+
+  testWidgets('new_ui settings dark narrow 720 golden', (tester) async {
+    await _pumpSettings(
+      tester,
+      brightness: Brightness.dark,
+      size: const Size(720, 900),
+    );
+    expect(find.byKey(const Key('new_ui_account_panel')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_features_card')), findsOneWidget);
+    _expectSignInLabel();
+    expect(find.byKey(const Key('settings_new_ui_toggle')), findsNothing);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/new_ui/settings_dark_narrow.png'),
     );
   }, timeout: const Timeout(Duration(seconds: 60)));
 }

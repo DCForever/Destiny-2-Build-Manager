@@ -1300,6 +1300,70 @@ export function testImportsDeletedProduction(
   return false;
 }
 
+const GHOST_FINDS_NOTHING_RE =
+  /expect\s*\(\s*find\.text(?:Containing)?\s*\(\s*(['"])([^'"]+)\1\s*\)\s*,\s*findsNothing/;
+
+/**
+ * Concatenate lib + non-test fixture sources so ghost findsNothing literals
+ * can be checked against strings that actually exist in product/fixtures.
+ * @param {string} flutterRoot
+ * @param {{ readFile?: (p: string, enc?: string) => string }} [opts]
+ */
+export function collectLiteralCorpus(flutterRoot, opts = {}) {
+  const readFile = opts.readFile || ((p) => readFileSync(p, "utf8"));
+  const chunks = [];
+  const walk = (dir) => {
+    let entries;
+    try {
+      entries = readdirSync(dir);
+    } catch {
+      return;
+    }
+    for (const name of entries) {
+      const p = `${dir}/${name}`.replace(/\\/g, "/");
+      let st;
+      try {
+        st = statSync(p);
+      } catch {
+        continue;
+      }
+      if (st.isDirectory()) {
+        if (name === ".dart_tool" || name === "build" || name === "node_modules") {
+          continue;
+        }
+        walk(p);
+        continue;
+      }
+      if (/_test\.dart$/i.test(name)) continue;
+      if (!/\.(dart|json|txt|md)$/i.test(name)) continue;
+      try {
+        chunks.push(readFile(p, "utf8"));
+      } catch {
+        // Unreadable corpus file: skip; ghost rule stays conservative.
+      }
+    }
+  };
+  walk(String(flutterRoot || "flutter").replace(/\\/g, "/"));
+  return chunks.join("\n");
+}
+
+/**
+ * Added expect(find.text('literal'), findsNothing) whose literal is absent
+ * from lib/fixtures is padding, not a real negative assert.
+ * @param {string} line
+ * @param {string} corpus
+ * @returns {string|null} literal when ghost
+ */
+export function ghostFindsNothingLiteral(line, corpus) {
+  const clean = stripComments(String(line || ""));
+  const m = clean.match(GHOST_FINDS_NOTHING_RE);
+  if (!m) return null;
+  const literal = m[2];
+  if (!literal) return null;
+  if (String(corpus || "").includes(literal)) return null;
+  return literal;
+}
+
 /**
  * @param {string} diff
  * @param {string[]} [nameStatusLines]
@@ -1307,6 +1371,7 @@ export function testImportsDeletedProduction(
  *   deletedProductionPaths?: string[],
  *   readBaseFile?: Function,
  *   readHeadFile?: Function,
+ *   literalCorpus?: string,
  * }} [options]
  */
 export function analyzeWeakenedDiff(diff, nameStatusLines = [], options = {}) {
@@ -1523,6 +1588,17 @@ export function analyzeWeakenedDiff(diff, nameStatusLines = [], options = {}) {
           detail: clean.trim().slice(0, 120),
         });
         continue;
+      }
+      if (typeof options.literalCorpus === "string") {
+        const ghost = ghostFindsNothingLiteral(clean, options.literalCorpus);
+        if (ghost) {
+          findings.push({
+            path,
+            kind: "padding-assert",
+            detail: `ghost-findsNothing: ${ghost}`,
+          });
+          continue;
+        }
       }
       const norm = normalizeAssertForPadCompare(al.text);
       if (!norm || !ASSERT_RE.test(norm)) continue;

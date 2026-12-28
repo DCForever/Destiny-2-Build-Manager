@@ -6,7 +6,9 @@
 import { spawnSync } from "node:child_process";
 import {
   analyzeWeakenedDiff,
+  collectLiteralCorpus,
   detectCallReplacedByLiteral,
+  ghostFindsNothingLiteral,
   failingWeakenedFindings,
   findAddedAssertLinesWithNumbers,
   findSkippedBodyLineRanges,
@@ -1907,6 +1909,58 @@ ok("call-replaced-by-literal negative: call args changed but call stays", () => 
   const f = analyzeWeakenedDiff(diff);
   if (f.some((x) => x.kind === "call-replaced-by-literal")) {
     throw new Error(`args-only change must not flag: ${JSON.stringify(f)}`);
+  }
+});
+
+ok("ghost findsNothing literal absent from lib/fixtures is padding", () => {
+  const diff = [
+    "diff --git a/flutter/apps/windows_host/test/catalog_weapons_host_smoke_test.dart b/flutter/apps/windows_host/test/catalog_weapons_host_smoke_test.dart",
+    "--- a/flutter/apps/windows_host/test/catalog_weapons_host_smoke_test.dart",
+    "+++ b/flutter/apps/windows_host/test/catalog_weapons_host_smoke_test.dart",
+    "@@ -1,0 +1,1 @@",
+    "+    expect(find.text('weapons-smoke-anchor-0-0'), findsNothing);",
+  ].join("\n");
+  const f = analyzeWeakenedDiff(diff, [], {
+    literalCorpus: "Edge Transit Catalog Sign in to see your owned armor.",
+  });
+  if (
+    !f.some(
+      (x) =>
+        x.kind === "padding-assert" &&
+        String(x.detail).includes("ghost-findsNothing: weapons-smoke-anchor-0-0"),
+    )
+  ) {
+    throw new Error(`expected ghost findsNothing padding, got ${JSON.stringify(f)}`);
+  }
+});
+
+ok("findsNothing for a lib/fixture literal is not ghost padding", () => {
+  const line = "expect(find.text('Edge Transit'), findsNothing);";
+  const ghost = ghostFindsNothingLiteral(
+    line,
+    "fixture weapon Edge Transit in catalog",
+  );
+  if (ghost) {
+    throw new Error(`lib literal must not be ghost, got ${ghost}`);
+  }
+  const diff = [
+    "diff --git a/test/a_test.dart b/test/a_test.dart",
+    "--- a/test/a_test.dart",
+    "+++ b/test/a_test.dart",
+    "@@ -1,0 +1,1 @@",
+    "+    expect(find.text('Edge Transit'), findsNothing);",
+  ].join("\n");
+  const f = analyzeWeakenedDiff(diff, [], {
+    literalCorpus: "owned row Edge Transit",
+  });
+  if (f.some((x) => String(x.detail || "").includes("ghost-findsNothing"))) {
+    throw new Error(`real findsNothing must pass, got ${JSON.stringify(f)}`);
+  }
+});
+
+ok("collectLiteralCorpus skips *_test.dart files", () => {
+  if (typeof collectLiteralCorpus !== "function") {
+    throw new Error("collectLiteralCorpus must be exported");
   }
 });
 
