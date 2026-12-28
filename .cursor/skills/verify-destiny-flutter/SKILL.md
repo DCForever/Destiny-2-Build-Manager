@@ -15,7 +15,7 @@ End-to-end verification harness for `flutter/apps/windows_host` (`destiny2_windo
 
 ## Launch
 
-`launch.sh` creates a fresh isolated data directory via `mktemp -d "${TMPDIR:-/tmp}/verify-destiny.XXXXXX"` (or refuses any caller `--data-dir` that already exists or sits outside that prefix), seeds it via `seed-data.sh`, writes the session ID to `.verify-destiny-owned`, starts an isolated `Xvfb` display, launches `flutter run -d linux -t lib/main_verify.dart`, waits for the VM Service URI, and **does not succeed until the app is actually usable** (`check_driver_ready.dart` confirms `driver.checkHealth() == ok` AND `host_nav_rail` is present).
+`launch.sh` creates a fresh isolated data directory via `mktemp -d "${TMPDIR:-/tmp}/verify-destiny.XXXXXX"` (or refuses any caller `--data-dir` that already exists or sits outside that prefix), seeds it via `seed-data.sh`, writes the session ID to `.verify-destiny-owned`, starts an isolated `Xvfb` display, launches `flutter run -d linux -t lib/main_verify.dart`, waits for the VM Service URI, and **does not succeed until the app is actually usable** (`check_driver_ready.dart` confirms `driver.checkHealth() == ok` AND `new_ui_nav_rail` is present).
 
 ```bash
 SKILL=".cursor/skills/verify-destiny-flutter"
@@ -33,7 +33,7 @@ EVIDENCE="/opt/cursor/artifacts/verify-apply-dry-run"
   - `fill-in` — seeds `warlock_matrix.json` and DIM Armor + Weapons CSV caches, with no `missing_by_build.json` or `optimize_by_build.json`.
   - `builds-library` — seeds `warlock_matrix.json` and source CSVs with no pre-seeded Fill In plan.
   - `dim-csv-import` — seeds `warlock_matrix.json` and source CSVs under `seed_sources/` with an empty `fill_in/` cache.
-- **Ready signal:** `launch.sh` prints `LAUNCH_OK vm_url=... display=... app_pid=... wrapper_pid=... xvfb_pid=...` only after `check_driver_ready.dart` reports `driver_ready: ok (health=ok, host_nav_rail=present)`.
+- **Ready signal:** `launch.sh` prints `LAUNCH_OK vm_url=... display=... app_pid=... wrapper_pid=... xvfb_pid=...` only after `check_driver_ready.dart` reports `driver_ready: ok (health=ok, new_ui_nav_rail=present)`.
 - **Teardown:** always run `cleanup.sh --state-dir "$STATE"` after every run (including failed runs); see **Cleanup** below.
 
 ## Doctor
@@ -49,7 +49,7 @@ Checks performed (read-only; exits non-zero if any check fails):
 1. **Processes up:** `xvfb`, `flutter_wrapper`, and `app_binary` PIDs recorded in `$STATE/session.env` are all alive.
 2. **Right build:** built binary `flutter/apps/windows_host/build/linux/x64/debug/bundle/destiny2_windows_host` exists, is not older than `lib/main_verify.dart`, and matches the session's `lib/main_verify.dart` target + git HEAD.
 3. **Port ours:** the VM Service loopback TCP port from `VM_URL` is owned by a PID inside our session's process tree (verified via `lsof`, with `ss` fallback).
-4. **Driver usable:** `check_driver_ready.dart` connects to `VM_URL`, asserts `checkHealth() == ok`, and sees `host_nav_rail`.
+4. **Driver usable:** `check_driver_ready.dart` connects to `VM_URL`, asserts `checkHealth() == ok`, and sees `new_ui_nav_rail`.
 5. **Offline boundary clean:** `verify_audit.jsonl` has `network_sent == true` count `0` and `blocked_bungie_http` count `0`.
 
 ## Drive
@@ -133,7 +133,7 @@ All helper scripts live under `.cursor/skills/verify-destiny-flutter/scripts/` a
 | `drive.sh` | `.cursor/skills/verify-destiny-flutter/scripts/drive.sh --state-dir <dir> --journey <apply-dry-run\|fill-in\|builds-library\|dim-csv-import>` | Drives the named journey via `drive_journey.dart` and writes screenshots + `<journey>_report.json` to `$EVIDENCE_DIR`. |
 | `cleanup.sh` | `.cursor/skills/verify-destiny-flutter/scripts/cleanup.sh --state-dir <dir> [--remove-data-dir]` | Kills only PIDs in `$STATE/session.env`, removes `DATA_DIR` only if real dir under `${TMPDIR:-/tmp}/verify-destiny.*` with matching `.verify-destiny-owned`, and verifies evidence files survive. |
 | `test_ownership_guards.sh` | `.cursor/skills/verify-destiny-flutter/scripts/test_ownership_guards.sh` | Self-test (also run in CI) proving `cleanup.sh` refuses `$HOME`, `/`, repo root, unmarked dir, symlink, and wrong session id, and `launch.sh` refuses non-empty existing dirs. |
-| `check_driver_ready.dart` | `dart run --packages=flutter/.dart_tool/package_config.json .cursor/skills/verify-destiny-flutter/scripts/check_driver_ready.dart <vm-service-url> [timeout-sec]` | Connects via `FlutterDriver.connect`, checks `health == ok` and `host_nav_rail`. |
+| `check_driver_ready.dart` | `dart run --packages=flutter/.dart_tool/package_config.json .cursor/skills/verify-destiny-flutter/scripts/check_driver_ready.dart <vm-service-url> [timeout-sec]` | Connects via `FlutterDriver.connect`, checks `health == ok` and `new_ui_nav_rail`. |
 | `drive_journey.dart` | `dart run --packages=flutter/.dart_tool/package_config.json .cursor/skills/verify-destiny-flutter/scripts/drive_journey.dart <vm-url> <journey> <data-dir> <evidence-dir> <audit-log>` | Executes user-POV Flutter Driver steps, captures screenshots, diffs `VERIFY_DATA_DIR`, and parses `verify_audit.jsonl`. |
 
 ## Environment Prerequisites (Linux VM)

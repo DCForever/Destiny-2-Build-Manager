@@ -31,7 +31,7 @@ EVIDENCE="/opt/cursor/artifacts/verify-dim-csv-import"
 
 Real widget keys (`flutter/apps/windows_host/lib/settings/settings_page.dart`, `dim_csv_import_card.dart`, `path_file_field.dart`):
 
-- `host_nav_rail` + text `Settings` — navigates to `settings_page`.
+- `new_ui_nav_rail` + text `Settings` — navigates to `settings_page`.
 - `settings_page` + descendant `ListView` — scrollable Settings body.
 - `dim_armor_csv_import_card`, `dim_armor_csv_import_source_field`, `dim_armor_csv_import_browse`, `dim_armor_csv_import_import`, `dim_armor_csv_import_status`.
 - `dim_weapons_csv_import_card`, `dim_weapons_csv_import_source_field`, `dim_weapons_csv_import_browse`, `dim_weapons_csv_import_import`, `dim_weapons_csv_import_status`.

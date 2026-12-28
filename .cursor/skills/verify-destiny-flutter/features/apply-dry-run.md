@@ -32,7 +32,7 @@ EVIDENCE="/opt/cursor/artifacts/verify-apply-dry-run"
 
 Real widget keys exercised (`flutter/apps/windows_host/lib/builds_mock/`):
 
-- `host_nav_rail` — root shell navigation rail ready check (`lib/main.dart`).
+- `new_ui_nav_rail` — root New UI shell navigation rail ready check.
 - `builds_list_section` — builds list container (`builds_mock_page.dart`).
 - `builds_row_matrix_0` — first Warlock build row (`builds_mock_page.dart`).
 - `builds_detail_view` — build detail pane (`builds_mock_page_build_detail.dart`).
