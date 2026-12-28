@@ -83,3 +83,12 @@ When changing user-visible UI (screens, tabs, modals, flows, gates): update doma
 ## Decisions
 
 Structural layout decisions belong in ProjectTracker and, when durable for the port, [`docs/multiplatform-dart-port-decisions.md`](docs/multiplatform-dart-port-decisions.md).
+
+## CodeGraph (query the graph before grep or full-file reads)
+This repo is indexed by CodeGraph (local, .codegraph/). Before grep/find or reading whole files to
+find or understand code, call the MCP tool `codegraph_explore` with a question or symbol/file names
+(CLI fallback: `codegraph explore "<query>"`). It returns the relevant line-numbered source, call
+paths, and what depends on a symbol. Use grep/Read only for a detail it missed, or for files it
+doesn't index (PowerShell, shell, Markdown, JSON/YAML, XAML, .elyx). If a response starts with a
+stale-file warning, Read those named files. If the index is missing, run `codegraph init`.
+Set `DO_NOT_TRACK=1` (telemetry and update check off). Pinned version: v1.6.7.
