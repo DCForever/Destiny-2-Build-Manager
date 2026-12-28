@@ -164,9 +164,10 @@ BuildsMockController _synthController() {
 Future<void> _pumpNewUiBuilds(
   WidgetTester tester, {
   required Brightness brightness,
+  Size size = const Size(1440, 900),
 }) async {
   final binding = tester.binding;
-  await binding.setSurfaceSize(const Size(1440, 900));
+  await binding.setSurfaceSize(size);
   binding.platformDispatcher.views.first.devicePixelRatio = 1.0;
   addTearDown(() async {
     await binding.setSurfaceSize(null);
@@ -242,6 +243,28 @@ void main() {
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/new_ui/builds_list_light.png'),
+    );
+  });
+
+  testWidgets('new_ui builds list dark 412 golden', (tester) async {
+    await _pumpNewUiBuilds(
+      tester,
+      brightness: Brightness.dark,
+      size: const Size(412, 900),
+    );
+    expect(find.byKey(const Key('new_ui_builds_rail')), findsNothing);
+    expect(
+      find.byKey(const Key('new_ui_builds_filters_open')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('new_ui_builds_browse')), findsOneWidget);
+    expect(
+      tester.widgetList(find.text('Dawn Chorus + Ergo Sum')).length,
+      greaterThanOrEqualTo(1),
+    );
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/new_ui/builds_list_dark_412.png'),
     );
   });
 }
