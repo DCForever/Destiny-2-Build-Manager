@@ -23,18 +23,22 @@ class NewUiBuildsRail extends StatelessWidget {
     super.key,
     required this.controller,
     required this.searchController,
+    this.expandToParent = false,
   });
 
   final BuildsMockController controller;
   final TextEditingController searchController;
+
+  /// When true (bottom sheet / drawer), fill parent width instead of the
+  /// fixed filter-rail width used in the desktop dual-pane.
+  final bool expandToParent;
 
   @override
   Widget build(BuildContext context) {
     final tokens = NewUiTokens.of(context);
     final visible = controller.visibleBuildCount;
     final total = controller.totalBuildCount;
-    return _BuildsRailViewport(
-      child: Column(
+    final body = Column(
       key: const Key('new_ui_builds_rail'),
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -179,22 +183,36 @@ class NewUiBuildsRail extends StatelessWidget {
           ),
         ),
         ],
-      ),
+      );
+
+    // Parent sets width: workspace uses buildsRailWidth; sheet uses expandToParent
+    // with a full-bleed parent (same Catalog pattern).
+    return _BuildsRailViewport(
+      expandToParent: expandToParent,
+      child: body,
     );
   }
 }
 
 class _BuildsRailViewport extends StatelessWidget {
-  const _BuildsRailViewport({required this.child});
+  const _BuildsRailViewport({
+    required this.child,
+    this.expandToParent = false,
+  });
 
   final Widget child;
+  final bool expandToParent;
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width =
-            constraints.maxWidth < 240 ? 240.0 : constraints.maxWidth;
+        // Side rail: keep a min content width and scroll horizontally when the
+        // parent is tighter than the filter controls. Sheet / expandToParent:
+        // fill the parent so controls use the usable sheet width.
+        final width = expandToParent
+            ? constraints.maxWidth
+            : (constraints.maxWidth < 240 ? 240.0 : constraints.maxWidth);
         return SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: SizedBox(

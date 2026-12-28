@@ -82,6 +82,10 @@ class NewUiBuildCard extends StatelessWidget {
           button: true,
           selected: selected,
           label: title,
+          // Card is one button named by title; exclude nested text so a11y
+          // matches the browse semantics contract (and stays stable without
+          // the old in-card scroll viewport).
+          excludeSemantics: true,
           child: Container(
             decoration: BoxDecoration(
               border: Border.all(color: border),
@@ -164,19 +168,32 @@ class NewUiBuildCard extends StatelessWidget {
   }
 }
 
+/// Scroll only for extreme short harness bounds (e.g. 120×90). Normal grid
+/// cells use [NewUiTokens.cardGridExtent] and must fit without scrolling —
+/// scrolling at design height clipped the subclass pill at 860.
 class _BuildCardViewport extends StatelessWidget {
   const _BuildCardViewport({required this.child});
 
   final Widget child;
 
+  /// Padding + border already consumed outside this [LayoutBuilder].
+  static const double _chromeInset = NewUiTokens.spaceMd * 2 + 2;
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxHeight >= 300 && constraints.maxWidth >= 240) {
+        // Compare against the *inner* design height — this builder sits inside
+        // card padding, so maxHeight is ~extent-18 on a normal grid cell.
+        final designInnerHeight = NewUiTokens.cardGridExtent - _chromeInset;
+        if (!constraints.hasBoundedHeight ||
+            constraints.maxHeight >= designInnerHeight - 0.5) {
           return child;
         }
-        final width = constraints.maxWidth < 240 ? 240.0 : constraints.maxWidth;
+        // Extreme short cell: keep a min layout width for exotic rows, but
+        // never invent width wider than a grid cell that is already ≥240.
+        final width =
+            constraints.maxWidth < 240 ? 240.0 : constraints.maxWidth;
         return SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: SizedBox(
@@ -224,33 +241,37 @@ class _Footer extends StatelessWidget {
     final subclass = NewUiSubclassChip(subclass: loadout.subclass);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final row = constraints.maxWidth > 240
-            ? Row(
-                children: [
-                  Expanded(child: source),
-                  if (buildId != null) ...[
-                    const SizedBox(width: NewUiTokens.spaceXs),
-                    buildId,
-                    const SizedBox(width: NewUiTokens.spaceXs),
-                  ],
-                  subclass,
-                ],
-              )
-            : SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(width: 120, child: source),
-                    if (buildId != null) ...[
-                      const SizedBox(width: NewUiTokens.spaceXs),
-                      buildId,
-                      const SizedBox(width: NewUiTokens.spaceXs),
-                    ],
-                    subclass,
-                  ],
+        final Widget row;
+        if (constraints.maxWidth > 240) {
+          row = Row(
+            children: [
+              Expanded(child: source),
+              if (buildId != null) ...[
+                const SizedBox(width: NewUiTokens.spaceXs),
+                buildId,
+                const SizedBox(width: NewUiTokens.spaceXs),
+              ],
+              subclass,
+            ],
+          );
+        } else {
+          // Wrap instead of a clipped horizontal Row when the cell is tight.
+          row = Wrap(
+            spacing: NewUiTokens.spaceXs,
+            runSpacing: NewUiTokens.spaceXs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: (constraints.maxWidth * 0.6).clamp(80.0, 160.0),
                 ),
-              );
+                child: source,
+              ),
+              if (buildId != null) buildId,
+              subclass,
+            ],
+          );
+        }
         return KeyedSubtree(
           key: Key('new_ui_build_card_footer_${loadout.id}'),
           child: row,
@@ -300,75 +321,107 @@ class _Header extends StatelessWidget {
     final iconSize = compact ? 14.0 : 16.0;
     final swatch = visual?.color ?? tokens.hairlineStrong;
     final subclassLabel = loadout.subclass.trim();
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          key: Key('new_ui_build_card_subclass_seal_${loadout.id}'),
-          width: iconSize,
-          height: iconSize,
-          margin: const EdgeInsets.only(right: NewUiTokens.spaceSm, top: 1),
-          color: visual == null ? swatch : null,
-          child: visual == null
-              ? null
-              : NewUiBungieIcon(
-                  key: Key(
-                    'new_ui_build_card_subclass_icon_${loadout.id}',
+    final seal = Container(
+      key: Key('new_ui_build_card_subclass_seal_${loadout.id}'),
+      width: iconSize,
+      height: iconSize,
+      margin: const EdgeInsets.only(right: NewUiTokens.spaceSm, top: 1),
+      color: visual == null ? swatch : null,
+      child: visual == null
+          ? null
+          : NewUiBungieIcon(
+              key: Key(
+                'new_ui_build_card_subclass_icon_${loadout.id}',
+              ),
+              pathOrUrl: visual.iconPath,
+              size: iconSize,
+              semanticLabel:
+                  subclassLabel.isEmpty ? 'Subclass' : subclassLabel,
+              fallback: Center(
+                child: Text(
+                  subclassLabel.isNotEmpty
+                      ? subclassLabel[0].toUpperCase()
+                      : '?',
+                  style: TextStyle(
+                    fontSize: iconSize * 0.7,
+                    height: 1,
+                    color: visual.color,
+                    fontWeight: FontWeight.w600,
                   ),
-                  pathOrUrl: visual.iconPath,
-                  size: iconSize,
-                  semanticLabel:
-                      subclassLabel.isEmpty ? 'Subclass' : subclassLabel,
-                  fallback: Center(
-                    child: Text(
-                      subclassLabel.isNotEmpty
-                          ? subclassLabel[0].toUpperCase()
-                          : '?',
-                      style: TextStyle(
-                        fontSize: iconSize * 0.7,
-                        height: 1,
-                        color: visual.color,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-        ),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                // Auto backup names wrap (mockup 09c); other cards stay single-line.
-                maxLines: isAutoBackupBuild(loadout) ? 2 : 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: tokens.foreground,
-                  fontSize: compact ? 12.5 : 13.5,
-                  fontWeight: FontWeight.w600,
-                  height: 1.2,
                 ),
               ),
-              if ((loadout.buildId ?? '').isEmpty) ...[
-                const SizedBox(height: 2),
-                Text(
-                  sourceLine,
-                  maxLines: isAutoBackupBuild(loadout) ? 2 : 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: tokens.muted,
-                    fontSize: 10.5,
-                    fontFamily: 'monospace',
-                  ),
-                ),
-              ],
-            ],
+            ),
+    );
+    final titleBlock = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          // Auto backup names wrap (mockup 09c); other cards stay single-line.
+          maxLines: isAutoBackupBuild(loadout) ? 2 : 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: tokens.foreground,
+            fontSize: compact ? 12.5 : 13.5,
+            fontWeight: FontWeight.w600,
+            height: 1.2,
           ),
         ),
-        const SizedBox(width: NewUiTokens.spaceSm),
-        NewUiStatusBadge(status: status),
+        if ((loadout.buildId ?? '').isEmpty) ...[
+          const SizedBox(height: 2),
+          Text(
+            sourceLine,
+            maxLines: isAutoBackupBuild(loadout) ? 2 : 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: tokens.muted,
+              fontSize: 10.5,
+              fontFamily: 'monospace',
+            ),
+          ),
+        ],
       ],
+    );
+    final badge = NewUiStatusBadge(status: status);
+    // ~ "⚠ Not filled in yet" + padding. Prefer a full badge over a long
+    // title; 2-col dual-pane cells (~230px) stack the badge under the title.
+    const badgeReserve = 118.0;
+    const minTitleInline = 100.0;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final sealWidth = iconSize + NewUiTokens.spaceSm;
+        final canInline = constraints.maxWidth >=
+            sealWidth + minTitleInline + NewUiTokens.spaceSm + badgeReserve;
+        if (canInline) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              seal,
+              Expanded(child: titleBlock),
+              const SizedBox(width: NewUiTokens.spaceSm),
+              badge,
+            ],
+          );
+        }
+        // Tight width: drop badge under the title so it never clips.
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                seal,
+                Expanded(child: titleBlock),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Align(
+              alignment: Alignment.centerRight,
+              child: badge,
+            ),
+          ],
+        );
+      },
     );
   }
 }

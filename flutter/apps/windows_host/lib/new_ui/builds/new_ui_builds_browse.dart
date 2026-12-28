@@ -53,7 +53,28 @@ class NewUiBuildsBrowse extends StatefulWidget {
   /// Starting sort (tests); production leaves [BuildsMockSort.defaultOrder].
   final BuildsMockSort initialSort;
 
-  static const double _kGridTwoColBreakpoint = 900;
+  /// Minimum card width before dropping to a single column (padding excluded).
+  ///
+  /// Dual-pane ~500px browse (860 shell) still fits 2 columns; phone-width
+  /// browse (~330 after shell) collapses to 1 (BUG-20261228-009). The legacy
+  /// 900px breakpoint still decides 2 vs 3 when two columns fit.
+  static const double minGridCardWidth = 200;
+
+  /// Pre-412 desktop breakpoint: below this (when 2 cols fit) use 2, else 3.
+  static const double gridThreeColBreakpoint = 900;
+
+  /// Column count for the browse grid.
+  ///
+  /// - 1 when two [minGridCardWidth] cards cannot fit (412 phone).
+  /// - Else 2 below [gridThreeColBreakpoint], 3 at/above it (860/1280 unchanged).
+  static int gridColumnCountForWidth(double maxWidth) {
+    final inner = maxWidth - NewUiTokens.spaceMd * 2;
+    final gap = NewUiTokens.spaceMd;
+    final canTwo = inner >= minGridCardWidth * 2 + gap;
+    if (!canTwo) return 1;
+    if (maxWidth < gridThreeColBreakpoint) return 2;
+    return 3;
+  }
 
   @override
   State<NewUiBuildsBrowse> createState() => _NewUiBuildsBrowseState();
@@ -184,12 +205,10 @@ class _NewUiBuildsBrowseState extends State<NewUiBuildsBrowse> {
       case BuildsMockCardLayout.grid:
         return LayoutBuilder(
           builder: (context, constraints) {
-            final cols = constraints.maxWidth <
-                    NewUiBuildsBrowse._kGridTwoColBreakpoint
-                ? 2
-                : 3;
+            final cols =
+                NewUiBuildsBrowse.gridColumnCountForWidth(constraints.maxWidth);
             // Grow with text scaler so focus chips / footer stay visible
-            // (FEAT-20261224-043). Design extent 228 at scale 1.0.
+            // (FEAT-20261224-043). Design extent = NewUiTokens.cardGridExtent.
             final extent = NewUiTokens.scaledCardGridExtent(context);
             return GridView.builder(
               key: Key('new_ui_builds_grid_$cols'),

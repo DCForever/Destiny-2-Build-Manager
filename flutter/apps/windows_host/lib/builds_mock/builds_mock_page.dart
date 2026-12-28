@@ -1615,7 +1615,11 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
       return _buildBuildDetail(context);
     }
     return NewUiBuildsWorkspace(
-      rail: _buildRail(context),
+      railBuilder: ({required bool expandToParent}) => NewUiBuildsRail(
+        controller: _controller,
+        searchController: _search,
+        expandToParent: expandToParent,
+      ),
       detail: _buildBrowse(context),
     );
   }

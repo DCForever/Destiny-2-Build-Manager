@@ -278,7 +278,7 @@ void main() {
       (tester) async {
         await _loadRealFonts(tester);
         // Rich card: loop + set chips + focus chips + footer — clipped when
-        // mainAxisExtent stayed at design 228 under text scale 2.
+        // mainAxisExtent stayed at design cardGridExtent under text scale 2.
         final builds = [
           _build(id: 'clip-1', armor: 'Dawn Chorus', weapon: 'Ergo Sum'),
         ];
@@ -294,7 +294,9 @@ void main() {
         expect(
           cardRect.height,
           closeTo(NewUiTokens.cardGridExtent * 2.0, 0.5),
-          reason: 'grid extent must grow with text scaler (228×2)',
+          reason:
+              'grid extent must grow with text scaler '
+              '(${NewUiTokens.cardGridExtent}×2)',
         );
 
         final footer =
@@ -333,7 +335,7 @@ void main() {
     );
 
     testWidgets(
-      'cardGridExtent stays design 228 at text scale 1',
+      'cardGridExtent stays design token at text scale 1',
       (tester) async {
         await _loadRealFonts(tester);
         await _pumpBrowse(
