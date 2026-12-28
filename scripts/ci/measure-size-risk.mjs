@@ -19,6 +19,7 @@ import {
 import { isRuntimeCodePath } from "./measure1.mjs";
 import { main as checkBenchmarkOutWriters } from "./check-benchmark-out-writers.mjs";
 import { main as checkNewUiGuards } from "./check-new-ui-guards.mjs";
+import { main as checkOrphanGoldens } from "./check-orphan-goldens.mjs";
 
 const preferred = process.argv[2] || process.env.BASE_REF || "origin/main";
 // Bundled synergy CSV/JSON diffs exceed Node's default 1 MiB maxBuffer.
@@ -151,3 +152,12 @@ if (!process.env.SKIP_NEW_UI_GUARD_SELF_TEST) {
   });
 }
 checkNewUiGuards();
+
+// Piggyback (no .github edit): committed golden PNGs must be referenced.
+if (!process.env.SKIP_ORPHAN_GOLDEN_SELF_TEST) {
+  execSync("node test/ci/check-orphan-goldens.self-test.mjs", {
+    cwd: repoRoot,
+    stdio: "inherit",
+  });
+}
+checkOrphanGoldens();

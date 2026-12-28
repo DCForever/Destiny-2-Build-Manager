@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   analyzeWeakenedDiff,
+  collectLiteralCorpus,
   deletedProductionPaths,
   failingWeakenedFindings,
   scanDartTestsForTautologies,
@@ -50,8 +51,10 @@ if (!resolved.ok) {
 const base = resolved.base;
 const diff = sh(`git diff --unified=0 ${base}...HEAD`);
 const nameStatus = sh(`git diff --name-status ${base}...HEAD`).split("\n");
+const repoRootForCorpus = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const findings = analyzeWeakenedDiff(diff, nameStatus, {
   deletedProductionPaths: deletedProductionPaths(nameStatus),
+  literalCorpus: collectLiteralCorpus(join(repoRootForCorpus, "flutter")),
   readBaseFile: (path) => {
     try {
       return sh(`git show ${base}:${path}`);

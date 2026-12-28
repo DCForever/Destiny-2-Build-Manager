@@ -688,7 +688,12 @@ void main() {
       await _selectNav(tester, Destiny2WindowsApp.settingsNavIndex);
 
       expect(find.byKey(const Key('new_ui_account_panel')), findsOneWidget);
+      // New UI Settings does not render the Bungie membership id. Legacy
+      // OAuthAccountCard showed `Membership: $id` (`oauth_membership_id`).
+      // Closest signed-in identity chrome: session id + Signed in badge.
+      expect(services.oauthSession.membershipId, 'mem-shell-ui');
       expect(find.text('Signed in'), findsOneWidget);
+      expect(find.textContaining('Signed in with Bungie'), findsOneWidget);
       expect(find.byKey(const Key('oauth_sign_out')), findsOneWidget);
       // Sign-in CTA stays mounted but disabled while signed in.
       expect(find.byKey(const Key('oauth_sign_in')), findsOneWidget);
