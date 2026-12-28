@@ -52,6 +52,8 @@ void main() {
       expect(NewUiTokens.cardGridExtent, lengths['cardGridExtent']);
       expect(NewUiTokens.checkboxSize, lengths['checkboxSize']);
       expect(NewUiTokens.hairlineWidth, lengths['hairline']);
+      // numbers.elyx layout.drawerReplace — dual-pane → sheet/drawer.
+      expect(NewUiTokens.drawerReplaceWidth, 600);
     });
   });
 }
