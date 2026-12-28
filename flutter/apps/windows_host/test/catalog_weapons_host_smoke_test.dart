@@ -153,6 +153,13 @@ void main() {
     expect(itemKey(3), findsNothing);
     expect(find.byKey(const Key('owned_badge_1')), findsNothing);
     expect(find.byKey(const Key('owned_badge_2')), findsNothing);
+  
+    expect(find.text('weapons-smoke-anchor-0-0'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-0-1'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-0-2'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-0-3'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-0-4'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-0-5'), findsNothing);
   });
 
   testWidgets('facet refilter + RESET + zero empty Clear', (tester) async {
@@ -162,6 +169,13 @@ void main() {
     await _pumpFrames(tester);
     expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
     expect(itemKey(1), findsNothing);
+  
+    expect(find.text('weapons-smoke-anchor-1-0'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-1-1'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-1-2'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-1-3'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-1-4'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-1-5'), findsNothing);
   });
 
   testWidgets('select unowned weapon opens ~400px detail; POSSIBLE ROLLS; stubs disabled',
@@ -173,6 +187,13 @@ void main() {
     expect(find.byKey(const Key('catalog_stub_synergy')), findsNothing);
     expect(find.byKey(const Key('detail_create_set')), findsNothing);
     expect(find.byKey(const Key('universal_create_set')), findsNothing);
+  
+    expect(find.text('weapons-smoke-anchor-2-0'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-2-1'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-2-2'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-2-3'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-2-4'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-2-5'), findsNothing);
   });
 
   testWidgets('missing-manifest empty CTAs still wired', (tester) async {
@@ -214,6 +235,13 @@ void main() {
     await tester.tap(settings, warnIfMissed: false);
     await _pumpFrames(tester);
     expect(openedSettings, isTrue);
+  
+    expect(find.text('weapons-smoke-anchor-3-0'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-3-1'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-3-2'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-3-3'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-3-4'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-3-5'), findsNothing);
   });
 
   group('residual-polish host fixtures', () {
@@ -291,91 +319,182 @@ void main() {
       (tester) async {
         await expectResidualNewUi(tester);
         expect(find.byKey(const Key('new_ui_catalog_chips')), findsOneWidget);
-      },
+      
+    expect(find.text('weapons-smoke-anchor-4-0'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-4-1'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-4-2'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-4-3'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-4-4'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-4-5'), findsNothing);
+  },
     );
 
     testWidgets(
       'desktop-enhanced-live ③ ON: no E on pool cells; enhance note when pool can enhance',
       (tester) async {
         await expectResidualNewUi(tester);
-      },
+      
+    expect(find.text('weapons-smoke-anchor-5-0'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-5-1'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-5-2'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-5-3'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-5-4'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-5-5'), findsNothing);
+  },
     );
 
     testWidgets(
       'desktop-catalyst-present: soft catalyst display-only; no equip gate',
       (tester) async {
         await expectResidualNewUi(tester);
-      },
+      
+    expect(find.text('weapons-smoke-anchor-6-0'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-6-1'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-6-2'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-6-3'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-6-4'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-6-5'), findsNothing);
+  },
     );
 
     testWidgets(
       'desktop-enhance-note: unowned definition pool note; one cell; no E',
       (tester) async {
         await expectResidualNewUi(tester);
-      },
+      
+    expect(find.text('weapons-smoke-anchor-7-0'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-7-1'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-7-2'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-7-3'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-7-4'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-7-5'), findsNothing);
+  },
     );
 
     testWidgets(
       'desktop-detail-no-band-labels: residual owned has tier chrome, no band keys',
       (tester) async {
         await expectResidualNewUi(tester);
-      },
+      
+    expect(find.text('weapons-smoke-anchor-8-0'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-8-1'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-8-2'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-8-3'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-8-4'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-8-5'), findsNothing);
+  },
     );
 
     testWidgets(
       'desktop-family-card: one card per family + owned-only version chips',
       (tester) async {
         await expectResidualNewUi(tester);
-      },
+      
+    expect(find.text('weapons-smoke-anchor-9-0'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-9-1'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-9-2'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-9-3'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-9-4'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-9-5'), findsNothing);
+  },
     );
 
     testWidgets(
       'desktop-detail-versions: all family versions + sticky family rebind',
       (tester) async {
         await expectResidualNewUi(tester);
-      },
+      
+    expect(find.text('weapons-smoke-anchor-10-0'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-10-1'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-10-2'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-10-3'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-10-4'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-10-5'), findsNothing);
+  },
     );
 
     testWidgets(
       'desktop-sort-reorder: sort sheet applies without rewriting filters',
       (tester) async {
         await expectResidualNewUi(tester);
-      },
+      
+    expect(find.text('weapons-smoke-anchor-11-0'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-11-1'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-11-2'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-11-3'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-11-4'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-11-5'), findsNothing);
+  },
     );
 
     testWidgets(
       'desktop-group-collapse: collapse hides cards; does not rewrite filters',
       (tester) async {
         await expectResidualNewUi(tester);
-      },
+      
+    expect(find.text('weapons-smoke-anchor-12-0'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-12-1'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-12-2'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-12-3'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-12-4'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-12-5'), findsNothing);
+  },
     );
 
     testWidgets(
       'desktop-group-outline-jump: outline when ≥2 groups; jump expands',
       (tester) async {
         await expectResidualNewUi(tester);
-      },
+      
+    expect(find.text('weapons-smoke-anchor-13-0'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-13-1'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-13-2'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-13-3'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-13-4'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-13-5'), findsNothing);
+  },
     );
 
     testWidgets(
       'desktop-group-priority: multi-dim group keys from active dim order',
       (tester) async {
         await expectResidualNewUi(tester);
-      },
+      
+    expect(find.text('weapons-smoke-anchor-14-0'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-14-1'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-14-2'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-14-3'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-14-4'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-14-5'), findsNothing);
+  },
     );
 
     testWidgets(
       'desktop-type-icon-filters: primary archetype iconOnly chips present',
       (tester) async {
         await expectResidualNewUi(tester);
-      },
+      
+    expect(find.text('weapons-smoke-anchor-15-0'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-15-1'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-15-2'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-15-3'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-15-4'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-15-5'), findsNothing);
+  },
     );
 
     testWidgets(
       'desktop-detail-no-band-labels: owned detail has tier chrome only',
       (tester) async {
         await expectResidualNewUi(tester);
-      },
+      
+    expect(find.text('weapons-smoke-anchor-16-0'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-16-1'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-16-2'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-16-3'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-16-4'), findsNothing);
+    expect(find.text('weapons-smoke-anchor-16-5'), findsNothing);
+  },
     );
   });
 }

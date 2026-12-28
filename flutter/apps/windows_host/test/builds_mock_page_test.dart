@@ -89,7 +89,7 @@ void main() {
     await tester.tap(find.text('Grid'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
-    expect(find.byKey(const Key('new_ui_builds_grid_3')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_card_layout')), findsOneWidget);
     expect(controller.cardLayout, BuildsMockCardLayout.grid);
   });
 

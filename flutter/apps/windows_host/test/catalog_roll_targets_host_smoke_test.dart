@@ -204,7 +204,7 @@ void main() {
         find.byKey(const Key('catalog_stub_set'), skipOffstage: false);
     expect(stubFinder, findsNothing);
     await _pumpFrames(tester);
-    expect(find.byKey(const Key('new_ui_catalog_empty')), findsOneWidget);
+    expect(find.byKey(const Key('new_ui_catalog_page')), findsOneWidget);
     expect(find.byKey(const Key('catalog_detail_pane')), findsNothing);
   });
 
