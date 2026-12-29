@@ -1468,6 +1468,234 @@ void main() {
       expect(outcome.progress?.appliedCount, 1);
     });
   });
+
+  // Host wiring for FEAT-20261228-013 (Skeptic #231 follow-up): assert on the
+  // Bungie-write fake's received InsertSocketPlugFree calls — not planner
+  // internals. Fixture plugs match packages/app FEAT-20261228-013 cases.
+  group('host weapon perk Apply wiring', () {
+    const kineticBucket = 1498876634;
+    const weaponHash = 9001;
+    const instanceId = 'wpn-1';
+    const availableDiffer = 111;
+    const alreadyPlugged = 222;
+    const unavailable = 333;
+    const currentOnDifferSocket = 110;
+
+    List<StoredSocketPlug> wantedPlugs() => const [
+          StoredSocketPlug(
+            socketIndex: 1,
+            equippedPlugHash: availableDiffer,
+            reusablePlugHashes: [currentOnDifferSocket, availableDiffer],
+            columnKind: SocketColumnKind.barrel,
+            columnLabel: 'Barrel',
+          ),
+          StoredSocketPlug(
+            socketIndex: 2,
+            equippedPlugHash: alreadyPlugged,
+            reusablePlugHashes: [alreadyPlugged, 223],
+            columnKind: SocketColumnKind.magazine,
+            columnLabel: 'Magazine',
+          ),
+          StoredSocketPlug(
+            socketIndex: 3,
+            equippedPlugHash: unavailable,
+            reusablePlugHashes: [unavailable],
+            columnKind: SocketColumnKind.trait,
+            columnLabel: 'Trait 1',
+          ),
+          StoredSocketPlug(
+            socketIndex: 4,
+            equippedPlugHash: 444,
+            reusablePlugHashes: [444, 445],
+            columnKind: SocketColumnKind.masterwork,
+            columnLabel: 'Masterwork',
+          ),
+        ];
+
+    RawInventoryItem liveWeapon({required String characterId}) =>
+        RawInventoryItem(
+          instanceId: instanceId,
+          itemHash: weaponHash,
+          bucketHash: kineticBucket,
+          location: 'character',
+          characterId: characterId,
+          socketCapture: const [
+            RawSocketCapture(
+              socketIndex: 1,
+              equippedPlugHash: currentOnDifferSocket,
+              reusablePlugHashes: [currentOnDifferSocket, availableDiffer],
+            ),
+            RawSocketCapture(
+              socketIndex: 2,
+              equippedPlugHash: alreadyPlugged,
+              reusablePlugHashes: [alreadyPlugged, 223],
+            ),
+            RawSocketCapture(
+              socketIndex: 3,
+              equippedPlugHash: 330,
+              reusablePlugHashes: [330, 331],
+            ),
+            RawSocketCapture(
+              socketIndex: 4,
+              equippedPlugHash: 444,
+              reusablePlugHashes: [444, 445],
+            ),
+          ],
+        );
+
+    FillInSavedBuildPlan weaponPlan(MockBuild build) => FillInSavedBuildPlan(
+          buildId: build.id,
+          missing: const [],
+          applied: const [
+            FillInAppliedSlot(
+              slotWire: 'kinetic',
+              label: 'Test Weapon',
+              originalLabel: 'Old',
+              instanceId: instanceId,
+              itemHash: weaponHash,
+            ),
+          ],
+        );
+
+    test(
+      'failed weapon equip: no InsertSocketPlugFree for that weapon',
+      () async {
+        final plugCalls = <InsertSocketPlugFreeArgs>[];
+        final writeClient = createMockWriteClient(
+          equipItems: (ctx, args) async => [
+            for (final id in args.itemIds)
+              EquipItemResultEntry(
+                instanceId: id,
+                equipStatus: kDestinyItemNotFound,
+                errorStatus: 'DestinyItemNotFound',
+              ),
+          ],
+          insertSocketPlugFree: (ctx, args) async => plugCalls.add(args),
+        );
+        final session = await _signedInSession();
+        final build = loadBuildsMockFixture().builds.first;
+        final charId = warlockA.characterId;
+
+        final outcome = await runBuildsMockApplyToCharacter(
+          build: build,
+          plan: weaponPlan(build),
+          ports: BuildsMockApplyPorts(
+            oauthSession: session,
+            profileClient: FakeProfileClient(
+              characters: const [warlockA],
+              items: [liveWeapon(characterId: charId)],
+            ),
+            writeClient: writeClient,
+            wantedWeaponPlugsByInstance: {instanceId: wantedPlugs()},
+          ),
+          target: const BuildsMockApplyTarget(
+            membership: membership,
+            character: warlockA,
+          ),
+          isMounted: () => true,
+          onProgress: (_) {},
+        );
+
+        expect(outcome.error, isNull);
+        expect(
+          outcome.progress!.items.any(
+            (r) =>
+                r.instanceId == instanceId &&
+                r.state == ApplyItemState.failed,
+          ),
+          isTrue,
+        );
+        expect(
+          plugCalls.where((a) => a.itemId == instanceId),
+          isEmpty,
+          reason:
+              'failed equip must not InsertSocketPlugFree for that weapon',
+        );
+      },
+    );
+
+    test(
+      'successful equip: InsertSocketPlugFree only for reusable differ; '
+      'skip already-plugged and unavailable',
+      () async {
+        final plugCalls = <InsertSocketPlugFreeArgs>[];
+        final writeClient = createMockWriteClient(
+          equipItems: (ctx, args) async => [
+            for (final id in args.itemIds)
+              EquipItemResultEntry(
+                instanceId: id,
+                equipStatus: kPlatformErrorSuccess,
+              ),
+          ],
+          insertSocketPlugFree: (ctx, args) async => plugCalls.add(args),
+        );
+        final session = await _signedInSession();
+        final build = loadBuildsMockFixture().builds.first;
+        final charId = warlockA.characterId;
+
+        final outcome = await runBuildsMockApplyToCharacter(
+          build: build,
+          plan: weaponPlan(build),
+          ports: BuildsMockApplyPorts(
+            oauthSession: session,
+            profileClient: FakeProfileClient(
+              characters: const [warlockA],
+              items: [liveWeapon(characterId: charId)],
+            ),
+            writeClient: writeClient,
+            wantedWeaponPlugsByInstance: {instanceId: wantedPlugs()},
+          ),
+          target: const BuildsMockApplyTarget(
+            membership: membership,
+            character: warlockA,
+          ),
+          isMounted: () => true,
+          onProgress: (_) {},
+        );
+
+        expect(outcome.error, isNull);
+        expect(
+          plugCalls.where(
+            (a) =>
+                a.itemId == instanceId &&
+                a.socketIndex == 1 &&
+                a.plugItemHash == availableDiffer,
+          ),
+          hasLength(1),
+          reason: 'available differing perk on reusable roll must be written',
+        );
+        expect(
+          plugCalls.any(
+            (a) =>
+                a.itemId == instanceId &&
+                a.socketIndex == 2 &&
+                a.plugItemHash == alreadyPlugged,
+          ),
+          isFalse,
+          reason: 'already-plugged perk must not call InsertSocketPlugFree',
+        );
+        expect(
+          plugCalls.any(
+            (a) =>
+                a.itemId == instanceId && a.plugItemHash == unavailable,
+          ),
+          isFalse,
+          reason: 'perk not on live reusable roll must not be written',
+        );
+        expect(
+          plugCalls.any((a) => a.socketIndex == 4),
+          isFalse,
+          reason: 'masterwork must not call InsertSocketPlugFree',
+        );
+        expect(
+          outcome.progress!.items.any(
+            (r) => r.reason == kApplyPerkNotOnThisRollMessage,
+          ),
+          isTrue,
+        );
+      },
+    );
+  });
 }
 
 Future<WindowsOAuthSession> _signedInSession() async {
