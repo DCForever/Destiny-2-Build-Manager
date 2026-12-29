@@ -599,9 +599,38 @@ export function joinExpectCallLines(lines, start, maxLines = 12) {
 }
 
 /**
+ * 0-based start index of the expect/assert that contains `lineIdx`, or -1.
+ * Walks backward looking for an ASSERT_RE opener whose joined span covers
+ * `lineIdx` (Skeptic #229 mid-line edits).
+ * @param {string[]} lines
+ * @param {number} lineIdx
+ * @param {number} [maxLookback]
+ * @returns {number}
+ */
+export function findEnclosingExpectLineIndex(lines, lineIdx, maxLookback = 12) {
+  if (!Array.isArray(lines) || lineIdx < 0 || lineIdx >= lines.length) {
+    return -1;
+  }
+  const lookback = Math.max(1, maxLookback);
+  for (
+    let start = lineIdx;
+    start >= Math.max(0, lineIdx - (lookback - 1));
+    start -= 1
+  ) {
+    if (!ASSERT_RE.test(stripComments(lines[start] || ""))) continue;
+    const joined = joinExpectCallLines(lines, start, lookback);
+    const spanLen = joined ? joined.split("\n").length : 0;
+    if (spanLen > 0 && start + spanLen - 1 >= lineIdx) return start;
+  }
+  return -1;
+}
+
+/**
  * Rebuild a multi-line expect(...) from HEAD source at a 1-based line number.
  * Needed because `git diff --unified=0` omits unchanged context lines that sit
  * between added `expect(` / `findsNothing` wrappers.
+ * When `lineNo` is a middle line of a multi-line expect, walks back to the
+ * opener (Skeptic #229).
  * @param {string|null|undefined} headSrc
  * @param {number|null|undefined} lineNo
  * @param {string} fallbackText
@@ -614,8 +643,12 @@ export function expandExpectFromHead(headSrc, lineNo, fallbackText) {
   const lines = String(headSrc).split("\n");
   const idx = lineNo - 1;
   if (idx < 0 || idx >= lines.length) return fallbackText;
-  if (!ASSERT_RE.test(stripComments(lines[idx] || ""))) return fallbackText;
-  const rebuilt = joinExpectCallLines(lines, idx);
+  let start = idx;
+  if (!ASSERT_RE.test(stripComments(lines[idx] || ""))) {
+    start = findEnclosingExpectLineIndex(lines, idx);
+    if (start < 0) return fallbackText;
+  }
+  const rebuilt = joinExpectCallLines(lines, start);
   return rebuilt || fallbackText;
 }
 
@@ -1704,6 +1737,38 @@ export function analyzeWeakenedDiff(diff, nameStatusLines = [], options = {}) {
     headSrcCache.set(path, headSrc);
     return headSrc;
   };
+
+  // Mid-line edits of multi-line expects: map changed interior lines back to
+  // the whole assert via HEAD (Skeptic #229).
+  if (readHeadFile) {
+    const covered = new Set(
+      addedAssertHits.map((h) => `${h.path}@${h.line}`),
+    );
+    for (const hunk of pendingCallLiteralHunks) {
+      if (isCiGatePath(hunk.path) || !isTestPath(hunk.path)) continue;
+      const headSrc = loadHeadSrc(hunk.path);
+      if (!headSrc) continue;
+      const lines = String(headSrc).split("\n");
+      for (let i = 0; i < hunk.added.length; i++) {
+        const lineNo = hunk.addedLineNumbers[i];
+        if (lineNo == null) continue;
+        if (ASSERT_RE.test(stripComments(hunk.added[i] || ""))) continue;
+        const startIdx = findEnclosingExpectLineIndex(lines, lineNo - 1);
+        if (startIdx < 0) continue;
+        const startLine = startIdx + 1;
+        const key = `${hunk.path}@${startLine}`;
+        if (covered.has(key)) continue;
+        covered.add(key);
+        const text = joinExpectCallLines(lines, startIdx);
+        const hit = { path: hunk.path, line: startLine, text };
+        addedAssertHits.push(hit);
+        if (!addedAssertHitsByPath.has(hunk.path)) {
+          addedAssertHitsByPath.set(hunk.path, []);
+        }
+        addedAssertHitsByPath.get(hunk.path).push(hit);
+      }
+    }
+  }
 
   const findings = [];
 
