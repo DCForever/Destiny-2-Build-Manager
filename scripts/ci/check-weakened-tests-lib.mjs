@@ -2,7 +2,7 @@
  * Weakened-test analysis (production gate logic under scripts/ci/).
  * Self-tests: test/ci/check-weakened-tests.self-test.mjs
  */
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 
 /**
@@ -131,9 +131,10 @@ export function isTestPath(path) {
 }
 
 export function resolveBase(preferred) {
-  const sh = (c) => execSync(c, { encoding: "utf8" }).trim();
   try {
-    sh(`git rev-parse --verify ${preferred}`);
+    execFileSync("git", ["rev-parse", "--verify", preferred], {
+      encoding: "utf8",
+    });
     return preferred;
   } catch {
     throw new Error(

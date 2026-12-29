@@ -2874,15 +2874,15 @@ ok("CLI does not shell-expand $() or backticks in git-show paths", () => {
       { cwd: dir, encoding: "utf8", env: { ...process.env } },
     );
     const out = `${r.stdout || ""}\n${r.stderr || ""}`;
-    // Checker must still see the files (padding-assert on expect(1, 1)).
-    if (!/padding-assert/.test(out) && r.status === 0) {
-      throw new Error(
-        `expected checker to handle injection-named tests; status=${r.status}\n${out}`,
-      );
-    }
     if (existsSync(join(dir, "PWNED")) || existsSync(join(dir, "PWNED2"))) {
       throw new Error(
         `shell expanded metacharacters in git-show path (PWNED marker created); status=${r.status}\n${out}`,
+      );
+    }
+    // Checker must still see the files (padding-assert on expect(1, 1)).
+    if (!/padding-assert/.test(out)) {
+      throw new Error(
+        `expected checker to handle injection-named tests; status=${r.status}\n${out}`,
       );
     }
     // Walk for stray markers outside cwd root just in case.
