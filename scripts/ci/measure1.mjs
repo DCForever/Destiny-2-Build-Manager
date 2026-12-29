@@ -9,7 +9,8 @@
  *
  * Flag ids (internal → label):
  *   deletes, migrations, dest-write, auth → risk/auth-secrets,
- *   ci-runner, network-bind, guard-removed, test-weakening
+ *   ci-runner, network-bind, guard-removed, test-weakening,
+ *   test-exemption (Skeptic GREEN stand-in for test-proof exemptions)
  * Extra labels: static-only, new-surface (informational; not a live-OK gate)
  *
  * TODO(Daniel): size Large stays reserved — Measure 1 never assigns it from
@@ -60,7 +61,18 @@ export const FLAG_LABEL = {
   "network-bind": "network-bind",
   "guard-removed": "guard-removed",
   "test-weakening": "test-weakening",
+  "test-exemption": "test-exemption",
 };
+
+/** Paths that edit test-proof exemption rules / hang list. */
+export function isTestExemptionPath(file) {
+  const norm = normalizeRepoPath(file);
+  if (!norm) return false;
+  return (
+    norm === "scripts/ci/test-proof-hang-exempt.json" ||
+    norm === "scripts/ci/test-proof-exemptions.mjs"
+  );
+}
 
 const LOCKFILE_NAMES = new Set([
   "package-lock.json",
@@ -649,6 +661,9 @@ export function analyzeMeasure1(input) {
 
     if (isCiRunnerPath(path) || (oldPath && isCiRunnerPath(oldPath))) {
       flags.add("ci-runner");
+    }
+    if (isTestExemptionPath(path) || (oldPath && isTestExemptionPath(oldPath))) {
+      flags.add("test-exemption");
     }
 
     if (status.startsWith("D") || status.startsWith("R")) {

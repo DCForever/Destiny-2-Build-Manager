@@ -133,6 +133,9 @@ jobs:
   test-proof:
     name: test proof · base run
     runs-on: ubuntu-latest
+    # Self-test e2e + optional base worktree pub get + per-file JSON runs.
+    # 20m ≈ headroom over measured ~1–3m self-test + proof on typical PRs.
+    timeout-minutes: 20
     steps:
       - name: Checkout
         # actions/checkout@v4
