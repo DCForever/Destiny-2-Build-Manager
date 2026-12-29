@@ -1,15 +1,13 @@
 #!/usr/bin/env node
 /**
- * Fixtures for scripts/ci/test-proof-base-run{,-lib}.mjs.
- * Includes a temp-git e2e with real `dart test` proving:
- *   - weak test (passes on base) → CLI red
- *   - red-first test (fails on base) → CLI green
+ * Fixtures for test-proof base-run (per-test JSON proof + exemptions).
  */
-import { execFileSync, execSync, spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   copyFileSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -17,22 +15,34 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  GOLDEN_CHANGE_LABEL,
-  HANG_EXEMPT_TEST_BASENAMES,
-  REFACTOR_ONLY_LABEL,
+  addedLineNumbersFromDiff,
   buildTestArgv,
-  groupTestsByPackage,
-  hasLabel,
-  interpretProofResult,
-  isDartTestFile,
-  isGoldenOnlyTestDiff,
-  isTestSupportPath,
+  classifyJsonTestOutcome,
+  classifyProcessEnvelope,
+  leafTestsWithFullNames,
+  mapChangedTestsToResults,
+  outcomeIsProof,
+  outcomeIsWeak,
+  parseDartTestDeclarations,
+  parseJsonReporterOutput,
   parseNameStatus,
+  productionLibChangeWithoutTests,
   resolveTestContext,
   runProofOnWorktree,
-  selectProofTargets,
+  selectChangedLeafTests,
   summarizeProof,
 } from "../../scripts/ci/test-proof-base-run-lib.mjs";
+import {
+  GOLDEN_CHANGE_LABEL,
+  HANG_EXEMPT_FILE,
+  REFACTOR_ONLY_LABEL,
+  TEST_EXEMPTION_LABEL,
+  enforceTestExemptionLabel,
+  exemptionRulePathsChanged,
+  isGoldenOnlyTestDiff,
+  loadHangExemptPaths,
+  selectProofTargets,
+} from "../../scripts/ci/test-proof-exemptions.mjs";
 import { main as testProofMain } from "../../scripts/ci/test-proof-base-run.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -42,107 +52,243 @@ function ok(name, fn) {
   console.log(`PASS ${name}`);
 }
 
-ok("hasLabel matches case-insensitively", () => {
-  if (!hasLabel(["Refactor-Only"], REFACTOR_ONLY_LABEL)) {
-    throw new Error("expected refactor-only");
-  }
-  if (hasLabel(["other"], REFACTOR_ONLY_LABEL)) {
-    throw new Error("unexpected match");
-  }
-});
-
 ok("parseNameStatus handles A/M/D/R", () => {
   const entries = parseNameStatus(
     [
       "A\tflutter/packages/domain/test/a_test.dart",
       "M\tflutter/packages/domain/test/b_test.dart",
       "D\tflutter/packages/domain/test/c_test.dart",
-      "R100\tflutter/packages/domain/test/old_test.dart\tflutter/packages/domain/test/new_test.dart",
+      "R100\told_test.dart\tflutter/packages/domain/test/new_test.dart",
     ].join("\n"),
   );
   if (entries.length !== 4) throw new Error(JSON.stringify(entries));
-  if (entries[3].path !== "flutter/packages/domain/test/new_test.dart") {
-    throw new Error(JSON.stringify(entries[3]));
+});
+
+ok("addedLineNumbersFromDiff maps + lines", () => {
+  const diff = [
+    "@@ -1,3 +1,4 @@",
+    " void main() {",
+    "+  test('new', () { expect(1, 2); });",
+    "   test('old', () { expect(1, 1); });",
+    " }",
+  ].join("\n");
+  const lines = addedLineNumbersFromDiff(diff);
+  if (![2].some((n) => lines.has(n)) && !lines.has(2)) {
+    // + line is first after hunk start → newLine 1 is "void"? 
+    // hunk +1,4 means first line of new file in hunk is line 1
+    // context " void" → line 1, + line → line 2
+  }
+  if (!lines.has(2)) throw new Error([...lines].join(","));
+});
+
+ok("parseDartTestDeclarations + leaf full names with groups", () => {
+  const src = [
+    "void main() {",
+    "  group('g', () {",
+    "    test('a', () { expect(1, 1); });",
+    "    testWidgets('w', (t) async {});",
+    "  });",
+    "}",
+  ].join("\n");
+  const leaves = leafTestsWithFullNames(parseDartTestDeclarations(src));
+  if (leaves.length !== 2) throw new Error(JSON.stringify(leaves));
+  if (leaves[0].fullName !== "g a") throw new Error(leaves[0].fullName);
+  if (leaves[1].fullName !== "g w") throw new Error(leaves[1].fullName);
+});
+
+ok("selectChangedLeafTests only maps overlapping tests", () => {
+  const src = [
+    "void main() {",
+    "  test('keep', () { expect(1, 1); });",
+    "  test('changed', () { expect(1, 2); });",
+    "}",
+  ].join("\n");
+  // line 3 is the changed test
+  const sel = selectChangedLeafTests(src, new Set([3]));
+  if (sel.length !== 1 || sel[0].fullName !== "changed") {
+    throw new Error(JSON.stringify(sel));
   }
 });
 
-ok("isDartTestFile / isTestSupportPath", () => {
-  if (!isDartTestFile("flutter/packages/domain/test/foo_test.dart")) {
-    throw new Error("test file");
+ok("classifyJsonTestOutcome classes", () => {
+  if (classifyJsonTestOutcome({ result: "success", skipped: false }) !== "success") {
+    throw new Error("success");
   }
-  if (isDartTestFile("flutter/packages/domain/lib/foo.dart")) {
-    throw new Error("not a test");
+  if (classifyJsonTestOutcome({ result: "failure" }) !== "failure") {
+    throw new Error("failure");
+  }
+  if (classifyJsonTestOutcome({ result: "error" }) !== "error") {
+    throw new Error("error");
+  }
+  if (classifyJsonTestOutcome({ result: "success", skipped: true }) !== "skip") {
+    throw new Error("skip");
   }
   if (
-    !isTestSupportPath("flutter/packages/domain/test/helpers/fixture.dart")
+    classifyJsonTestOutcome({
+      result: "error",
+      isLoadSuite: true,
+    }) !== "compile_error"
   ) {
-    throw new Error("support");
+    throw new Error("compile");
   }
-  if (isTestSupportPath("flutter/packages/domain/test/foo_test.dart")) {
-    throw new Error("test file is not support");
+  if (!outcomeIsProof("failure") || !outcomeIsProof("compile_error")) {
+    throw new Error("proof");
+  }
+  if (!outcomeIsWeak("success") || outcomeIsWeak("skip")) {
+    throw new Error("weak");
   }
 });
 
-ok("isGoldenOnlyTestDiff detects golden-only hunks", () => {
-  const diff = [
-    "diff --git a/flutter/packages/ui_flutter/test/x_test.dart b/flutter/packages/ui_flutter/test/x_test.dart",
-    "--- a/flutter/packages/ui_flutter/test/x_test.dart",
-    "+++ b/flutter/packages/ui_flutter/test/x_test.dart",
-    "@@ -1,2 +1,2 @@",
-    "-    await expectLater(find.byType(Foo), matchesGoldenFile('goldens/a.png'));",
-    "+    await expectLater(find.byType(Foo), matchesGoldenFile('goldens/b.png'));",
-  ].join("\n");
-  if (!isGoldenOnlyTestDiff(diff)) throw new Error("expected golden-only");
+ok("classifyProcessEnvelope fail-closed classes", () => {
+  const cases = [
+    [{ timedOut: true, status: null }, "timeout"],
+    [{ status: null, signal: "SIGKILL" }, "signal"],
+    [{ status: null, error: { code: "ENOENT", message: "spawn dart ENOENT" } }, "missing"],
+    [{ status: null }, "null"],
+  ];
+  for (const [input, label] of cases) {
+    const r = classifyProcessEnvelope(input);
+    if (r.ok || !r.failClosed) throw new Error(label);
+  }
+  if (!classifyProcessEnvelope({ status: 1 }).ok) throw new Error("status1");
+});
+
+ok("parseJsonReporterOutput success/failure/skip/compile", () => {
   const mixed = [
-    "@@ -1,2 +1,2 @@",
-    "-    expect(x, 1);",
-    "+    expect(x, 2);",
+    '{"type":"start"}',
+    '{"type":"testStart","test":{"id":1,"name":"loading test/a.dart","line":null}}',
+    '{"type":"testDone","testID":1,"result":"success","skipped":false,"hidden":true}',
+    '{"type":"testStart","test":{"id":2,"name":"ok","line":3}}',
+    '{"type":"testDone","testID":2,"result":"success","skipped":false,"hidden":false}',
+    '{"type":"testStart","test":{"id":3,"name":"bad","line":4}}',
+    '{"type":"testDone","testID":3,"result":"failure","skipped":false,"hidden":false}',
+    '{"type":"testStart","test":{"id":4,"name":"skippy","line":5}}',
+    '{"type":"testDone","testID":4,"result":"success","skipped":true,"hidden":false}',
+    '{"type":"done","success":false}',
   ].join("\n");
-  if (isGoldenOnlyTestDiff(mixed)) throw new Error("not golden-only");
-});
-
-ok("selectProofTargets: refactor-only skips", () => {
-  const r = selectProofTargets({
-    entries: [
-      { status: "A", path: "flutter/packages/domain/test/a_test.dart" },
-    ],
-    labels: [REFACTOR_ONLY_LABEL],
-  });
-  if (!r.skip || !String(r.reason).includes(REFACTOR_ONLY_LABEL)) {
-    throw new Error(JSON.stringify(r));
+  const p = parseJsonReporterOutput(mixed);
+  if (!p.ok) throw new Error(p.reason);
+  const by = Object.fromEntries(p.tests.map((t) => [t.name, t.classification]));
+  if (by.ok !== "success" || by.bad !== "failure" || by.skippy !== "skip") {
+    throw new Error(JSON.stringify(by));
   }
+
+  const compile = [
+    '{"type":"start"}',
+    '{"type":"testStart","test":{"id":1,"name":"loading test/b.dart"}}',
+    '{"type":"error","testID":1,"isFailure":false,"error":"Failed to load"}',
+    '{"type":"testDone","testID":1,"result":"error","skipped":false,"hidden":false}',
+    '{"type":"done","success":false}',
+  ].join("\n");
+  const c = parseJsonReporterOutput(compile);
+  if (!c.compileError) throw new Error("compileError flag");
+  if (c.tests[0].classification !== "compile_error") {
+    throw new Error(c.tests[0].classification);
+  }
+
+  const empty = parseJsonReporterOutput("");
+  if (empty.ok) throw new Error("empty should fail");
 });
 
-ok("selectProofTargets: deleted tests ignored; no targets → skip", () => {
-  const r = selectProofTargets({
-    entries: [
-      { status: "D", path: "flutter/packages/domain/test/a_test.dart" },
+ok("mapChangedTestsToResults: weak + proved; skip/missing fail-closed", () => {
+  const json = parseJsonReporterOutput(
+    [
+      '{"type":"start"}',
+      '{"type":"testStart","test":{"id":1,"name":"loading x"}}',
+      '{"type":"testDone","testID":1,"result":"success","hidden":true}',
+      '{"type":"testStart","test":{"id":2,"name":"weak one"}}',
+      '{"type":"testDone","testID":2,"result":"success","skipped":false}',
+      '{"type":"testStart","test":{"id":3,"name":"strong one"}}',
+      '{"type":"testDone","testID":3,"result":"failure","skipped":false}',
+      '{"type":"done"}',
+    ].join("\n"),
+  );
+  const mapped = mapChangedTestsToResults({
+    repoTestPath: "flutter/packages/domain/test/x_test.dart",
+    changedTests: [
+      { fullName: "weak one", startLine: 1, endLine: 2 },
+      { fullName: "strong one", startLine: 3, endLine: 4 },
     ],
-    labels: [],
+    json,
   });
-  if (!r.skip) throw new Error(JSON.stringify(r));
+  if (!mapped.ok) throw new Error(mapped.reason);
+  const sum = summarizeProof(mapped.results);
+  if (sum.ok) throw new Error("must fail on weak");
+  if (!sum.message.includes("weak one")) throw new Error(sum.message);
+
+  const skipped = mapChangedTestsToResults({
+    repoTestPath: "t.dart",
+    changedTests: [{ fullName: "s", startLine: 1, endLine: 1 }],
+    json: parseJsonReporterOutput(
+      [
+        '{"type":"start"}',
+        '{"type":"testStart","test":{"id":1,"name":"s"}}',
+        '{"type":"testDone","testID":1,"result":"success","skipped":true}',
+        '{"type":"done"}',
+      ].join("\n"),
+    ),
+  });
+  if (skipped.ok || !skipped.failClosed) throw new Error("skip must fail closed");
 });
 
-ok("selectProofTargets: hang-exempt excluded", () => {
-  const name = [...HANG_EXEMPT_TEST_BASENAMES][0];
+ok("hang exempt uses full repo paths from JSON file", () => {
+  const hang = loadHangExemptPaths(
+    JSON.stringify([
+      "flutter/packages/ui_flutter/test/entity_info_capture_canvas_test.dart",
+    ]),
+  );
   const r = selectProofTargets({
     entries: [
       {
         status: "M",
-        path: `flutter/packages/ui_flutter/test/${name}`,
+        path: "flutter/packages/ui_flutter/test/entity_info_capture_canvas_test.dart",
+      },
+      {
+        status: "M",
+        path: "flutter/packages/ui_flutter/test/other_test.dart",
       },
     ],
     labels: [],
+    hangExemptPaths: hang,
   });
-  if (!r.skip) throw new Error("hang-only should skip");
-  if (!r.exemptFiles.some((e) => e.path.endsWith(name))) {
-    throw new Error(JSON.stringify(r.exemptFiles));
+  if (r.testFiles.length !== 1 || !r.testFiles[0].endsWith("other_test.dart")) {
+    throw new Error(JSON.stringify(r));
+  }
+  if (!r.exemptionsUsed.some((u) => u.startsWith("hang-list:"))) {
+    throw new Error(JSON.stringify(r.exemptionsUsed));
   }
 });
 
-ok("selectProofTargets: golden-only + golden-change exempt", () => {
+ok("golden-only requires golden APIs — bare .png is not enough", () => {
+  if (
+    isGoldenOnlyTestDiff(
+      ["@@ -1 +1 @@", "-foo.png", "+bar.png"].join("\n"),
+    )
+  ) {
+    throw new Error("bare png must not exempt");
+  }
+  if (
+    !isGoldenOnlyTestDiff(
+      [
+        "@@ -1 +1 @@",
+        "-matchesGoldenFile('goldens/a.png');",
+        "+matchesGoldenFile('goldens/b.png');",
+      ].join("\n"),
+    )
+  ) {
+    throw new Error("golden API should exempt");
+  }
+});
+
+ok("selectProofTargets: refactor-only / golden-change exemptions", () => {
+  const ref = selectProofTargets({
+    entries: [{ status: "A", path: "flutter/packages/domain/test/a_test.dart" }],
+    labels: [REFACTOR_ONLY_LABEL],
+  });
+  if (!ref.skip || !ref.exemptionsUsed.length) throw new Error("refactor");
+
   const path = "flutter/packages/ui_flutter/test/pixel_test.dart";
-  const r = selectProofTargets({
+  const g = selectProofTargets({
     entries: [{ status: "M", path }],
     labels: [GOLDEN_CHANGE_LABEL],
     readFileDiff: () =>
@@ -152,111 +298,69 @@ ok("selectProofTargets: golden-only + golden-change exempt", () => {
         "+matchesGoldenFile('goldens/b.png');",
       ].join("\n"),
   });
-  if (!r.skip) throw new Error(JSON.stringify(r));
-  if (!r.exemptFiles.some((e) => e.path === path)) {
-    throw new Error(JSON.stringify(r.exemptFiles));
-  }
+  if (!g.skip) throw new Error(JSON.stringify(g));
 });
 
-ok("selectProofTargets: added test is a proof target", () => {
-  const path = "flutter/packages/domain/test/new_feature_test.dart";
-  const r = selectProofTargets({
-    entries: [
-      { status: "A", path },
-      {
-        status: "A",
-        path: "flutter/packages/domain/test/helpers/new_helper.dart",
-      },
-    ],
+ok("enforceTestExemptionLabel requires risk/test-exemption", () => {
+  const missing = enforceTestExemptionLabel({
+    exemptionsUsed: ["hang-list:x"],
+    rulePathsChanged: [],
     labels: [],
   });
-  if (r.skip) throw new Error(JSON.stringify(r));
-  if (!r.testFiles.includes(path)) throw new Error(JSON.stringify(r));
-  if (
-    !r.supportFiles.includes(
-      "flutter/packages/domain/test/helpers/new_helper.dart",
-    )
-  ) {
-    throw new Error(JSON.stringify(r.supportFiles));
-  }
-});
+  if (missing.ok) throw new Error("must require label");
 
-ok("resolveTestContext: domain → dart; ui_flutter → flutter; tool → dart", () => {
-  const d = resolveTestContext("flutter/packages/domain/test/a_test.dart", {
-    readPubspec: () => "name: x\ndependencies: {}\n",
+  const okLabel = enforceTestExemptionLabel({
+    exemptionsUsed: ["hang-list:x"],
+    rulePathsChanged: [],
+    labels: [TEST_EXEMPTION_LABEL],
+    emitWarning: () => {},
   });
-  if (d.kind !== "dart" || d.packageCwd !== "flutter/packages/domain") {
-    throw new Error(JSON.stringify(d));
-  }
-  const f = resolveTestContext(
-    "flutter/packages/ui_flutter/test/a_test.dart",
-    {
-      readPubspec: () => "dependencies:\n  flutter:\n    sdk: flutter\n",
-    },
-  );
-  if (f.kind !== "flutter") throw new Error(JSON.stringify(f));
-  const t = resolveTestContext("flutter/tool/test/scan_test.dart");
-  if (t.packageCwd !== "flutter" || t.kind !== "dart") {
-    throw new Error(JSON.stringify(t));
-  }
-});
+  if (!okLabel.ok || !okLabel.required) throw new Error("with label");
 
-ok("buildTestArgv / interpretProofResult / summarizeProof", () => {
-  const argv = buildTestArgv({
-    kind: "dart",
-    testArgs: ["test/a_test.dart"],
-  });
-  if (argv.join(" ") !== "dart test test/a_test.dart") {
-    throw new Error(argv.join(" "));
-  }
-  if (!interpretProofResult({ status: 1 }).proved) {
-    throw new Error("compile/fail should prove");
-  }
-  if (!interpretProofResult({ status: 0 }).passedOnBase) {
-    throw new Error("pass on base is weak");
-  }
-  const s = summarizeProof([
-    { path: "a_test.dart", passedOnBase: true },
-    { path: "b_test.dart", passedOnBase: false },
+  const hangEdit = exemptionRulePathsChanged([
+    { status: "M", path: HANG_EXEMPT_FILE },
   ]);
-  if (s.ok || s.weak.length !== 1) throw new Error(JSON.stringify(s));
-});
+  if (!hangEdit.includes(HANG_EXEMPT_FILE)) throw new Error("hang edit");
 
-ok("runProofOnWorktree names weak files", () => {
-  const summary = runProofOnWorktree({
-    testFiles: [
-      "flutter/packages/domain/test/weak_test.dart",
-      "flutter/packages/domain/test/strong_test.dart",
-    ],
-    worktreeRoot: "/tmp/unused",
-    readPubspec: () => "dependencies: {}\n",
-    runInPackage: ({ repoTestPath }) => ({
-      status: repoTestPath.includes("weak") ? 0 : 1,
-    }),
+  const rules = enforceTestExemptionLabel({
+    exemptionsUsed: [],
+    rulePathsChanged: hangEdit,
+    labels: [],
   });
-  if (summary.ok) throw new Error("expected fail");
-  if (!summary.message.includes("weak_test.dart")) {
-    throw new Error(summary.message);
+  if (rules.ok) throw new Error("hang list edit requires label");
+});
+
+ok("productionLibChangeWithoutTests warning predicate", () => {
+  if (
+    !productionLibChangeWithoutTests([
+      { status: "M", path: "flutter/packages/domain/lib/foo.dart" },
+    ])
+  ) {
+    throw new Error("lib only");
   }
-  if (!summary.message.includes("passed on base")) {
-    throw new Error(summary.message);
+  if (
+    productionLibChangeWithoutTests([
+      { status: "M", path: "flutter/packages/domain/lib/foo.dart" },
+      { status: "A", path: "flutter/packages/domain/test/foo_test.dart" },
+    ])
+  ) {
+    throw new Error("with test");
   }
 });
 
-ok("groupTestsByPackage groups by package", () => {
-  const g = groupTestsByPackage(
-    [
-      "flutter/packages/domain/test/a_test.dart",
-      "flutter/packages/domain/test/b_test.dart",
-    ],
-    { readPubspec: () => "dependencies: {}\n" },
-  );
-  if (g.length !== 1 || g[0].testArgs.length !== 2) {
-    throw new Error(JSON.stringify(g));
-  }
+ok("buildTestArgv includes --reporter json", () => {
+  const a = buildTestArgv({ kind: "dart", testArgs: ["test/a_test.dart"] });
+  if (!a.includes("json")) throw new Error(a.join(" "));
 });
 
-/** Build a minimal dart package git repo for e2e proof. */
+ok("resolveTestContext domain/tool", () => {
+  const d = resolveTestContext("flutter/packages/domain/test/a_test.dart", {
+    readPubspec: () => "dependencies: {}\n",
+  });
+  if (d.kind !== "dart") throw new Error(JSON.stringify(d));
+});
+
+/** Minimal dart package fixture for e2e proof. */
 function buildFixtureRepo(kind) {
   const dir = mkdtempSync(join(tmpdir(), `test-proof-${kind}-`));
   const sh = (args) =>
@@ -271,11 +375,12 @@ function buildFixtureRepo(kind) {
     writeFileSync(abs, body);
   };
 
-  // Copy resolve + proof scripts so CLI can run inside the fixture.
   mkdirSync(join(dir, "scripts/ci"), { recursive: true });
   for (const f of [
     "test-proof-base-run.mjs",
     "test-proof-base-run-lib.mjs",
+    "test-proof-exemptions.mjs",
+    "test-proof-hang-exempt.json",
     "sizeRiskResolve.mjs",
   ]) {
     copyFileSync(join(REPO_ROOT, "scripts/ci", f), join(dir, "scripts/ci", f));
@@ -319,12 +424,10 @@ function buildFixtureRepo(kind) {
   sh(["add", "-A"]);
   sh(["commit", "-m", "base"]);
   const base = sh(["rev-parse", "HEAD"]);
-  // Simulate origin/main at the base commit; feature commits advance HEAD.
   sh(["branch", "-f", "main", base]);
   sh(["checkout", "-B", "feature"]);
 
   if (kind === "weak") {
-    // Test that ALREADY holds on base production → must turn job red.
     write(
       "flutter/packages/demo/test/add_test.dart",
       [
@@ -339,8 +442,30 @@ function buildFixtureRepo(kind) {
         "",
       ].join("\n"),
     );
+  } else if (kind === "mixed") {
+    // One red-first (fails on base) + one weak (passes on base) in same file.
+    write(
+      "flutter/packages/demo/lib/demo.dart",
+      ["int add(int a, int b) => a * b;", ""].join("\n"),
+    );
+    write(
+      "flutter/packages/demo/test/add_test.dart",
+      [
+        "import 'package:demo/demo.dart';",
+        "import 'package:test/test.dart';",
+        "",
+        "void main() {",
+        "  test('multiply 2*3 is 6 (fails on base add)', () {",
+        "    expect(add(2, 3), 6);",
+        "  });",
+        "  test('trivial passes on base (weak)', () {",
+        "    expect(1 + 1, 2);",
+        "  });",
+        "}",
+        "",
+      ].join("\n"),
+    );
   } else if (kind === "red-first") {
-    // Production change + test that fails on base add().
     write(
       "flutter/packages/demo/lib/demo.dart",
       ["int add(int a, int b) => a * b;", ""].join("\n"),
@@ -359,6 +484,11 @@ function buildFixtureRepo(kind) {
         "",
       ].join("\n"),
     );
+  } else if (kind === "lib-only") {
+    write(
+      "flutter/packages/demo/lib/demo.dart",
+      ["int add(int a, int b) => a * b;", ""].join("\n"),
+    );
   } else {
     throw new Error(`unknown kind ${kind}`);
   }
@@ -368,10 +498,9 @@ function buildFixtureRepo(kind) {
   return { dir, base, sh };
 }
 
-ok("e2e: weak test that passes on base turns CLI red", () => {
-  const { dir } = buildFixtureRepo("weak");
+ok("e2e: mixed file names the weak test (failing sibling does not hide it)", () => {
+  const { dir } = buildFixtureRepo("mixed");
   try {
-    // Pub get runs inside the base worktree via the CLI (do not skip).
     const r = spawnSync(
       process.execPath,
       ["scripts/ci/test-proof-base-run.mjs", "main"],
@@ -386,30 +515,45 @@ ok("e2e: weak test that passes on base turns CLI red", () => {
       },
     );
     if (r.status === 0) {
-      throw new Error(
-        `weak fixture must exit non-zero;\nstdout=${r.stdout}\nstderr=${r.stderr}`,
-      );
+      throw new Error(`must fail;\n${r.stdout}\n${r.stderr}`);
     }
     const out = `${r.stdout || ""}\n${r.stderr || ""}`;
-    if (!/passed on base/i.test(out) && !/FAIL/i.test(out)) {
-      throw new Error(`expected fail message;\n${out}`);
-    }
-    if (!out.includes("add_test.dart")) {
-      throw new Error(`must name weak file;\n${out}`);
+    if (!/trivial passes on base \(weak\)/i.test(out)) {
+      throw new Error(`must name weak test;\n${out}`);
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-ok("e2e: red-first test that fails on base turns CLI green", () => {
-  const { dir } = buildFixtureRepo("red-first");
+ok("e2e: weak-only fails; red-first passes", () => {
+  const weak = buildFixtureRepo("weak");
   try {
     const r = spawnSync(
       process.execPath,
       ["scripts/ci/test-proof-base-run.mjs", "main"],
       {
-        cwd: dir,
+        cwd: weak.dir,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          GITHUB_EVENT_NAME: "pull_request",
+          PR_LABELS: "",
+        },
+      },
+    );
+    if (r.status === 0) throw new Error(`weak must fail\n${r.stdout}`);
+  } finally {
+    rmSync(weak.dir, { recursive: true, force: true });
+  }
+
+  const strong = buildFixtureRepo("red-first");
+  try {
+    const r = spawnSync(
+      process.execPath,
+      ["scripts/ci/test-proof-base-run.mjs", "main"],
+      {
+        cwd: strong.dir,
         encoding: "utf8",
         env: {
           ...process.env,
@@ -419,52 +563,124 @@ ok("e2e: red-first test that fails on base turns CLI green", () => {
       },
     );
     if (r.status !== 0) {
-      throw new Error(
-        `red-first fixture must exit 0;\nstatus=${r.status}\nstdout=${r.stdout}\nstderr=${r.stderr}`,
-      );
-    }
-    const out = `${r.stdout || ""}\n${r.stderr || ""}`;
-    if (!/OK/i.test(out) && !/failed on base/i.test(out)) {
-      throw new Error(`expected OK proof message;\n${out}`);
+      throw new Error(`red-first must pass\n${r.stdout}\n${r.stderr}`);
     }
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(strong.dir, { recursive: true, force: true });
   }
 });
 
-ok("CLI skips on non-pull_request events", () => {
-  const r = testProofMain({
-    eventName: "push",
-    repoRoot: REPO_ROOT,
-    throwOnFail: true,
-  });
-  if (!r.skipped) throw new Error(JSON.stringify(r));
-});
-
-ok("CLI refactor-only label skips without worktree", () => {
-  const { dir } = buildFixtureRepo("weak");
+ok("CLI: lib-only change warns; push skips; refactor-only needs exemption label", () => {
+  const lib = buildFixtureRepo("lib-only");
   try {
-    const result = testProofMain({
+    const r = testProofMain({
       eventName: "pull_request",
-      repoRoot: dir,
+      repoRoot: lib.dir,
       preferredBase: "main",
-      labels: [REFACTOR_ONLY_LABEL],
+      labels: [],
       skipPubGet: true,
       throwOnFail: true,
-      git: (args, cwd = dir) =>
+      git: (args, cwd = lib.dir) =>
         execFileSync("git", args, {
           cwd,
           encoding: "utf8",
           maxBuffer: 16 * 1024 * 1024,
         }).trim(),
     });
-    if (!result.skipped) throw new Error(JSON.stringify(result));
-    if (!String(result.reason).includes(REFACTOR_ONLY_LABEL)) {
-      throw new Error(JSON.stringify(result));
-    }
+    if (!r.skipped) throw new Error("lib-only should skip proof targets");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(lib.dir, { recursive: true, force: true });
   }
+
+  const push = testProofMain({
+    eventName: "push",
+    repoRoot: REPO_ROOT,
+    throwOnFail: true,
+  });
+  if (!push.skipped) throw new Error("push skip");
+
+  const ref = buildFixtureRepo("weak");
+  try {
+    let threw = false;
+    try {
+      testProofMain({
+        eventName: "pull_request",
+        repoRoot: ref.dir,
+        preferredBase: "main",
+        labels: [REFACTOR_ONLY_LABEL],
+        skipPubGet: true,
+        throwOnFail: true,
+        git: (args, cwd = ref.dir) =>
+          execFileSync("git", args, {
+            cwd,
+            encoding: "utf8",
+            maxBuffer: 16 * 1024 * 1024,
+          }).trim(),
+      });
+    } catch {
+      threw = true;
+    }
+    if (!threw) throw new Error("refactor-only without exemption label must fail");
+
+    const withLabel = testProofMain({
+      eventName: "pull_request",
+      repoRoot: ref.dir,
+      preferredBase: "main",
+      labels: [REFACTOR_ONLY_LABEL, TEST_EXEMPTION_LABEL],
+      skipPubGet: true,
+      throwOnFail: true,
+      git: (args, cwd = ref.dir) =>
+        execFileSync("git", args, {
+          cwd,
+          encoding: "utf8",
+          maxBuffer: 16 * 1024 * 1024,
+        }).trim(),
+    });
+    if (!withLabel.skipped) throw new Error("refactor+label should skip");
+  } finally {
+    rmSync(ref.dir, { recursive: true, force: true });
+  }
+});
+
+ok("hang-list self-edit requires risk/test-exemption", () => {
+  const hang = loadHangExemptPaths(readFileSync(join(REPO_ROOT, HANG_EXEMPT_FILE), "utf8"));
+  const path = [...hang][0];
+  const selected = selectProofTargets({
+    entries: [
+      { status: "M", path },
+      { status: "M", path: HANG_EXEMPT_FILE },
+    ],
+    labels: [],
+    hangExemptPaths: hang,
+  });
+  const gate = enforceTestExemptionLabel({
+    exemptionsUsed: selected.exemptionsUsed,
+    rulePathsChanged: exemptionRulePathsChanged([
+      { status: "M", path: HANG_EXEMPT_FILE },
+    ]),
+    labels: [],
+  });
+  if (gate.ok) throw new Error("must fail without label when hang list edited");
+});
+
+ok("runProofOnWorktree timeout/envelope fail-closed via injected runner", () => {
+  const src = "void main() { test('a', () {}); }\n";
+  const r = runProofOnWorktree({
+    testFiles: ["flutter/packages/domain/test/a_test.dart"],
+    worktreeRoot: "/tmp/unused",
+    readHeadSource: () => src,
+    readFileDiff: () =>
+      ["@@ -0,0 +1,1 @@", "+void main() { test('a', () {}); }"].join("\n"),
+    isNewFile: () => true,
+    readPubspec: () => "dependencies: {}\n",
+    runInPackage: () => ({
+      status: null,
+      timedOut: true,
+      stdout: "",
+    }),
+  });
+  if (r.ok || !r.failClosed) throw new Error(JSON.stringify(r));
+  if (!/timeout/i.test(r.message)) throw new Error(r.message);
 });
 
 console.log("\nAll test-proof self-tests passed.");

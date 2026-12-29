@@ -1,10 +1,7 @@
 #!/usr/bin/env node
 /**
- * CI entry: test-proof base run.
- * Check out merge-base production, overlay PR new/changed Dart tests (+ test/
- * helpers), run those tests — every file must FAIL on base (compile error OK).
+ * CI entry: test-proof base run (per changed test via --reporter json).
  *
- * Granularity: per *_test.dart file (v1).
  * Self-tests: test/ci/test-proof-base-run.self-test.mjs
  *
  * Env:
@@ -13,6 +10,7 @@
  *   GITHUB_EVENT_NAME — skip proof body on non-pull_request (still exit 0)
  *   TEST_PROOF_SKIP_PUB_GET=1 — skip flutter pub get (fixtures)
  *   TEST_PROOF_WORKTREE — override worktree path
+ *   TEST_PROOF_RUN_TIMEOUT_MS — per-file spawn timeout (default 180000)
  */
 import { execFileSync, execSync, spawnSync } from "node:child_process";
 import {
@@ -31,12 +29,19 @@ import {
   resolveSizeRiskBase,
 } from "./sizeRiskResolve.mjs";
 import {
+  DEFAULT_RUN_TIMEOUT_MS,
   overlayHeadFiles,
   parseNameStatus,
+  productionLibChangeWithoutTests,
   resolveProofLabels,
   runProofOnWorktree,
-  selectProofTargets,
 } from "./test-proof-base-run-lib.mjs";
+import {
+  enforceTestExemptionLabel,
+  exemptionRulePathsChanged,
+  selectProofTargets,
+  TEST_EXEMPTION_LABEL,
+} from "./test-proof-exemptions.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -52,6 +57,10 @@ function appendSummary(lines) {
   const p = process.env.GITHUB_STEP_SUMMARY;
   if (!p) return;
   writeFileSync(p, `${lines.join("\n")}\n`, { flag: "a" });
+}
+
+function ghWarning(msg) {
+  console.log(`::warning::${msg}`);
 }
 
 function readEventLabels() {
@@ -74,10 +83,11 @@ function readEventLabels() {
  *   git?: (args: string[], cwd?: string) => string,
  *   labels?: string[],
  *   eventName?: string,
- *   runTests?: (opts: { packageCwdAbs: string, argv: string[], repoTestPath: string }) => { status: number|null },
+ *   runTests?: Function,
  *   skipPubGet?: boolean,
  *   worktreeParent?: string,
  *   throwOnFail?: boolean,
+ *   runTimeoutMs?: number,
  * }} [opts]
  */
 export function main(opts = {}) {
@@ -89,6 +99,9 @@ export function main(opts = {}) {
     opts.preferredBase || process.argv[2] || process.env.BASE_REF || "origin/main";
   const eventName =
     opts.eventName || process.env.GITHUB_EVENT_NAME || "pull_request";
+  const runTimeoutMs =
+    opts.runTimeoutMs ??
+    Number(process.env.TEST_PROOF_RUN_TIMEOUT_MS || DEFAULT_RUN_TIMEOUT_MS);
 
   const summary = ["## Test proof · base run", ""];
 
@@ -126,7 +139,6 @@ export function main(opts = {}) {
         return { pull_request: { labels: names.map((name) => ({ name })) } };
       },
     });
-  // Prefer env PR_LABELS when set (CI); merge event labels as fallback.
   const labelSet = [
     ...new Set([
       ...(process.env.PR_LABELS
@@ -138,6 +150,7 @@ export function main(opts = {}) {
       ...labels,
     ]),
   ];
+  const effectiveLabels = opts.labels || labelSet;
 
   const readFileDiff = (path) => {
     try {
@@ -149,24 +162,48 @@ export function main(opts = {}) {
 
   const selected = selectProofTargets({
     entries,
-    labels: opts.labels || labelSet,
+    labels: effectiveLabels,
     readFileDiff,
   });
 
   summary.push(`- Base: \`${base}\``);
   summary.push(
     `- Labels: ${
-      (opts.labels || labelSet).length
-        ? (opts.labels || labelSet).map((l) => `\`${l}\``).join(", ")
+      effectiveLabels.length
+        ? effectiveLabels.map((l) => `\`${l}\``).join(", ")
         : "_none_"
     }`,
   );
+
+  const rulePathsChanged = exemptionRulePathsChanged(entries);
+  const exemptionGate = enforceTestExemptionLabel({
+    exemptionsUsed: selected.exemptionsUsed || [],
+    rulePathsChanged,
+    labels: effectiveLabels,
+    emitWarning: ghWarning,
+    summaryLines: summary,
+  });
+  if (!exemptionGate.ok) {
+    console.error(exemptionGate.message);
+    summary.push("", `**FAIL:** missing \`${TEST_EXEMPTION_LABEL}\``, "");
+    appendSummary(summary);
+    if (opts.throwOnFail) throw new Error(exemptionGate.message);
+    process.exit(1);
+  }
 
   if (selected.exemptFiles?.length) {
     summary.push("- Exempt:");
     for (const e of selected.exemptFiles) {
       summary.push(`  - \`${e.path}\` — ${e.reason}`);
     }
+  }
+
+  if (productionLibChangeWithoutTests(entries)) {
+    const w =
+      "test-proof: production flutter/**/lib/ changed with no Dart *_test.dart change";
+    ghWarning(w);
+    summary.push(`- ⚠️ ${w}`);
+    console.log(w);
   }
 
   if (selected.skip) {
@@ -192,7 +229,6 @@ export function main(opts = {}) {
   let createdWorktree = false;
 
   try {
-    // Detached worktree at merge-base (production as of base).
     if (existsSync(worktreePath)) {
       try {
         git(["worktree", "remove", "--force", worktreePath], repoRoot);
@@ -204,12 +240,8 @@ export function main(opts = {}) {
     git(["worktree", "add", "--detach", worktreePath, base], repoRoot);
     createdWorktree = true;
 
-    const overlayPaths = [
-      ...selected.testFiles,
-      ...selected.supportFiles,
-    ];
     overlayHeadFiles({
-      paths: overlayPaths,
+      paths: [...selected.testFiles, ...selected.supportFiles],
       worktreeRoot: worktreePath,
       showHead: (path) =>
         execFileSync("git", ["show", `HEAD:${path}`], {
@@ -238,6 +270,10 @@ export function main(opts = {}) {
       return readFileSync(abs, "utf8");
     };
 
+    const nameStatusSet = new Set(
+      entries.filter((e) => e.status === "A").map((e) => e.path),
+    );
+
     const runTests =
       opts.runTests ||
       (({ packageCwdAbs, argv }) => {
@@ -246,26 +282,48 @@ export function main(opts = {}) {
           cwd: packageCwdAbs,
           encoding: "utf8",
           env: process.env,
+          timeout: runTimeoutMs,
+          maxBuffer: 64 * 1024 * 1024,
         });
-        if (r.stdout) process.stdout.write(r.stdout);
+        // Do not dump full JSON to logs (huge); keep stderr for compile errors.
         if (r.stderr) process.stderr.write(r.stderr);
-        return { status: r.status };
+        const timedOut =
+          r.error?.code === "ETIMEDOUT" ||
+          (r.signal === "SIGTERM" && r.status === null && r.error == null) ||
+          !!r.error?.code && String(r.error.code).includes("TIMEOUT");
+        // Node sets error.code = 'ETIMEDOUT' when timeout fires.
+        return {
+          status: r.status,
+          signal: r.signal,
+          error: r.error
+            ? { code: r.error.code, message: r.error.message }
+            : null,
+          timedOut: timedOut || r.error?.code === "ETIMEDOUT",
+          stdout: r.stdout || "",
+          stderr: r.stderr || "",
+        };
       });
 
     const summaryResult = runProofOnWorktree({
       testFiles: selected.testFiles,
-      supportFiles: selected.supportFiles,
       worktreeRoot: worktreePath,
+      readHeadSource: (repoPath) =>
+        readFileSync(join(worktreePath, ...repoPath.split("/")), "utf8"),
+      readFileDiff,
+      isNewFile: (repoPath) => nameStatusSet.has(repoPath),
       runInPackage: runTests,
       readPubspec,
     });
 
     console.log(summaryResult.message);
     summary.push("", summaryResult.message, "");
-    if (summaryResult.weak.length) {
+    if (summaryResult.failClosed) {
+      summary.push(`- **Fail closed:** ${summaryResult.message}`, "");
+    }
+    if (summaryResult.weak?.length) {
       summary.push("### Passed on base (must be red-first)", "");
       for (const w of summaryResult.weak) {
-        summary.push(`- \`${w.path}\``);
+        summary.push(`- \`${w.path}\` :: ${w.testName}`);
       }
       summary.push("");
     }
