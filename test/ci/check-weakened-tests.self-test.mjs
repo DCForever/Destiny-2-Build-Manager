@@ -2290,6 +2290,96 @@ ok("paren counter and join ignore // comments with ( and apostrophe", () => {
   }
 });
 
+ok("CLI preserves leading blank lines in HEAD file line numbers", () => {
+  // Skeptic #229: sh()/git-show readers that .trim() head file contents shift
+  // every line number when the file starts with a blank line, so
+  // expandExpectFromHead looks at the wrong line and misses the ghost.
+  const dir = mkdtempSync(join(tmpdir(), "lead-blank-cli-"));
+  const shIn = (cmd) =>
+    execSync(cmd, {
+      cwd: dir,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    }).trim();
+  try {
+    mkdirSync(join(dir, "scripts/ci"), { recursive: true });
+    for (const f of [
+      "check-weakened-tests.mjs",
+      "check-weakened-tests-lib.mjs",
+      "sizeRiskResolve.mjs",
+    ]) {
+      copyFileSync(join(REPO_ROOT, "scripts/ci", f), join(dir, "scripts/ci", f));
+    }
+    const testRel =
+      "flutter/apps/windows_host/test/lead_blank_ghost_test.dart";
+    mkdirSync(join(dir, dirname(testRel)), { recursive: true });
+    mkdirSync(join(dir, "flutter/apps/windows_host/lib"), { recursive: true });
+    mkdirSync(join(dir, "fixtures"), { recursive: true });
+    writeFileSync(join(dir, "flutter/apps/windows_host/lib/app.dart"), "void main() {}\n");
+    writeFileSync(join(dir, "fixtures/.keep"), "");
+    // Leading blank lines are the point of this fixture.
+    writeFileSync(
+      join(dir, testRel),
+      [
+        "",
+        "",
+        "",
+        "void main() {",
+        "  test('wrap', () {",
+        "      find.text('lead-blank-ghost'),",
+        "  });",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    shIn("git init");
+    shIn("git config user.email lead-blank@test.local");
+    shIn("git config user.name lead-blank");
+    shIn("git add -A");
+    shIn("git commit -m base");
+    const base = shIn("git rev-parse HEAD");
+
+    writeFileSync(
+      join(dir, testRel),
+      [
+        "",
+        "",
+        "",
+        "void main() {",
+        "  test('wrap', () {",
+        "    expect(",
+        "      find.text('lead-blank-ghost'),",
+        "      findsNothing,",
+        "    );",
+        "  });",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    shIn("git add -A");
+    shIn("git commit -m 'wrap finder in ghost expect'");
+
+    const r = spawnSync(
+      process.execPath,
+      ["scripts/ci/check-weakened-tests.mjs", base],
+      { cwd: dir, encoding: "utf8", env: { ...process.env } },
+    );
+    if (r.status === 0) {
+      throw new Error(
+        `CLI must go red for lead-blank ghost; stdout=\n${r.stdout}\nstderr=\n${r.stderr}`,
+      );
+    }
+    const out = `${r.stdout || ""}\n${r.stderr || ""}`;
+    if (!out.includes("ghost-findsNothing: lead-blank-ghost")) {
+      throw new Error(
+        `CLI must flag lead-blank-ghost with exact HEAD line numbers; status=${r.status}\n${out}`,
+      );
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 ok("deleted golden PNG is not a weakened test file", () => {
   const path =
     "flutter/apps/windows_host/test/goldens/ui_polish/shell_settings_desktop.png";
