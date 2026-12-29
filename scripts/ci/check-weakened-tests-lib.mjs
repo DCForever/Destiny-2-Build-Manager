@@ -537,7 +537,8 @@ export function skippedRangeHasAsserts(src, range) {
  * @returns {{ path: string, line: number, text: string }[]}
  */
 /**
- * Count `(` / `)` outside string literals (parens inside quotes ignored).
+ * Count `(` / `)` outside string literals and comments (parens / quotes
+ * inside // or block comments ignored — Skeptic #229).
  * @param {string} text
  * @returns {{ opens: number, closes: number }}
  */
@@ -550,6 +551,17 @@ export function countParensOutsideStrings(text) {
     const after = consumeStringLiteral(s, i, null);
     if (after >= 0) {
       i = after;
+      continue;
+    }
+    if (s[i] === "/" && s[i + 1] === "/") {
+      i += 2;
+      while (i < s.length && s[i] !== "\n") i += 1;
+      continue;
+    }
+    if (s[i] === "/" && s[i + 1] === "*") {
+      i += 2;
+      while (i < s.length && !(s[i] === "*" && s[i + 1] === "/")) i += 1;
+      i += 2;
       continue;
     }
     if (s[i] === "(") opens += 1;
@@ -567,7 +579,7 @@ function isParenBalancedOutsideStrings(text) {
 /**
  * Join a multi-line expect(...) starting at `start` in `lines` (full source
  * lines, not diff prefixes). Stops when parentheses balance (ignoring parens
- * inside quotes) or after maxLines.
+ * inside quotes and comments) or after maxLines.
  * @param {string[]} lines
  * @param {number} start
  * @param {number} [maxLines]
