@@ -2290,6 +2290,49 @@ ok("paren counter and join ignore // comments with ( and apostrophe", () => {
   }
 });
 
+ok("mid-line edit of multi-line expect is scanned via HEAD", () => {
+  // Skeptic #229: an edit that only touches the middle line(s) of a multi-line
+  // expect/assert (not its first line) is not scanned. Changed lines inside a
+  // multi-line assert must map back to the whole assert and be checked.
+  const headSrc = [
+    "void main() {",
+    "  test('x', () {",
+    "    expect(",
+    "      find.text('ghost-mid-line-lit'),",
+    "      findsNothing,",
+    "    );",
+    "  });",
+    "}",
+    "",
+  ].join("\n");
+  const matcherLine =
+    headSrc.split("\n").findIndex((l) => l.includes("findsNothing")) + 1;
+  const diff = [
+    "diff --git a/flutter/apps/windows_host/test/mid_assert_test.dart b/flutter/apps/windows_host/test/mid_assert_test.dart",
+    "--- a/flutter/apps/windows_host/test/mid_assert_test.dart",
+    "+++ b/flutter/apps/windows_host/test/mid_assert_test.dart",
+    `@@ -${matcherLine},1 +${matcherLine},1 @@`,
+    "-      findsOneWidget,",
+    "+      findsNothing,",
+  ].join("\n");
+  const f = analyzeWeakenedDiff(diff, [], {
+    literalCorpus: "Edge Transit only",
+    readHeadFile: (p) =>
+      p.endsWith("mid_assert_test.dart") ? headSrc : null,
+  });
+  if (
+    !f.some(
+      (x) =>
+        x.kind === "padding-assert" &&
+        String(x.detail).includes("ghost-findsNothing: ghost-mid-line-lit"),
+    )
+  ) {
+    throw new Error(
+      `mid-line matcher edit must flag whole ghost expect; hits=${JSON.stringify(findAddedAssertLinesWithNumbers(diff))} findings=${JSON.stringify(f)}`,
+    );
+  }
+});
+
 ok("CLI preserves leading blank lines in HEAD file line numbers", () => {
   // Skeptic #229: sh()/git-show readers that .trim() head file contents shift
   // every line number when the file starts with a blank line, so
