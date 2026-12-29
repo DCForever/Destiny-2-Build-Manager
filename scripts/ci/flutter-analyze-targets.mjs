@@ -10,6 +10,8 @@
  *   (apps/web_host is not a pub workspace member)
  */
 export const FLUTTER_ANALYZE_TARGETS = [
+  // Root Melos/pub workspace package — covers flutter/tool (CI gates).
+  { path: ".", mode: "workspace" },
   { path: "packages/domain", mode: "workspace" },
   { path: "packages/sandbox_data", mode: "workspace" },
   { path: "packages/storage", mode: "workspace" },
