@@ -2257,6 +2257,39 @@ ok("paren counter ignores parentheses inside string literals", () => {
   }
 });
 
+ok("paren counter and join ignore // comments with ( and apostrophe", () => {
+  // Skeptic #229: a '(' or apostrophe inside a // line comment must not
+  // affect paren balancing — otherwise joinExpectCallLines over-reads into
+  // the next expect/findsNothing.
+  const lines = [
+    "    expect(",
+    "      find.text('ok'), // don't (over)read",
+    "      findsNothing,",
+    "    );",
+    "    expect(find.text('next'), findsOneWidget);",
+  ];
+  const fullExpect = lines.slice(0, 4).join("\n");
+  const { opens, closes } = countParensOutsideStrings(fullExpect);
+  if (opens !== closes) {
+    throw new Error(
+      `comment ( / apostrophe must not unbalance parens, opens=${opens} closes=${closes}`,
+    );
+  }
+  const joined = joinExpectCallLines(lines, 0);
+  if (!/findsNothing/.test(joined) || !/find\.text\('ok'\)/.test(joined)) {
+    throw new Error(`join must include the first expect, got: ${joined}`);
+  }
+  if (/findsOneWidget/.test(joined) || /find\.text\('next'\)/.test(joined)) {
+    throw new Error(
+      `join must not over-read past ');' when // comment has ( or ': ${joined}`,
+    );
+  }
+  const ghost = ghostFindsNothingLiteral(joined, "Edge Transit only");
+  if (ghost !== "ok") {
+    throw new Error(`expected ghost literal ok from first expect, got ${ghost}`);
+  }
+});
+
 ok("deleted golden PNG is not a weakened test file", () => {
   const path =
     "flutter/apps/windows_host/test/goldens/ui_polish/shell_settings_desktop.png";
