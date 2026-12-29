@@ -88,6 +88,9 @@ jobs:
       - name: Enforce Flutter-only layout under flutter/
         run: node scripts/ci/check-monorepo-layout.mjs
 
+      - name: Self-test flutter analyze coverage fixtures
+        run: node test/ci/check-flutter-analyze-coverage.self-test.mjs
+
       - name: Self-test debug-docs fixtures
         run: node test/ci/check-debug-docs.self-test.mjs
 
@@ -307,6 +310,50 @@ jobs:
         working-directory: flutter/packages/db
         run: dart test
 
+  # FEAT-20261224-017 / AUDIT-TASK-016: analyzer errors must fail CI.
+  # Warnings and infos stay non-fatal until a later ticket tightens the gate.
+  flutter-analyze:
+    name: flutter · dart analyze
+    runs-on: ubuntu-latest
+    # Local sequential analyze of all packages+apps ~1–2m after pub get;
+    # 10m ≈ cold cache + web_host separate resolve headroom.
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: flutter
+    steps:
+      - name: Checkout
+        # actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      # Pin matches flutter-test job (3.44.9 stable). No new installs.
+      - name: Setup Flutter
+        # subosito/flutter-action@v2 (pinned to v2.23.0)
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: "3.44.9"
+          channel: stable
+          cache: true
+
+      - name: Flutter pub get
+        run: flutter pub get
+
+      # web_host is not a pub workspace member (Jaspr analyzer pin); resolve alone.
+      - name: Dart pub get (web_host)
+        working-directory: flutter/apps/web_host
+        run: dart pub get
+
+      # Shared list: scripts/ci/flutter-analyze-targets.mjs (also used by runner).
+      - name: Require every flutter pubspec in analyze list or exempt
+        working-directory: .
+        run: node scripts/ci/check-flutter-analyze-coverage.mjs
+
+      - name: Dart analyze (errors fail; warnings/infos non-fatal)
+        working-directory: .
+        run: node scripts/ci/run-flutter-analyze.mjs
+
   gitleaks:
     name: gitleaks
     runs-on: ubuntu-latest
@@ -349,7 +396,7 @@ jobs:
     name: do not request review when red
     runs-on: ubuntu-latest
     if: always()
-    needs: [flutter-test, flutter-db-windows, gitleaks, size-risk, weakened-tests, test-proof]
+    needs: [flutter-test, flutter-db-windows, flutter-analyze, gitleaks, size-risk, weakened-tests, test-proof]
     steps:
       - name: Block review request when required checks failed
         run: |
@@ -358,6 +405,7 @@ jobs:
           for entry in \
             "flutter-test=${{ needs.flutter-test.result }}" \
             "flutter-db-windows=${{ needs.flutter-db-windows.result }}" \
+            "flutter-analyze=${{ needs.flutter-analyze.result }}" \
             "gitleaks=${{ needs.gitleaks.result }}" \
             "size-risk=${{ needs.size-risk.result }}" \
             "weakened-tests=${{ needs.weakened-tests.result }}" \
