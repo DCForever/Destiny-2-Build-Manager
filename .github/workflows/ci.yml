@@ -41,6 +41,9 @@ jobs:
         run: node scripts/ci/measure-size-risk.mjs
         env:
           BASE_REF: origin/${{ github.base_ref || 'main' }}
+          # Needed so Measure 1 can detect test-proof exemption use
+          # (refactor-only / golden-change / hang-list) from labels + diff.
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
 
       - name: Self-test CI-runner gated-edit fixtures
         run: node test/ci/check-ci-runner-gated-edits.self-test.mjs

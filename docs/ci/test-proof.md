@@ -16,9 +16,9 @@ Changed Dart `test(...)` / `testWidgets(...)` cases (mapped from the PR’s adde
 
 | Outcome | Meaning |
 | --- | --- |
-| failure / error / compile_error | Proof (red on base) |
+| failure / error / compile_error (loadSuite) | Proof (red on base) |
 | success | Weak — job fails |
-| skip | Fail closed |
+| skip / unknown result / testStart without testDone | Fail closed — **unproven** (names the test) |
 | spawn timeout / signal / null status / missing binary / unparseable JSON | Fail closed (not proof) |
 
 **Runner:** `ubuntu-latest`, Flutter 3.44.9, `timeout-minutes: 20`, per-file `spawnSync` timeout (default 180s). Permissions: `contents: read`. No `pull_request_target`.

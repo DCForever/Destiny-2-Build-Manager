@@ -22,6 +22,7 @@ import {
   leafTestsWithFullNames,
   mapChangedTestsToResults,
   outcomeIsProof,
+  outcomeIsUnproven,
   outcomeIsWeak,
   parseDartTestDeclarations,
   parseJsonReporterOutput,
@@ -131,8 +132,20 @@ ok("classifyJsonTestOutcome classes", () => {
   ) {
     throw new Error("compile");
   }
+  if (classifyJsonTestOutcome({ result: "unknown" }) !== "unknown") {
+    throw new Error("unknown must not be treated as error/proof");
+  }
+  if (classifyJsonTestOutcome({ result: "wat" }) !== "unknown") {
+    throw new Error("unrecognized → unknown");
+  }
   if (!outcomeIsProof("failure") || !outcomeIsProof("compile_error")) {
     throw new Error("proof");
+  }
+  if (outcomeIsProof("unknown") || outcomeIsProof("incomplete")) {
+    throw new Error("unknown/incomplete must not be proof");
+  }
+  if (!outcomeIsUnproven("unknown") || !outcomeIsUnproven("incomplete")) {
+    throw new Error("unproven helpers");
   }
   if (!outcomeIsWeak("success") || outcomeIsWeak("skip")) {
     throw new Error("weak");
@@ -681,6 +694,125 @@ ok("runProofOnWorktree timeout/envelope fail-closed via injected runner", () => 
   });
   if (r.ok || !r.failClosed) throw new Error(JSON.stringify(r));
   if (!/timeout/i.test(r.message)) throw new Error(r.message);
+});
+
+ok("mapChangedTestsToResults: incomplete (testStart, no testDone) fail-closed unproven", () => {
+  const json = parseJsonReporterOutput(
+    [
+      '{"type":"start"}',
+      '{"type":"testStart","test":{"id":1,"name":"loading x"}}',
+      '{"type":"testDone","testID":1,"result":"success","hidden":true}',
+      '{"type":"testStart","test":{"id":2,"name":"never finishes"}}',
+      '{"type":"done"}',
+    ].join("\n"),
+  );
+  const mapped = mapChangedTestsToResults({
+    repoTestPath: "flutter/packages/domain/test/x_test.dart",
+    changedTests: [
+      { fullName: "never finishes", startLine: 1, endLine: 2 },
+    ],
+    json,
+  });
+  if (mapped.ok || !mapped.failClosed) throw new Error(JSON.stringify(mapped));
+  if (!/unproven.*incomplete/i.test(mapped.reason || "")) {
+    throw new Error(mapped.reason);
+  }
+  if (!mapped.reason.includes("never finishes")) {
+    throw new Error(`must name test: ${mapped.reason}`);
+  }
+});
+
+ok("mapChangedTestsToResults: unknown testDone result fail-closed unproven", () => {
+  const json = parseJsonReporterOutput(
+    [
+      '{"type":"start"}',
+      '{"type":"testStart","test":{"id":1,"name":"loading x"}}',
+      '{"type":"testDone","testID":1,"result":"success","hidden":true}',
+      '{"type":"testStart","test":{"id":2,"name":"weird result"}}',
+      '{"type":"testDone","testID":2,"result":"unknown","skipped":false}',
+      '{"type":"done"}',
+    ].join("\n"),
+  );
+  const mapped = mapChangedTestsToResults({
+    repoTestPath: "flutter/packages/domain/test/x_test.dart",
+    changedTests: [{ fullName: "weird result", startLine: 1, endLine: 2 }],
+    json,
+  });
+  if (mapped.ok || !mapped.failClosed) throw new Error(JSON.stringify(mapped));
+  if (!/unproven.*unknown/i.test(mapped.reason || "")) {
+    throw new Error(mapped.reason);
+  }
+  if (!mapped.reason.includes("weird result")) {
+    throw new Error(`must name test: ${mapped.reason}`);
+  }
+});
+
+/** CLI fixture: inject JSON reporter stdout for incomplete / unknown. */
+function cliUnprovenFixture(kind) {
+  const { dir } = buildFixtureRepo("weak");
+  const testName = "add 1+1 is 2 (passes on base — weak)";
+  const jsonIncomplete = [
+    '{"type":"start"}',
+    '{"type":"testStart","test":{"id":1,"name":"loading test/add_test.dart"}}',
+    '{"type":"testDone","testID":1,"result":"success","hidden":true}',
+    `{"type":"testStart","test":{"id":2,"name":"${testName}"}}`,
+    '{"type":"done"}',
+  ].join("\n");
+  const jsonUnknown = [
+    '{"type":"start"}',
+    '{"type":"testStart","test":{"id":1,"name":"loading test/add_test.dart"}}',
+    '{"type":"testDone","testID":1,"result":"success","hidden":true}',
+    `{"type":"testStart","test":{"id":2,"name":"${testName}"}}`,
+    '{"type":"testDone","testID":2,"result":"unknown","skipped":false}',
+    '{"type":"done"}',
+  ].join("\n");
+  const stdout = kind === "incomplete" ? jsonIncomplete : jsonUnknown;
+  try {
+    let threw = null;
+    try {
+      testProofMain({
+        eventName: "pull_request",
+        repoRoot: dir,
+        preferredBase: "main",
+        labels: [],
+        skipPubGet: true,
+        throwOnFail: true,
+        runTimeoutMs: 5000,
+        git: (args, cwd = dir) =>
+          execFileSync("git", args, {
+            cwd,
+            encoding: "utf8",
+            maxBuffer: 16 * 1024 * 1024,
+          }).trim(),
+        runTests: () => ({
+          status: 1,
+          signal: null,
+          error: null,
+          timedOut: false,
+          stdout,
+          stderr: "",
+        }),
+      });
+    } catch (e) {
+      threw = e;
+    }
+    if (!threw) throw new Error(`${kind} CLI must exit nonzero`);
+    const msg = String(threw.message || threw);
+    if (!/unproven/i.test(msg)) throw new Error(`must say unproven: ${msg}`);
+    if (!msg.includes(testName)) {
+      throw new Error(`must name test: ${msg}`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+ok("CLI fixture: testStart without testDone → unproven (nonzero)", () => {
+  cliUnprovenFixture("incomplete");
+});
+
+ok("CLI fixture: testDone result unknown → unproven (nonzero)", () => {
+  cliUnprovenFixture("unknown");
 });
 
 console.log("\nAll test-proof self-tests passed.");

@@ -32,6 +32,7 @@
  * @typedef {object} Measure1Input
  * @property {Measure1File[]} files
  * @property {boolean} [weakenedTests]
+ * @property {boolean} [testExemption]
  * @property {number} [addedLoc]
  * @property {number} [deletedLoc]
  */
@@ -751,6 +752,9 @@ export function analyzeMeasure1(input) {
   }
 
   if (input?.weakenedTests) flags.add("test-weakening");
+  // Test-proof exemption in use (refactor-only / golden-change / hang-list),
+  // or hang-list/exemption-rule paths edited — Skeptic GREEN stand-in.
+  if (input?.testExemption) flags.add("test-exemption");
 
   // .elyx / .svg / .css only; deleted files never static (flag wipe blocked).
   const staticOnly = isStaticOnlyChange(files);

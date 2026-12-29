@@ -60,7 +60,7 @@ Portable size-risk core (desk-dashboard origin; Destiny adaptations below).
 | `network-bind` | `risk/network-bind` | `listen(...)` or `.bind(...)` **call expressions** only — not the word `host` |
 | `guard-removed` | `risk/guard-removed` | removed-line deletion of an auth/validation/throw-or-return-early guard |
 | `test-weakening` | `risk/test-weakening` | from the existing weakened-tests heuristic |
-| `test-exemption` | `risk/test-exemption` | test-proof hang-list / exemption-rule files changed; **Skeptic GREEN stand-in** (CI cannot read the box ledger) |
+| `test-exemption` | `risk/test-exemption` | hang-list / exemption-rule files changed **or** an exemption is *used* (refactor-only label, golden-change+golden-only test hunk, or hang-listed test in the diff). Sets `REVIEW_REQUIRED=true`. **Skeptic GREEN stand-in** (CI cannot read the box ledger) |
 
 ### Extra labels (not live-OK gates)
 

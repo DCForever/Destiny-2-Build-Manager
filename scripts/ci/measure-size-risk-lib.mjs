@@ -23,6 +23,10 @@ export {
   isCiRunnerPath,
   MEASURE_ID,
 } from "./measure1.mjs";
+import {
+  detectTestExemptionUse,
+  loadHangExemptPaths,
+} from "./test-proof-exemptions.mjs";
 
 /** @deprecated LOC no longer drives size; kept for summary compatibility. */
 export const SMALL = 300;
@@ -557,6 +561,8 @@ export function detectTestWeakening(input) {
  *   allPaths?: string[],
  *   files?: import("./measure1.mjs").Measure1File[],
  *   weakenedTests?: boolean,
+ *   labels?: string[],
+ *   hangExemptPaths?: Set<string>,
  * }} input
  */
 export function measureSizeRisk(input) {
@@ -630,9 +636,30 @@ export function measureSizeRisk(input) {
   const weakenedTests =
     input.weakenedTests === true || detectTestWeakening(input);
 
+  let hangExemptPaths = input.hangExemptPaths;
+  if (!hangExemptPaths) {
+    try {
+      hangExemptPaths = loadHangExemptPaths();
+    } catch {
+      hangExemptPaths = new Set();
+    }
+  }
+  const testDiffByPath = splitUnifiedDiffByPath(input.testPatch || "");
+  const exemption = detectTestExemptionUse({
+    labels: input.labels || [],
+    nameStatus: input.nameStatus || "",
+    testPatch: input.testPatch || "",
+    hangExemptPaths,
+    testDiffByPath,
+  });
+  // Path edits to hang-list / exemption rules also set the flag (analyzeMeasure1
+  // via isTestExemptionPath on files); OR in use via labels+diff.
+  const testExemption = exemption.used;
+
   const measured = analyzeMeasure1({
     files,
     weakenedTests,
+    testExemption,
     addedLoc: added,
     deletedLoc: deleted,
   });
@@ -640,6 +667,7 @@ export function measureSizeRisk(input) {
   const flagList = measured.flags;
   // Medium when any risk flag; Small when none. Large never from Measure 1.
   const size = measured.size;
+  // Any risk flag (incl. test-exemption from exemption use) ⇒ Skeptic read.
   const reviewRequired = flagList.length > 0;
   return {
     added,
@@ -652,5 +680,6 @@ export function measureSizeRisk(input) {
     newSurfaces: measured.newSurfaces,
     labels: measured.labels,
     measure: measured.measure,
+    testExemptionReasons: exemption.reasons,
   };
 }

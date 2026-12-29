@@ -202,6 +202,68 @@ export function selectProofTargets(input) {
 }
 
 /**
+ * Detect whether a PR *uses* a test-proof exemption from labels + diff
+ * (not merely from the author applying risk/test-exemption alone).
+ *
+ * @param {{
+ *   labels?: string[],
+ *   nameStatus?: string,
+ *   testPatch?: string,
+ *   hangExemptPaths?: Set<string>,
+ *   testDiffByPath?: Map<string, string>,
+ * }} input
+ * @returns {{ used: boolean, reasons: string[] }}
+ */
+export function detectTestExemptionUse(input = {}) {
+  const labels = input.labels || [];
+  const reasons = [];
+  if (hasLabel(labels, REFACTOR_ONLY_LABEL)) {
+    reasons.push(`label:${REFACTOR_ONLY_LABEL}`);
+  }
+
+  const hang = input.hangExemptPaths || loadHangExemptPaths();
+  for (const line of String(input.nameStatus || "").split("\n")) {
+    if (!line.trim()) continue;
+    const parts = line.split("\t");
+    const status = (parts[0] || "").trim();
+    if (!status || status.startsWith("D")) continue;
+    const path = (
+      status.startsWith("R") || status.startsWith("C")
+        ? parts[2] || parts[1]
+        : parts[1]
+    )?.replace(/\\/g, "/");
+    if (path && hang.has(path)) {
+      reasons.push(`hang-list:${path}`);
+    }
+  }
+
+  if (hasLabel(labels, GOLDEN_CHANGE_LABEL)) {
+    const byPath = input.testDiffByPath || new Map();
+    const fallbackPatch = String(input.testPatch || "");
+    const seen = new Set();
+    for (const line of String(input.nameStatus || "").split("\n")) {
+      if (!line.trim()) continue;
+      const parts = line.split("\t");
+      const status = (parts[0] || "").trim();
+      if (!status || status.startsWith("D")) continue;
+      const path = (
+        status.startsWith("R") || status.startsWith("C")
+          ? parts[2] || parts[1]
+          : parts[1]
+      )?.replace(/\\/g, "/");
+      if (!path || !isDartTestFile(path) || seen.has(path)) continue;
+      seen.add(path);
+      const diff = byPath.get(path) || fallbackPatch;
+      if (diff && isGoldenOnlyTestDiff(diff)) {
+        reasons.push(`golden-change:${path}`);
+      }
+    }
+  }
+
+  return { used: reasons.length > 0, reasons: [...new Set(reasons)] };
+}
+
+/**
  * Paths whose edit means exemption rules / hang list changed.
  * @param {{ status: string, path: string, oldPath?: string }[]} entries
  */

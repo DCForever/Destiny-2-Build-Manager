@@ -293,8 +293,9 @@ export function buildTestArgv(group) {
 
 /**
  * Classify a single JSON-reporter testDone outcome.
- * @param {{ result?: string, skipped?: boolean, isLoadSuite?: boolean, isFailure?: boolean }} ev
- * @returns {'success'|'failure'|'error'|'skip'|'compile_error'}
+ * Unrecognized results are `unknown` (fail closed — not proof).
+ * @param {{ result?: string, skipped?: boolean, isLoadSuite?: boolean }} ev
+ * @returns {'success'|'failure'|'error'|'skip'|'compile_error'|'unknown'}
  */
 export function classifyJsonTestOutcome(ev) {
   if (ev.isLoadSuite && (ev.result === "error" || ev.result === "failure")) {
@@ -304,16 +305,16 @@ export function classifyJsonTestOutcome(ev) {
   if (ev.result === "success") return "success";
   if (ev.result === "failure") return "failure";
   if (ev.result === "error") {
-    // Load-suite style errors without the loading name still count as compile.
     if (ev.isLoadSuite) return "compile_error";
     return "error";
   }
-  return "error";
+  return "unknown";
 }
 
 /**
  * Whether a classified outcome proves the test is red on base.
- * @param {'success'|'failure'|'error'|'skip'|'compile_error'} kind
+ * Only real failure/error testDone or loadSuite compile_error counts.
+ * @param {string} kind
  */
 export function outcomeIsProof(kind) {
   return kind === "failure" || kind === "error" || kind === "compile_error";
@@ -321,10 +322,23 @@ export function outcomeIsProof(kind) {
 
 /**
  * Whether a classified outcome is weak (passes on base).
- * @param {'success'|'failure'|'error'|'skip'|'compile_error'} kind
+ * @param {string} kind
  */
 export function outcomeIsWeak(kind) {
   return kind === "success";
+}
+
+/**
+ * Outcomes that are unproven — fail closed (not proof).
+ * @param {string} kind
+ */
+export function outcomeIsUnproven(kind) {
+  return (
+    kind === "unknown" ||
+    kind === "incomplete" ||
+    kind === "skip" ||
+    !kind
+  );
 }
 
 /**
@@ -373,6 +387,8 @@ export function parseJsonReporterOutput(stdout) {
         line: ev.test.line ?? null,
         hidden: false,
         isLoadSuite,
+        done: false,
+        classification: "incomplete",
       });
       continue;
     }
@@ -390,10 +406,13 @@ export function parseJsonReporterOutput(stdout) {
         line: null,
         hidden: !!ev.hidden,
         isLoadSuite: false,
+        done: false,
+        classification: "incomplete",
       };
       t.hidden = !!ev.hidden;
       t.result = ev.result;
       t.skipped = !!ev.skipped;
+      t.done = true;
       t.classification = classifyJsonTestOutcome({
         result: ev.result,
         skipped: ev.skipped,
@@ -411,6 +430,13 @@ export function parseJsonReporterOutput(stdout) {
       tests: [],
       compileError: false,
     };
+  }
+
+  // testStart without testDone stays classification incomplete.
+  for (const t of byId.values()) {
+    if (!t.done && !t.isLoadSuite) {
+      t.classification = "incomplete";
+    }
   }
 
   return {
@@ -513,16 +539,19 @@ export function mapChangedTestsToResults(input) {
       return {
         ok: false,
         failClosed: true,
-        reason: `changed test not found in JSON results: ${repoTestPath} :: ${t.fullName}`,
+        reason: `changed test unproven (missing from JSON results): ${repoTestPath} :: ${t.fullName}`,
         results: [],
       };
     }
-    const classification = hit.classification || "error";
-    if (classification === "skip") {
+    const classification =
+      !hit.done && !hit.isLoadSuite
+        ? "incomplete"
+        : hit.classification || "unknown";
+    if (outcomeIsUnproven(classification)) {
       return {
         ok: false,
         failClosed: true,
-        reason: `changed test skipped on base (not proof): ${repoTestPath} :: ${t.fullName}`,
+        reason: `changed test unproven (${classification}): ${repoTestPath} :: ${t.fullName}`,
         results: [],
       };
     }
