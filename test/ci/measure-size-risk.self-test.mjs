@@ -1376,6 +1376,79 @@ ok("allow empty PR when merge-base equals HEAD", () => {
   if (!threw) throw new Error("expected refuse for non-empty name-status");
 });
 
+ok("test-exemption + REVIEW_REQUIRED when refactor-only used (prod+test)", () => {
+  const hang = new Set([
+    "flutter/packages/ui_flutter/test/entity_info_capture_canvas_test.dart",
+  ]);
+  const r = measureSizeRisk({
+    numstat:
+      "2\t0\tflutter/packages/domain/lib/foo.dart\n1\t1\tflutter/packages/domain/test/foo_test.dart",
+    nameStatus:
+      "M\tflutter/packages/domain/lib/foo.dart\nM\tflutter/packages/domain/test/foo_test.dart",
+    prodPatch: "+int x = 1;\n",
+    testPatch: "-expect(1, 1);\n+expect(1, 2);\n",
+    allPaths: [
+      "flutter/packages/domain/lib/foo.dart",
+      "flutter/packages/domain/test/foo_test.dart",
+    ],
+    labels: ["refactor-only", "risk/test-exemption"],
+    hangExemptPaths: hang,
+  });
+  if (!r.flags.includes("test-exemption")) {
+    throw new Error(`expected test-exemption in FLAGS: ${JSON.stringify(r)}`);
+  }
+  if (!r.reviewRequired) {
+    throw new Error("refactor-only exemption must set REVIEW_REQUIRED=true");
+  }
+});
+
+ok("test-exemption + REVIEW_REQUIRED when golden-change exemption used", () => {
+  const testPath =
+    "flutter/packages/ui_flutter/test/pixel_test.dart";
+  const r = measureSizeRisk({
+    numstat: `1\t0\tflutter/packages/domain/lib/foo.dart\n1\t1\t${testPath}`,
+    nameStatus: `M\tflutter/packages/domain/lib/foo.dart\nM\t${testPath}`,
+    prodPatch: "+int y = 2;\n",
+    testPatch: [
+      `diff --git a/${testPath} b/${testPath}`,
+      `--- a/${testPath}`,
+      `+++ b/${testPath}`,
+      "@@ -1 +1 @@",
+      "-matchesGoldenFile('goldens/a.png');",
+      "+matchesGoldenFile('goldens/b.png');",
+    ].join("\n"),
+    allPaths: ["flutter/packages/domain/lib/foo.dart", testPath],
+    labels: ["golden-change", "risk/test-exemption"],
+    hangExemptPaths: new Set(),
+  });
+  if (!r.flags.includes("test-exemption")) {
+    throw new Error(`expected test-exemption: ${JSON.stringify(r)}`);
+  }
+  if (!r.reviewRequired) {
+    throw new Error("golden-change exemption must set REVIEW_REQUIRED=true");
+  }
+});
+
+ok("test-exemption + REVIEW_REQUIRED when hang-listed test is changed", () => {
+  const hangPath =
+    "flutter/packages/ui_flutter/test/entity_info_capture_canvas_test.dart";
+  const r = measureSizeRisk({
+    numstat: `1\t0\tflutter/packages/domain/lib/foo.dart\n1\t1\t${hangPath}`,
+    nameStatus: `M\tflutter/packages/domain/lib/foo.dart\nM\t${hangPath}`,
+    prodPatch: "+int z = 3;\n",
+    testPatch: `diff --git a/${hangPath} b/${hangPath}\n@@ -1 +1 @@\n-old\n+new\n`,
+    allPaths: ["flutter/packages/domain/lib/foo.dart", hangPath],
+    labels: ["risk/test-exemption"],
+    hangExemptPaths: new Set([hangPath]),
+  });
+  if (!r.flags.includes("test-exemption")) {
+    throw new Error(`expected test-exemption for hang-list: ${JSON.stringify(r)}`);
+  }
+  if (!r.reviewRequired) {
+    throw new Error("hang-listed test change must set REVIEW_REQUIRED=true");
+  }
+});
+
 // Piggyback (no .github edit): run out-writer guard self-test here.
 {
   const r = spawnSync(

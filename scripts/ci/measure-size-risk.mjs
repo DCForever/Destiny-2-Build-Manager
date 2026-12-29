@@ -77,6 +77,10 @@ const prodPatch = contentPaths.length
 const testPatch = testPaths.length
   ? sh(`git diff ${base}...HEAD -- ${testPaths.map((p) => JSON.stringify(p)).join(" ")}`)
   : "";
+const prLabels = String(process.env.PR_LABELS || "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
 const {
   added,
   deleted,
@@ -94,6 +98,7 @@ const {
   prodPatch,
   testPatch,
   allPaths: uniquePaths,
+  labels: prLabels,
 });
 const labels =
   measureLabels && measureLabels.length
