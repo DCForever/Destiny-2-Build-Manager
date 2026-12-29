@@ -25,8 +25,11 @@ import {
 } from "../../scripts/ci/check-weakened-tests-lib.mjs";
 import {
   copyFileSync,
+  existsSync,
   mkdtempSync,
   mkdirSync,
+  readdirSync,
+  readFileSync,
   writeFileSync,
   rmSync,
 } from "node:fs";
@@ -2810,6 +2813,133 @@ ok("weakened-tests CLI fails closed on unresolvable base (e2e)", () => {
   const out = `${r.stdout || ""}\n${r.stderr || ""}`;
   if (!/base unresolved|fail closed/i.test(out)) {
     throw new Error(`expected fail-closed message, got:\n${out}`);
+  }
+});
+
+ok("CLI does not shell-expand $() or backticks in git-show paths", () => {
+  // Skeptic #236 YELLOW residual: gitShowFile/git via execSync+JSON.stringify
+  // still expands $() and backticks in PR-controlled paths.
+  const dir = mkdtempSync(join(tmpdir(), "weakened-pwned-"));
+  const shIn = (cmd) =>
+    execSync(cmd, {
+      cwd: dir,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    }).trim();
+  const dollarRel =
+    "flutter/apps/windows_host/test/a$(touch PWNED)_inject_test.dart";
+  const tickRel =
+    "flutter/apps/windows_host/test/a`touch PWNED2`_inject_test.dart";
+  try {
+    mkdirSync(join(dir, "scripts/ci"), { recursive: true });
+    for (const f of [
+      "check-weakened-tests.mjs",
+      "check-weakened-tests-lib.mjs",
+      "sizeRiskResolve.mjs",
+    ]) {
+      copyFileSync(join(REPO_ROOT, "scripts/ci", f), join(dir, "scripts/ci", f));
+    }
+    mkdirSync(join(dir, dirname(dollarRel)), { recursive: true });
+    mkdirSync(join(dir, "flutter/apps/windows_host/lib"), { recursive: true });
+    mkdirSync(join(dir, "fixtures"), { recursive: true });
+    writeFileSync(join(dir, "flutter/apps/windows_host/lib/app.dart"), "void main() {}\n");
+    writeFileSync(join(dir, "fixtures/.keep"), "");
+    writeFileSync(
+      join(dir, "flutter/apps/windows_host/test/safe_base_test.dart"),
+      "void main() {}\n",
+    );
+    shIn("git init");
+    shIn("git config user.email pwned@test.local");
+    shIn("git config user.name pwned");
+    shIn("git add -A");
+    shIn("git commit -m base");
+    const base = shIn("git rev-parse HEAD");
+
+    const body = [
+      "void main() {",
+      "  test('pad', () {",
+      "    expect(1, 1);",
+      "  });",
+      "}",
+      "",
+    ].join("\n");
+    writeFileSync(join(dir, dollarRel), body);
+    writeFileSync(join(dir, tickRel), body);
+    shIn("git add -A");
+    shIn("git commit -m 'add injection-named tests'");
+
+    const r = spawnSync(
+      process.execPath,
+      ["scripts/ci/check-weakened-tests.mjs", base],
+      { cwd: dir, encoding: "utf8", env: { ...process.env } },
+    );
+    const out = `${r.stdout || ""}\n${r.stderr || ""}`;
+    // Checker must still see the files (padding-assert on expect(1, 1)).
+    if (!/padding-assert/.test(out) && r.status === 0) {
+      throw new Error(
+        `expected checker to handle injection-named tests; status=${r.status}\n${out}`,
+      );
+    }
+    if (existsSync(join(dir, "PWNED")) || existsSync(join(dir, "PWNED2"))) {
+      throw new Error(
+        `shell expanded metacharacters in git-show path (PWNED marker created); status=${r.status}\n${out}`,
+      );
+    }
+    // Walk for stray markers outside cwd root just in case.
+    const walk = (d) => {
+      for (const name of readdirSync(d, { withFileTypes: true })) {
+        if (name.name === "PWNED" || name.name === "PWNED2") {
+          throw new Error(`PWNED marker at ${join(d, name.name)}`);
+        }
+        if (name.isDirectory() && name.name !== ".git") {
+          walk(join(d, name.name));
+        }
+      }
+    };
+    walk(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+ok("lint: check-weakened-tests*.mjs must not execSync interpolated shell strings", () => {
+  // Skeptic #236 YELLOW: JSON.stringify-quoted paths still expand $()/` via shell.
+  const ciDir = join(REPO_ROOT, "scripts/ci");
+  const files = readdirSync(ciDir)
+    .filter((n) => /^check-weakened-tests.*\.mjs$/.test(n))
+    .map((n) => join(ciDir, n));
+  if (files.length < 2) {
+    throw new Error(`expected check-weakened-tests*.mjs under scripts/ci, got ${files}`);
+  }
+  /** @type {string[]} */
+  const hits = [];
+  for (const file of files) {
+    const src = readFileSync(file, "utf8");
+    const rel = file.slice(REPO_ROOT.length + 1);
+    if (/execSync\s*\(\s*`[^`]*\$\{/.test(src)) {
+      hits.push(`${rel}: execSync(\`...\${...}\`)`);
+    }
+    if (/execSync\s*\(\s*'[^']*'\s*\+/.test(src) || /execSync\s*\(\s*"[^"]*"\s*\+/.test(src)) {
+      hits.push(`${rel}: execSync(string + …)`);
+    }
+    if (/\bexec\s*\(\s*`[^`]*\$\{/.test(src)) {
+      hits.push(`${rel}: exec(\`...\${...}\`)`);
+    }
+    if (/spawn(?:Sync)?\s*\([^)]*shell\s*:\s*true/.test(src)) {
+      hits.push(`${rel}: spawn/spawnSync(..., { shell: true })`);
+    }
+    // Helper that builds a shell cmdline from a free-form string then execSyncs it.
+    if (
+      /const\s+sh\s*=\s*\([^)]*\)\s*=>\s*execSync\s*\(/.test(src) &&
+      /sh\s*\(\s*`[^`]*\$\{/.test(src)
+    ) {
+      hits.push(`${rel}: sh(\`...\${...}\`) → execSync`);
+    }
+  }
+  if (hits.length) {
+    throw new Error(
+      `shell-interpolated child_process in weakened-test scripts:\n${hits.join("\n")}`,
+    );
   }
 });
 
