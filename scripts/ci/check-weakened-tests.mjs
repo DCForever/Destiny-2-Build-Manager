@@ -27,6 +27,12 @@ const git = (args) =>
   }).trim();
 const sh = (c) =>
   execSync(c, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim();
+/** Exact blob text — do not trim (leading blank lines shift line numbers). */
+const gitShowFile = (ref, path) =>
+  execSync(`git show ${JSON.stringify(`${ref}:${path}`)}`, {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
 
 const resolved = resolveSizeRiskBase(git, preferred, "HEAD");
 if (!resolved.ok) {
@@ -60,14 +66,14 @@ const findings = analyzeWeakenedDiff(diff, nameStatus, {
   }),
   readBaseFile: (path) => {
     try {
-      return sh(`git show ${base}:${path}`);
+      return gitShowFile(base, path);
     } catch {
       return null;
     }
   },
   readHeadFile: (path) => {
     try {
-      return sh(`git show HEAD:${path}`);
+      return gitShowFile("HEAD", path);
     } catch {
       return null;
     }
