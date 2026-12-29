@@ -168,6 +168,10 @@ jobs:
   flutter-test:
     name: flutter · dart test
     runs-on: ubuntu-latest
+    # Measured ~4.5m on main CI #1172 (ef702507, ui_flutter ~23s excluding
+    # entity_info capture). Hang was 10m+ on desktop-info-desc-present; with
+    # --timeout 2m the suite fails fast. 15m ≈ 3× healthy job headroom.
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: flutter
@@ -249,16 +253,13 @@ jobs:
         working-directory: flutter/packages/ui_flutter
         run: |
           set -euo pipefail
-          # These two capture suites hang writing dual-truth PNGs (measured 10m+
-          # timeout on desktop-info-desc-present). List them by name so new
-          # test files are not silently dropped from the gate.
-          mapfile -t files < <(
-            find test -name '*.dart' \
-              ! -name 'entity_info_capture_canvas_test.dart' \
-              ! -name 'entity_info_capture_shots_test.dart' \
-              | sort
-          )
-          flutter test "${files[@]}"
+          # Include entity_info capture suites (BUG-20261228-012).
+          # --timeout 2m + @Timeout(2m) in the capture files; flutter's own
+          # timeout does not interrupt a fake-async File.writeAsBytes hang, so
+          # also wrap with shell timeout. Measured healthy ui_flutter ~23s on
+          # main #1172; 360s ≈ 15× headroom and fails red far sooner than the
+          # prior 10m+ stall on desktop-info-desc-present.
+          timeout 360 flutter test --timeout 2m
 
       # Headless flutter_tester on ubuntu (same as local agent). Existing
       # skip: true cases (~9) stay in-source; do not add skips here.

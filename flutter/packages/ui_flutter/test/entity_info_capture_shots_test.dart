@@ -8,6 +8,9 @@
 // flutter test test/entity_info_capture_shots_test.dart
 // ```
 
+@Timeout(Duration(minutes: 2))
+library;
+
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -32,14 +35,20 @@ Future<void> _writePng(WidgetTester tester, Finder finder, String id) async {
   await tester.pump();
   final element = finder.evaluate().single;
   final boundary = element.renderObject! as RenderRepaintBoundary;
+  final file = File('${_shotsDir().path}${Platform.pathSeparator}$id.png');
+  // toImage / toByteData / File I/O are real async; must run outside the
+  // widget-test fake-async zone or await File.writeAsBytes hangs forever
+  // (BUG-20261228-012 — measured hang on desktop-info-desc-present).
   final pngBytes = await tester.runAsync(() async {
     final image = await boundary.toImage(pixelRatio: 1.5);
     final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-    return byteData?.buffer.asUint8List();
+    final bytes = byteData?.buffer.asUint8List();
+    if (bytes != null) {
+      file.writeAsBytesSync(bytes);
+    }
+    return bytes;
   });
   expect(pngBytes, isNotNull, reason: 'PNG bytes for $id');
-  final file = File('${_shotsDir().path}${Platform.pathSeparator}$id.png');
-  await file.writeAsBytes(pngBytes!);
   expect(file.lengthSync(), greaterThan(800), reason: id);
 }
 
