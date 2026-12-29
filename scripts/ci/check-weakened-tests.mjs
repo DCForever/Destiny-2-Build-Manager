@@ -3,7 +3,7 @@
  * CI entry: weakened-test heuristic + tautological Dart assert scan.
  * Base: always merge-base(preferred, HEAD) via sizeRiskResolve (fail closed).
  */
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,14 +19,26 @@ import {
   resolveSizeRiskBase,
 } from "./sizeRiskResolve.mjs";
 
+const GIT_MAX_BUFFER = 64 * 1024 * 1024;
+
 const preferred = process.argv[2] || process.env.BASE_REF || "origin/main";
+/** @param {string[]} args */
 const git = (args) =>
-  execSync(`git ${args.map((a) => JSON.stringify(a)).join(" ")}`, {
+  execFileSync("git", args, {
     encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
+    maxBuffer: GIT_MAX_BUFFER,
   }).trim();
-const sh = (c) =>
-  execSync(c, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim();
+/**
+ * Exact blob text — do not trim (leading blank lines shift line numbers).
+ * argv form: no shell, so $()/backticks in `path` are not expanded.
+ * @param {string} ref
+ * @param {string} path
+ */
+const gitShowFile = (ref, path) =>
+  execFileSync("git", ["show", `${ref}:${path}`], {
+    encoding: "utf8",
+    maxBuffer: GIT_MAX_BUFFER,
+  });
 
 const resolved = resolveSizeRiskBase(git, preferred, "HEAD");
 if (!resolved.ok) {
@@ -49,8 +61,8 @@ if (!resolved.ok) {
 }
 
 const base = resolved.base;
-const diff = sh(`git diff --unified=0 ${base}...HEAD`);
-const nameStatus = sh(`git diff --name-status ${base}...HEAD`).split("\n");
+const diff = git(["diff", "--unified=0", `${base}...HEAD`]);
+const nameStatus = git(["diff", "--name-status", `${base}...HEAD`]).split("\n");
 const repoRootForCorpus = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const findings = analyzeWeakenedDiff(diff, nameStatus, {
   deletedProductionPaths: deletedProductionPaths(nameStatus),
@@ -60,14 +72,14 @@ const findings = analyzeWeakenedDiff(diff, nameStatus, {
   }),
   readBaseFile: (path) => {
     try {
-      return sh(`git show ${base}:${path}`);
+      return gitShowFile(base, path);
     } catch {
       return null;
     }
   },
   readHeadFile: (path) => {
     try {
-      return sh(`git show HEAD:${path}`);
+      return gitShowFile("HEAD", path);
     } catch {
       return null;
     }

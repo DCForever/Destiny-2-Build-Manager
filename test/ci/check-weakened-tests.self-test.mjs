@@ -25,8 +25,11 @@ import {
 } from "../../scripts/ci/check-weakened-tests-lib.mjs";
 import {
   copyFileSync,
+  existsSync,
   mkdtempSync,
   mkdirSync,
+  readdirSync,
+  readFileSync,
   writeFileSync,
   rmSync,
 } from "node:fs";
@@ -2257,6 +2260,172 @@ ok("paren counter ignores parentheses inside string literals", () => {
   }
 });
 
+ok("paren counter and join ignore // comments with ( and apostrophe", () => {
+  // Skeptic #229: a '(' or apostrophe inside a // line comment must not
+  // affect paren balancing — otherwise joinExpectCallLines over-reads into
+  // the next expect/findsNothing.
+  const lines = [
+    "    expect(",
+    "      find.text('ok'), // don't (over)read",
+    "      findsNothing,",
+    "    );",
+    "    expect(find.text('next'), findsOneWidget);",
+  ];
+  const fullExpect = lines.slice(0, 4).join("\n");
+  const { opens, closes } = countParensOutsideStrings(fullExpect);
+  if (opens !== closes) {
+    throw new Error(
+      `comment ( / apostrophe must not unbalance parens, opens=${opens} closes=${closes}`,
+    );
+  }
+  const joined = joinExpectCallLines(lines, 0);
+  if (!/findsNothing/.test(joined) || !/find\.text\('ok'\)/.test(joined)) {
+    throw new Error(`join must include the first expect, got: ${joined}`);
+  }
+  if (/findsOneWidget/.test(joined) || /find\.text\('next'\)/.test(joined)) {
+    throw new Error(
+      `join must not over-read past ');' when // comment has ( or ': ${joined}`,
+    );
+  }
+  const ghost = ghostFindsNothingLiteral(joined, "Edge Transit only");
+  if (ghost !== "ok") {
+    throw new Error(`expected ghost literal ok from first expect, got ${ghost}`);
+  }
+});
+
+ok("mid-line edit of multi-line expect is scanned via HEAD", () => {
+  // Skeptic #229: an edit that only touches the middle line(s) of a multi-line
+  // expect/assert (not its first line) is not scanned. Changed lines inside a
+  // multi-line assert must map back to the whole assert and be checked.
+  const headSrc = [
+    "void main() {",
+    "  test('x', () {",
+    "    expect(",
+    "      find.text('ghost-mid-line-lit'),",
+    "      findsNothing,",
+    "    );",
+    "  });",
+    "}",
+    "",
+  ].join("\n");
+  const matcherLine =
+    headSrc.split("\n").findIndex((l) => l.includes("findsNothing")) + 1;
+  const diff = [
+    "diff --git a/flutter/apps/windows_host/test/mid_assert_test.dart b/flutter/apps/windows_host/test/mid_assert_test.dart",
+    "--- a/flutter/apps/windows_host/test/mid_assert_test.dart",
+    "+++ b/flutter/apps/windows_host/test/mid_assert_test.dart",
+    `@@ -${matcherLine},1 +${matcherLine},1 @@`,
+    "-      findsOneWidget,",
+    "+      findsNothing,",
+  ].join("\n");
+  const f = analyzeWeakenedDiff(diff, [], {
+    literalCorpus: "Edge Transit only",
+    readHeadFile: (p) =>
+      p.endsWith("mid_assert_test.dart") ? headSrc : null,
+  });
+  if (
+    !f.some(
+      (x) =>
+        x.kind === "padding-assert" &&
+        String(x.detail).includes("ghost-findsNothing: ghost-mid-line-lit"),
+    )
+  ) {
+    throw new Error(
+      `mid-line matcher edit must flag whole ghost expect; hits=${JSON.stringify(findAddedAssertLinesWithNumbers(diff))} findings=${JSON.stringify(f)}`,
+    );
+  }
+});
+
+ok("CLI preserves leading blank lines in HEAD file line numbers", () => {
+  // Skeptic #229: sh()/git-show readers that .trim() head file contents shift
+  // every line number when the file starts with a blank line, so
+  // expandExpectFromHead looks at the wrong line and misses the ghost.
+  const dir = mkdtempSync(join(tmpdir(), "lead-blank-cli-"));
+  const shIn = (cmd) =>
+    execSync(cmd, {
+      cwd: dir,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    }).trim();
+  try {
+    mkdirSync(join(dir, "scripts/ci"), { recursive: true });
+    for (const f of [
+      "check-weakened-tests.mjs",
+      "check-weakened-tests-lib.mjs",
+      "sizeRiskResolve.mjs",
+    ]) {
+      copyFileSync(join(REPO_ROOT, "scripts/ci", f), join(dir, "scripts/ci", f));
+    }
+    const testRel =
+      "flutter/apps/windows_host/test/lead_blank_ghost_test.dart";
+    mkdirSync(join(dir, dirname(testRel)), { recursive: true });
+    mkdirSync(join(dir, "flutter/apps/windows_host/lib"), { recursive: true });
+    mkdirSync(join(dir, "fixtures"), { recursive: true });
+    writeFileSync(join(dir, "flutter/apps/windows_host/lib/app.dart"), "void main() {}\n");
+    writeFileSync(join(dir, "fixtures/.keep"), "");
+    // Leading blank lines are the point of this fixture.
+    writeFileSync(
+      join(dir, testRel),
+      [
+        "",
+        "",
+        "",
+        "void main() {",
+        "  test('wrap', () {",
+        "      find.text('lead-blank-ghost'),",
+        "  });",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    shIn("git init");
+    shIn("git config user.email lead-blank@test.local");
+    shIn("git config user.name lead-blank");
+    shIn("git add -A");
+    shIn("git commit -m base");
+    const base = shIn("git rev-parse HEAD");
+
+    writeFileSync(
+      join(dir, testRel),
+      [
+        "",
+        "",
+        "",
+        "void main() {",
+        "  test('wrap', () {",
+        "    expect(",
+        "      find.text('lead-blank-ghost'),",
+        "      findsNothing,",
+        "    );",
+        "  });",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    shIn("git add -A");
+    shIn("git commit -m 'wrap finder in ghost expect'");
+
+    const r = spawnSync(
+      process.execPath,
+      ["scripts/ci/check-weakened-tests.mjs", base],
+      { cwd: dir, encoding: "utf8", env: { ...process.env } },
+    );
+    if (r.status === 0) {
+      throw new Error(
+        `CLI must go red for lead-blank ghost; stdout=\n${r.stdout}\nstderr=\n${r.stderr}`,
+      );
+    }
+    const out = `${r.stdout || ""}\n${r.stderr || ""}`;
+    if (!out.includes("ghost-findsNothing: lead-blank-ghost")) {
+      throw new Error(
+        `CLI must flag lead-blank-ghost with exact HEAD line numbers; status=${r.status}\n${out}`,
+      );
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 ok("deleted golden PNG is not a weakened test file", () => {
   const path =
     "flutter/apps/windows_host/test/goldens/ui_polish/shell_settings_desktop.png";
@@ -2644,6 +2813,133 @@ ok("weakened-tests CLI fails closed on unresolvable base (e2e)", () => {
   const out = `${r.stdout || ""}\n${r.stderr || ""}`;
   if (!/base unresolved|fail closed/i.test(out)) {
     throw new Error(`expected fail-closed message, got:\n${out}`);
+  }
+});
+
+ok("CLI does not shell-expand $() or backticks in git-show paths", () => {
+  // Skeptic #236 YELLOW residual: gitShowFile/git via execSync+JSON.stringify
+  // still expands $() and backticks in PR-controlled paths.
+  const dir = mkdtempSync(join(tmpdir(), "weakened-pwned-"));
+  const shIn = (cmd) =>
+    execSync(cmd, {
+      cwd: dir,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    }).trim();
+  const dollarRel =
+    "flutter/apps/windows_host/test/a$(touch PWNED)_inject_test.dart";
+  const tickRel =
+    "flutter/apps/windows_host/test/a`touch PWNED2`_inject_test.dart";
+  try {
+    mkdirSync(join(dir, "scripts/ci"), { recursive: true });
+    for (const f of [
+      "check-weakened-tests.mjs",
+      "check-weakened-tests-lib.mjs",
+      "sizeRiskResolve.mjs",
+    ]) {
+      copyFileSync(join(REPO_ROOT, "scripts/ci", f), join(dir, "scripts/ci", f));
+    }
+    mkdirSync(join(dir, dirname(dollarRel)), { recursive: true });
+    mkdirSync(join(dir, "flutter/apps/windows_host/lib"), { recursive: true });
+    mkdirSync(join(dir, "fixtures"), { recursive: true });
+    writeFileSync(join(dir, "flutter/apps/windows_host/lib/app.dart"), "void main() {}\n");
+    writeFileSync(join(dir, "fixtures/.keep"), "");
+    writeFileSync(
+      join(dir, "flutter/apps/windows_host/test/safe_base_test.dart"),
+      "void main() {}\n",
+    );
+    shIn("git init");
+    shIn("git config user.email pwned@test.local");
+    shIn("git config user.name pwned");
+    shIn("git add -A");
+    shIn("git commit -m base");
+    const base = shIn("git rev-parse HEAD");
+
+    const body = [
+      "void main() {",
+      "  test('pad', () {",
+      "    expect(1, 1);",
+      "  });",
+      "}",
+      "",
+    ].join("\n");
+    writeFileSync(join(dir, dollarRel), body);
+    writeFileSync(join(dir, tickRel), body);
+    shIn("git add -A");
+    shIn("git commit -m 'add injection-named tests'");
+
+    const r = spawnSync(
+      process.execPath,
+      ["scripts/ci/check-weakened-tests.mjs", base],
+      { cwd: dir, encoding: "utf8", env: { ...process.env } },
+    );
+    const out = `${r.stdout || ""}\n${r.stderr || ""}`;
+    if (existsSync(join(dir, "PWNED")) || existsSync(join(dir, "PWNED2"))) {
+      throw new Error(
+        `shell expanded metacharacters in git-show path (PWNED marker created); status=${r.status}\n${out}`,
+      );
+    }
+    // Checker must still see the files (padding-assert on expect(1, 1)).
+    if (!/padding-assert/.test(out)) {
+      throw new Error(
+        `expected checker to handle injection-named tests; status=${r.status}\n${out}`,
+      );
+    }
+    // Walk for stray markers outside cwd root just in case.
+    const walk = (d) => {
+      for (const name of readdirSync(d, { withFileTypes: true })) {
+        if (name.name === "PWNED" || name.name === "PWNED2") {
+          throw new Error(`PWNED marker at ${join(d, name.name)}`);
+        }
+        if (name.isDirectory() && name.name !== ".git") {
+          walk(join(d, name.name));
+        }
+      }
+    };
+    walk(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+ok("lint: check-weakened-tests*.mjs must not execSync interpolated shell strings", () => {
+  // Skeptic #236 YELLOW: JSON.stringify-quoted paths still expand $()/` via shell.
+  const ciDir = join(REPO_ROOT, "scripts/ci");
+  const files = readdirSync(ciDir)
+    .filter((n) => /^check-weakened-tests.*\.mjs$/.test(n))
+    .map((n) => join(ciDir, n));
+  if (files.length < 2) {
+    throw new Error(`expected check-weakened-tests*.mjs under scripts/ci, got ${files}`);
+  }
+  /** @type {string[]} */
+  const hits = [];
+  for (const file of files) {
+    const src = readFileSync(file, "utf8");
+    const rel = file.slice(REPO_ROOT.length + 1);
+    if (/execSync\s*\(\s*`[^`]*\$\{/.test(src)) {
+      hits.push(`${rel}: execSync(\`...\${...}\`)`);
+    }
+    if (/execSync\s*\(\s*'[^']*'\s*\+/.test(src) || /execSync\s*\(\s*"[^"]*"\s*\+/.test(src)) {
+      hits.push(`${rel}: execSync(string + …)`);
+    }
+    if (/\bexec\s*\(\s*`[^`]*\$\{/.test(src)) {
+      hits.push(`${rel}: exec(\`...\${...}\`)`);
+    }
+    if (/spawn(?:Sync)?\s*\([^)]*shell\s*:\s*true/.test(src)) {
+      hits.push(`${rel}: spawn/spawnSync(..., { shell: true })`);
+    }
+    // Helper that builds a shell cmdline from a free-form string then execSyncs it.
+    if (
+      /const\s+sh\s*=\s*\([^)]*\)\s*=>\s*execSync\s*\(/.test(src) &&
+      /sh\s*\(\s*`[^`]*\$\{/.test(src)
+    ) {
+      hits.push(`${rel}: sh(\`...\${...}\`) → execSync`);
+    }
+  }
+  if (hits.length) {
+    throw new Error(
+      `shell-interpolated child_process in weakened-test scripts:\n${hits.join("\n")}`,
+    );
   }
 });
 
