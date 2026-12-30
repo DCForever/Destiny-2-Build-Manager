@@ -1,0 +1,9 @@
+{
+  "requiredRunsOnLabels": [
+    "self-hosted",
+    "windows",
+    "surfacebook",
+    "destiny"
+  ],
+  "jobExceptions": {}
+}
