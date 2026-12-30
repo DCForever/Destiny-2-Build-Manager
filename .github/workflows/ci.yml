@@ -13,17 +13,26 @@ permissions:
   contents: read
   pull-requests: read
 
+# All Destiny CI runs on Daniel's Surface Book self-hosted runner
+# (labels: self-hosted, windows, surfacebook, destiny). One runner ⇒ jobs
+# already serialize; do not split further. Flutter/gitleaks are per-job tool
+# downloads into the runner tool cache / workspace — never machine-wide.
+
 jobs:
   # Thin shared CI: size/risk + weakened-test. contents:read only; no secrets.
   size-risk:
     name: size · risk labels
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, windows, surfacebook, destiny]
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout
         # actions/checkout@v4
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
+          clean: true
           persist-credentials: false
 
       - name: Self-test size/risk fail-closed fixtures
@@ -55,6 +64,12 @@ jobs:
           # Event payload only — no curl/gh fallback that can drop labels.
           PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+
+      - name: Self-test Surface Book runs-on lock fixtures
+        run: node test/ci/check-surfacebook-runs-on.self-test.mjs
+
+      - name: Require Surface Book runs-on for every workflow job
+        run: node scripts/ci/check-surfacebook-runs-on.mjs
 
       - name: Self-test Drift onUpgrade addColumn fixtures
         run: node test/ci/check-drift-onupgrade-addcolumn.self-test.mjs
@@ -117,13 +132,17 @@ jobs:
 
   weakened-tests:
     name: weakened-test heuristic
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, windows, surfacebook, destiny]
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout
         # actions/checkout@v4
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
+          clean: true
           persist-credentials: false
 
       - name: Self-test weakened-test fail-closed fixtures
@@ -138,16 +157,20 @@ jobs:
   # contents:read only; no pull_request_target. Same runner/Flutter pin as flutter-test.
   test-proof:
     name: test proof · base run
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, windows, surfacebook, destiny]
     # Self-test e2e + optional base worktree pub get + per-file JSON runs.
     # 20m ≈ headroom over measured ~1–3m self-test + proof on typical PRs.
     timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout
         # actions/checkout@v4
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
+          clean: true
           persist-credentials: false
 
       - name: Setup Flutter
@@ -158,11 +181,8 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Install libsqlite3-dev
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libsqlite3-dev
+      # SQLite: same as flutter-db-windows — no apt; Drift/sqlite3 uses
+      # Windows-bundled sqlite (no libsqlite3-dev).
 
       - name: Self-test test-proof fixtures (weak → red, red-first → green)
         run: node test/ci/test-proof-base-run.self-test.mjs
@@ -176,19 +196,21 @@ jobs:
 
   flutter-test:
     name: flutter · dart test
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, windows, surfacebook, destiny]
     # Measured ~4.5m on main CI #1172 (ef702507, ui_flutter ~23s excluding
     # entity_info capture). Hang was 10m+ on desktop-info-desc-present; with
     # --timeout 2m the suite fails fast. 15m ≈ 3× healthy job headroom.
     timeout-minutes: 15
     defaults:
       run:
+        shell: bash
         working-directory: flutter
     steps:
       - name: Checkout
         # actions/checkout@v4
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          clean: true
           persist-credentials: false
 
       # No .fvm pin in repo — pin matches cloud agent Flutter (measured 3.44.9 stable).
@@ -200,13 +222,8 @@ jobs:
           channel: stable
           cache: true
 
-      # Drift/sqlite3 FFI needs system SQLite on Linux flutter_tester.
-      - name: Install libsqlite3-dev
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libsqlite3-dev
-        working-directory: .
+      # SQLite: same as flutter-db-windows — no apt; Drift/sqlite3 uses
+      # Windows-bundled sqlite (no libsqlite3-dev).
 
       - name: Flutter pub get
         run: flutter pub get
@@ -265,13 +282,32 @@ jobs:
           # Include entity_info capture suites (BUG-20261228-012).
           # --timeout 2m + @Timeout(2m) in the capture files; flutter's own
           # timeout does not interrupt a fake-async File.writeAsBytes hang, so
-          # also wrap with shell timeout. Measured healthy ui_flutter ~23s on
-          # main #1172; 360s ≈ 15× headroom and fails red far sooner than the
-          # prior 10m+ stall on desktop-info-desc-present.
-          timeout 360 flutter test --timeout 2m
+          # also wrap with a hard wall clock. GNU `timeout` is Linux-only; use
+          # a Node kill wrapper (Node is on the Surface Book).
+          # Measured healthy ui_flutter ~23s on main #1172; 360s ≈ 15× headroom.
+          # --input-type=commonjs: repo root package.json is "type": "module".
+          node --input-type=commonjs <<'NODE'
+          const { spawn } = require("node:child_process");
+          const child = spawn(
+            "flutter",
+            ["test", "--timeout", "2m"],
+            { stdio: "inherit", shell: true },
+          );
+          const timer = setTimeout(() => {
+            console.error("::error::ui_flutter hard timeout (360s)");
+            child.kill();
+            setTimeout(() => child.kill("SIGKILL"), 5000);
+          }, 360_000);
+          child.on("exit", (code, signal) => {
+            clearTimeout(timer);
+            if (signal) process.exit(124);
+            process.exit(code ?? 1);
+          });
+          NODE
 
-      # Headless flutter_tester on ubuntu (same as local agent). Existing
-      # skip: true cases (~9) stay in-source; do not add skips here.
+      # Headless flutter_tester on the Surface Book Windows runner (same suite
+      # as the former ubuntu job). Existing skip: true cases (~9) stay
+      # in-source; do not add skips here.
       - name: Flutter windows_host tests
         working-directory: flutter/apps/windows_host
         run: |
@@ -281,17 +317,19 @@ jobs:
   # Windows file-lock coverage for Drift restore/delete paths (Skeptic #118).
   flutter-db-windows:
     name: flutter · db windows
-    runs-on: windows-latest
+    runs-on: [self-hosted, windows, surfacebook, destiny]
     # ~2.2m observed on #119; 2–3× budget with headroom for cold Flutter cache.
     timeout-minutes: 8
     defaults:
       run:
+        shell: bash
         working-directory: flutter
     steps:
       - name: Checkout
         # actions/checkout@v4
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          clean: true
           persist-credentials: false
 
       # Pin matches flutter-test job (3.44.9 stable).
@@ -314,21 +352,23 @@ jobs:
   # Warnings and infos stay non-fatal until a later ticket tightens the gate.
   flutter-analyze:
     name: flutter · dart analyze
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, windows, surfacebook, destiny]
     # Local sequential analyze of all packages+apps ~1–2m after pub get;
     # 10m ≈ cold cache + web_host separate resolve headroom.
     timeout-minutes: 10
     defaults:
       run:
+        shell: bash
         working-directory: flutter
     steps:
       - name: Checkout
         # actions/checkout@v4
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          clean: true
           persist-credentials: false
 
-      # Pin matches flutter-test job (3.44.9 stable). No new installs.
+      # Pin matches flutter-test job (3.44.9 stable). No machine-wide Flutter.
       - name: Setup Flutter
         # subosito/flutter-action@v2 (pinned to v2.23.0)
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
@@ -356,21 +396,45 @@ jobs:
 
   gitleaks:
     name: gitleaks
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, windows, surfacebook, destiny]
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout
         # actions/checkout@v4
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          clean: true
           persist-credentials: false
 
-      - name: Install gitleaks
+      - name: Install gitleaks (Windows x64 into job workspace)
         run: |
           set -euo pipefail
           version=8.30.1
-          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${version}/gitleaks_${version}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
-          tar -xzf /tmp/gitleaks.tar.gz -C /usr/local/bin gitleaks
-          gitleaks version
+          asset="gitleaks_${version}_windows_x64.zip"
+          expected_sha="d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e"
+          tools_dir="${GITHUB_WORKSPACE}/.tools/gitleaks"
+          mkdir -p "${tools_dir}"
+          zip_path="${tools_dir}/${asset}"
+          curl -sSfL \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${version}/${asset}" \
+            -o "${zip_path}"
+          actual_sha="$(node -e "const fs=require('fs');const c=require('crypto');process.stdout.write(c.createHash('sha256').update(fs.readFileSync(process.argv[1])).digest('hex'))" "${zip_path}")"
+          if [[ "${actual_sha}" != "${expected_sha}" ]]; then
+            echo "::error::gitleaks checksum mismatch: got ${actual_sha} want ${expected_sha}"
+            exit 1
+          fi
+          # PowerShell 7 is on the Surface Book; Expand-Archive unpacks the zip.
+          GITLEAKS_ZIP="${zip_path}" GITLEAKS_DIR="${tools_dir}" \
+            pwsh -NoProfile -Command \
+            'Expand-Archive -LiteralPath $env:GITLEAKS_ZIP -DestinationPath $env:GITLEAKS_DIR -Force'
+          if [[ ! -f "${tools_dir}/gitleaks.exe" ]]; then
+            echo "::error::gitleaks.exe missing after Expand-Archive"
+            exit 1
+          fi
+          echo "${tools_dir}" >> "${GITHUB_PATH}"
+          "${tools_dir}/gitleaks.exe" version
 
       - name: Scan committed files for secrets
         run: gitleaks detect --no-git --redact --source . --exit-code 1
@@ -394,9 +458,12 @@ jobs:
 
   do-not-request-review:
     name: do not request review when red
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, windows, surfacebook, destiny]
     if: always()
     needs: [flutter-test, flutter-db-windows, flutter-analyze, gitleaks, size-risk, weakened-tests, test-proof]
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Block review request when required checks failed
         run: |

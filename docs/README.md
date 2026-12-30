@@ -14,6 +14,7 @@ This monorepo is **Flutter-only**. Domain law and Obsidian PRDs are the product 
 | 4 | **This slice** | Vault `Features/` + Spec Kit **system only** (`specs/dart-NNN-*`) | Replacing layers 1–2 |
 | 5 | **Ops / architecture** | [`architecture/README.md`](./architecture/README.md) + living `multiplatform-dart-*.md` | Product law |
 | — | **Synergy coverage (static)** | [`synergy/`](./synergy/) — verb scan of entity-store descriptions for Daniel review | Optimizer / UI |
+| — | **CI runners / gates** | [`ci/runners.md`](./ci/runners.md), [`ci/measure-1.md`](./ci/measure-1.md), [`ci/test-proof.md`](./ci/test-proof.md) | Product law |
 | — | **History** | [`../specs/_archive/`](../specs/_archive/), [`_archive/`](./_archive/) | New work |
 
 **Precedence:** domain law wins on conflict with PRD prose and with feature BRs. When PRD **meaning** changes, update the vault note **and** law IDs in the same change. Vault→law **re-sync of the full packs is a gated follow-on** (product notes are still `draft`).

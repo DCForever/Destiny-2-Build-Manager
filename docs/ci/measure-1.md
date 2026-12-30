@@ -8,6 +8,7 @@ Portable size-risk core (desk-dashboard origin; Destiny adaptations below).
 **Lib bridge:** [`scripts/ci/measure-size-risk-lib.mjs`](../../scripts/ci/measure-size-risk-lib.mjs)  
 **Weakened-tests / ci-runner gates:** same resolve helper.  
 **Test-proof (red-first):** [`docs/ci/test-proof.md`](./test-proof.md) — new/changed Dart tests must fail on merge-base production.  
+**Runners:** all Destiny CI jobs use the Surface Book self-hosted label set — [`docs/ci/runners.md`](./runners.md).  
 **Base ref:** always `merge-base(origin/main, HEAD)` via [`scripts/ci/sizeRiskResolve.mjs`](../../scripts/ci/sizeRiskResolve.mjs) (never `github.event.before` / PR base SHA alone).
 
 **Ticket:** no-ticket validation-only port (DBD-79); FEAT ticket filed on merge.  

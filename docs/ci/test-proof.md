@@ -21,7 +21,7 @@ Changed Dart `test(...)` / `testWidgets(...)` cases (mapped from the PR’s adde
 | skip / unknown result / testStart without testDone | Fail closed — **unproven** (names the test) |
 | spawn timeout / signal / null status / missing binary / unparseable JSON | Fail closed (not proof) |
 
-**Runner:** `ubuntu-latest`, Flutter 3.44.9, `timeout-minutes: 20`, per-file `spawnSync` timeout (default 180s). Permissions: `contents: read`. No `pull_request_target`.
+**Runner:** Surface Book self-hosted (`[self-hosted, windows, surfacebook, destiny]` — see [`runners.md`](./runners.md)), Flutter 3.44.9 via pinned `flutter-action` + cache, `timeout-minutes: 20`, per-file `spawnSync` timeout (default 180s). Permissions: `contents: read`. No `pull_request_target`.
 
 ## Exemptions and `risk/test-exemption`
 
