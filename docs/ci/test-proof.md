@@ -1,10 +1,11 @@
 # Test proof · base run
 
-**Ticket:** FEAT-20261228-014  
+**Ticket:** FEAT-20261228-014 (split FEAT-20261229-046)  
 **Job name:** `test proof · base run` (`test-proof` in `.github/workflows/ci.yml`)  
 **Scripts:** [`scripts/ci/test-proof-base-run.mjs`](../../scripts/ci/test-proof-base-run.mjs), [`scripts/ci/test-proof-base-run-lib.mjs`](../../scripts/ci/test-proof-base-run-lib.mjs), [`scripts/ci/test-proof-exemptions.mjs`](../../scripts/ci/test-proof-exemptions.mjs)  
 **Hang list:** [`scripts/ci/test-proof-hang-exempt.json`](../../scripts/ci/test-proof-hang-exempt.json) (full repo-relative paths)  
-**Self-test:** [`test/ci/test-proof-base-run.self-test.mjs`](../../test/ci/test-proof-base-run.self-test.mjs)
+**Self-test:** [`test/ci/test-proof-base-run.self-test.mjs`](../../test/ci/test-proof-base-run.self-test.mjs)  
+**Label re-gate (no Flutter):** [`scripts/ci/check-test-proof-exemption-labels.mjs`](../../scripts/ci/check-test-proof-exemption-labels.mjs) in [`pr-metadata.yml`](./pr-metadata.md) — so `labeled` / `unlabeled` after open still enforces `risk/test-exemption` without re-running full CI.
 
 ## Rule
 
@@ -21,7 +22,8 @@ Changed Dart `test(...)` / `testWidgets(...)` cases (mapped from the PR’s adde
 | skip / unknown result / testStart without testDone | Fail closed — **unproven** (names the test) |
 | spawn timeout / signal / null status / missing binary / unparseable JSON | Fail closed (not proof) |
 
-**Runner:** `ubuntu-latest`, Flutter 3.44.9, `timeout-minutes: 20`, per-file `spawnSync` timeout (default 180s). Permissions: `contents: read`. No `pull_request_target`.
+**Runner:** `ubuntu-latest`, Flutter 3.44.9, `timeout-minutes: 20`, per-file `spawnSync` timeout (default 180s). Permissions: `contents: read`. No `pull_request_target`.  
+**Triggers:** Flutter proof runs with full CI (`opened` / `synchronize` / `reopened` / `ready_for_review` only). Exemption-label re-gate also listens to `edited` / `labeled` / `unlabeled` via [`pr-metadata.md`](./pr-metadata.md).
 
 ## Exemptions and `risk/test-exemption`
 

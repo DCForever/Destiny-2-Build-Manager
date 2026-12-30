@@ -1,0 +1,94 @@
+name: PR metadata
+
+# Metadata-only gates (PR labels / title / body). Listens to labeled,
+# unlabeled, and edited so applying risk/ci-runner or editing a ProjectTracker
+# ticket re-runs these cheap checks without waking full CI (ci.yml).
+on:
+  pull_request:
+    branches: [main, master]
+    types:
+      [
+        opened,
+        synchronize,
+        reopened,
+        ready_for_review,
+        edited,
+        labeled,
+        unlabeled,
+      ]
+
+concurrency:
+  group: pr-metadata-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  pr-metadata:
+    name: pr metadata · labels title body
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        # actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js
+        # actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+
+      - name: Self-test PR metadata / CI trigger split
+        run: node test/ci/check-pr-metadata-split.self-test.mjs
+
+      - name: Enforce CI vs PR-metadata trigger split
+        run: node scripts/ci/check-pr-metadata-split.mjs
+
+      - name: Self-test ProjectTracker ticket fixtures
+        run: node test/ci/check-projecttracker-ticket.self-test.mjs
+
+      - name: Require ProjectTracker ticket on feat/fix PRs
+        # Reads title/labels/body from $GITHUB_EVENT_PATH only — never
+        # interpolate github.event.pull_request.title/body into run:.
+        run: node scripts/ci/check-projecttracker-ticket.mjs
+
+      - name: Self-test size/risk fail-closed fixtures
+        run: node test/ci/measure-size-risk.self-test.mjs
+
+      - name: Measure production-diff size and risk flags
+        run: node scripts/ci/measure-size-risk.mjs
+        env:
+          BASE_REF: origin/${{ github.base_ref || 'main' }}
+          # Needed so Measure 1 can detect test-proof exemption use
+          # (refactor-only / golden-change / hang-list) from labels + diff.
+          # Event payload only — do not interpolate title/body into run:.
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+
+      - name: Self-test CI-runner gated-edit fixtures
+        run: node test/ci/check-ci-runner-gated-edits.self-test.mjs
+
+      - name: Require risk/ci-runner when FLAGS include ci-runner
+        run: node scripts/ci/check-ci-runner-gated-edits.mjs
+        env:
+          BASE_REF: origin/${{ github.base_ref || 'main' }}
+          # Event payload only — no curl/gh fallback that can drop labels.
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+
+      - name: Self-test test-proof exemption-label fixtures
+        run: node test/ci/check-test-proof-exemption-labels.self-test.mjs
+
+      - name: Re-gate test-proof exemption labels (no Flutter)
+        # Full Flutter red-first proof stays in ci.yml. This step only
+        # re-checks label-dependent exemption decisions so a label added
+        # after open still enforces risk/test-exemption.
+        run: node scripts/ci/check-test-proof-exemption-labels.mjs
+        env:
+          BASE_REF: origin/${{ github.base_ref || 'main' }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
