@@ -7,6 +7,7 @@ Portable size-risk core (desk-dashboard origin; Destiny adaptations below).
 **CLI wrapper (Destiny):** [`scripts/ci/measure-size-risk.mjs`](../../scripts/ci/measure-size-risk.mjs)  
 **Lib bridge:** [`scripts/ci/measure-size-risk-lib.mjs`](../../scripts/ci/measure-size-risk-lib.mjs)  
 **Weakened-tests / ci-runner gates:** same resolve helper.  
+**Workflow:** runs in [`.github/workflows/pr-metadata.yml`](../../.github/workflows/pr-metadata.yml) (listens to `labeled` / `unlabeled` / `edited` as well as code-change PR events) — see [`pr-metadata.md`](./pr-metadata.md). Full CI (`ci.yml`) no longer re-runs Measure 1 on label-only edits.  
 **Test-proof (red-first):** [`docs/ci/test-proof.md`](./test-proof.md) — new/changed Dart tests must fail on merge-base production.  
 **Base ref:** always `merge-base(origin/main, HEAD)` via [`scripts/ci/sizeRiskResolve.mjs`](../../scripts/ci/sizeRiskResolve.mjs) (never `github.event.before` / PR base SHA alone).
 

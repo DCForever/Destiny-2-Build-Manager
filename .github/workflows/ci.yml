@@ -5,16 +5,16 @@ on:
     branches: [main, master]
   pull_request:
     branches: [main, master]
-    # labeled: risk/ci-runner (and peers) applied after open must re-run gates
-    # edited: ProjectTracker ticket / no-ticket body edits must re-run the gate
-    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
+    # Label / title / body gates live in pr-metadata.yml (listens to
+    # labeled, unlabeled, edited). Full CI runs only on code-change events.
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
   pull-requests: read
 
 jobs:
-  # Thin shared CI: size/risk + weakened-test. contents:read only; no secrets.
+  # Static / path gates (no PR label/title/body reads). contents:read only.
   size-risk:
     name: size · risk labels
     runs-on: ubuntu-latest
@@ -25,36 +25,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-
-      - name: Self-test size/risk fail-closed fixtures
-        run: node test/ci/measure-size-risk.self-test.mjs
-
-      - name: Self-test ProjectTracker ticket fixtures
-        run: node test/ci/check-projecttracker-ticket.self-test.mjs
-
-      - name: Require ProjectTracker ticket on feat/fix PRs
-        # Reads title/labels/body from $GITHUB_EVENT_PATH only — never
-        # interpolate github.event.pull_request.title/body into run:.
-        run: node scripts/ci/check-projecttracker-ticket.mjs
-
-      - name: Measure production-diff size and risk flags
-        run: node scripts/ci/measure-size-risk.mjs
-        env:
-          BASE_REF: origin/${{ github.base_ref || 'main' }}
-          # Needed so Measure 1 can detect test-proof exemption use
-          # (refactor-only / golden-change / hang-list) from labels + diff.
-          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
-
-      - name: Self-test CI-runner gated-edit fixtures
-        run: node test/ci/check-ci-runner-gated-edits.self-test.mjs
-
-      - name: Require risk/ci-runner when FLAGS include ci-runner
-        run: node scripts/ci/check-ci-runner-gated-edits.mjs
-        env:
-          BASE_REF: origin/${{ github.base_ref || 'main' }}
-          # Event payload only — no curl/gh fallback that can drop labels.
-          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
 
       - name: Self-test Drift onUpgrade addColumn fixtures
         run: node test/ci/check-drift-onupgrade-addcolumn.self-test.mjs
@@ -168,11 +138,13 @@ jobs:
         run: node test/ci/test-proof-base-run.self-test.mjs
 
       - name: Test-proof base run (PR new/changed Dart tests must fail on base)
+        # Labels come from $GITHUB_EVENT_PATH inside the script — never
+        # interpolate github.event.pull_request.labels into this workflow.
+        # Label-only re-gates (exemption after open) run in pr-metadata.yml.
         run: node scripts/ci/test-proof-base-run.mjs
         env:
           BASE_REF: origin/${{ github.base_ref || 'main' }}
           GITHUB_EVENT_NAME: ${{ github.event_name }}
-          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
 
   flutter-test:
     name: flutter · dart test
