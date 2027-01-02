@@ -83,5 +83,58 @@ void main() {
       expect(missing.hardBlocks, isEmpty);
       expect(missing.softWarnings, isEmpty);
     });
+
+    test(
+      'AUDIT-20261231-BUG-35 recognizes real Destiny 2 subclass tree names',
+      () {
+        for (final nonPrismatic in const [
+          'Dawnblade',
+          'Voidwalker',
+          'Stormcaller',
+          'Shadebinder',
+          'Broodweaver',
+          'Solar Warlock',
+          'Void Warlock',
+          'Arcstrider',
+          'Sunbreaker',
+        ]) {
+          final eval = evaluateSolipsismPrismatic(
+            exoticName: 'Solipsism',
+            subclassKey: nonPrismatic,
+          );
+          expect(
+            eval.isHardBlocked,
+            isTrue,
+            reason: '$nonPrismatic must hard-block Solipsism (DBR-SUB-011)',
+          );
+          expect(
+            eval.hardBlocks.single.code,
+            DomainFailureCodes.solipsismRequiresPrismatic,
+          );
+          expect(eval.softWarnings, isEmpty);
+        }
+
+        for (final prismatic in const [
+          'Prismatic Warlock',
+          'Prismatic',
+          'prismatic warlock',
+        ]) {
+          final eval = evaluateSolipsismPrismatic(
+            exoticName: 'Solipsism',
+            subclassKey: prismatic,
+          );
+          expect(
+            eval.isHardBlocked,
+            isFalse,
+            reason: '$prismatic must allow Solipsism',
+          );
+          expect(
+            eval.softWarnings,
+            isEmpty,
+            reason: '$prismatic must not emit false needsReview warning',
+          );
+        }
+      },
+    );
   });
 }

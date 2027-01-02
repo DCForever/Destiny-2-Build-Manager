@@ -14,6 +14,45 @@ const Set<String> warlockMatrixSubclassKeys = <String>{
   'void',
 };
 
+const Map<String, String> _subclassTreeToElement = <String, String>{
+  'arc': 'arc',
+  'stormcaller': 'arc',
+  'arcstrider': 'arc',
+  'striker': 'arc',
+  'solar': 'solar',
+  'dawnblade': 'solar',
+  'gunslinger': 'solar',
+  'sunbreaker': 'solar',
+  'void': 'void',
+  'voidwalker': 'void',
+  'nightstalker': 'void',
+  'sentinel': 'void',
+  'stasis': 'stasis',
+  'shadebinder': 'stasis',
+  'revenant': 'stasis',
+  'behemoth': 'stasis',
+  'strand': 'strand',
+  'broodweaver': 'strand',
+  'threadrunner': 'strand',
+  'berserker': 'strand',
+  'prismatic': 'prismatic',
+};
+
+String? _normalizeSubclassKey(String subclassKey) {
+  final lower = subclassKey.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+  if (lower.isEmpty) return null;
+  final direct = _subclassTreeToElement[lower];
+  if (direct != null) return direct;
+  for (final suffix in const [' warlock', ' hunter', ' titan']) {
+    if (lower.endsWith(suffix)) {
+      final prefix = lower.substring(0, lower.length - suffix.length).trim();
+      final mapped = _subclassTreeToElement[prefix];
+      if (mapped != null) return mapped;
+    }
+  }
+  return null;
+}
+
 /// Three-way Solipsism × subclass outcome (DBR-SUB-011 / Daniel Dec 21 2026).
 ///
 /// - [ok]: not Solipsism, or Solipsism on Prismatic.
@@ -35,9 +74,9 @@ extension SolipsismPrismaticStatusX on SolipsismPrismaticStatus {
   bool get blocksSave => this == SolipsismPrismaticStatus.invalid;
 }
 
-/// True only for a recognized subclass key, compared case-insensitively.
+/// True only for a recognized subclass key or tree name, case-insensitively.
 bool isKnownWarlockSubclass(String subclassKey) {
-  return warlockMatrixSubclassKeys.contains(subclassKey.trim().toLowerCase());
+  return _normalizeSubclassKey(subclassKey) != null;
 }
 
 /// Shared Solipsism → Prismatic rule used by matrix, Fill In, Builds, save, Optimize.
@@ -48,10 +87,11 @@ SolipsismPrismaticStatus resolveSolipsismPrismatic({
   if (!_sameName(exoticName, solipsismExoticName)) {
     return SolipsismPrismaticStatus.ok;
   }
-  if (_sameName(subclassKey, prismaticSubclassKey)) {
+  final normalized = _normalizeSubclassKey(subclassKey);
+  if (normalized == prismaticSubclassKey) {
     return SolipsismPrismaticStatus.ok;
   }
-  if (isKnownWarlockSubclass(subclassKey)) {
+  if (normalized != null) {
     return SolipsismPrismaticStatus.invalid;
   }
   return SolipsismPrismaticStatus.needsReview;
