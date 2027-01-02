@@ -625,6 +625,108 @@ void main() {
       expect(accepted[ArmorStatName.grenade], 100);
     });
   });
+
+  group('AUDIT-20261231-BUG-36 subclass element and MatchEvidenceContext', () {
+    test(
+      'Prismatic with Solar Grenade resolves Prismatic and Strand Broodweaver with Arcane Needle resolves Strand',
+      () {
+        final prismatic = evaluateCoverage(
+          CoverageEvalInput(
+            claims: [_claim(slot: EquipmentSlot.special, itemHash: 77)],
+            synergies: const [],
+            subclass: const {
+              'name': 'Prismatic Warlock',
+              'grenade': 'Solar Grenade',
+            },
+            weaponElementByHash: const {77: 'Void'},
+          ),
+        );
+        expect(prismatic.elementMismatches, isEmpty);
+
+        final strand = evaluateCoverage(
+          CoverageEvalInput(
+            claims: [_claim(slot: EquipmentSlot.special, itemHash: 88)],
+            synergies: const [],
+            subclass: const {
+              'name': 'Broodweaver',
+              'melee': 'Arcane Needle',
+            },
+            weaponElementByHash: const {88: 'Strand'},
+          ),
+        );
+        expect(strand.elementMismatches, isEmpty);
+
+        final strandMismatch = evaluateCoverage(
+          CoverageEvalInput(
+            claims: [_claim(slot: EquipmentSlot.special, itemHash: 89)],
+            synergies: const [],
+            subclass: const {
+              'name': 'Broodweaver',
+              'melee': 'Arcane Needle',
+            },
+            weaponElementByHash: const {89: 'Arc'},
+          ),
+        );
+        expect(strandMismatch.elementMismatches, hasLength(1));
+        expect(strandMismatch.elementMismatches.single.subclassElement, 'Strand');
+      },
+    );
+
+    test(
+      'evaluateCoverage forwards artifactConfig, perkFamilyByHash, and exoticClassItemHashes into matchEvidenceLink',
+      () {
+        final result = evaluateCoverage(
+          CoverageEvalInput(
+            claims: [
+              _claim(
+                slot: EquipmentSlot.primary,
+                itemHash: 10,
+                selectedPerks: const [2002], // enhanced perk hash
+              ),
+              _claim(
+                slot: EquipmentSlot.classItem,
+                itemHash: 5000, // Solipsism exotic class item
+                selectedPerks: const [3001], // wrong perk
+              ),
+            ],
+            synergies: [
+              _synergy('Artifact', [
+                _link(
+                  kind: SynergyLinkKind.artifactPerk,
+                  displayName: 'Seasonal Mod',
+                  perkHash: 9001,
+                ),
+              ]),
+              _synergy('Enhanced Perk', [
+                _link(
+                  kind: SynergyLinkKind.weaponPerk,
+                  displayName: 'Base Perk',
+                  perkHash: 2001, // base hash mapped to family {2001, 2002}
+                ),
+              ]),
+              _synergy('Class Item Exotic', [
+                _link(
+                  kind: SynergyLinkKind.exoticArmor,
+                  displayName: 'Spirit of Osmio',
+                  itemHash: 5000,
+                  perkHash: 3999, // not present on class item
+                ),
+              ]),
+            ],
+            artifactConfig: const [9001],
+            perkFamilyByHash: const {
+              2001: {2001, 2002},
+            },
+            exoticClassItemHashes: const {5000},
+          ),
+        );
+
+        expect(result.synergies[0].tier, CoverageTier.supported);
+        expect(result.synergies[1].tier, CoverageTier.supported);
+        expect(result.synergies[2].tier, CoverageTier.missing);
+      },
+    );
+  });
 }
 
 SynergyLink _link({

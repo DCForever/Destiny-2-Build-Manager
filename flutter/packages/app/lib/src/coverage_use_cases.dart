@@ -270,6 +270,7 @@ Future<CoverageQueryResult?> queryVariantCoverage(
           idx.setBonusByItemHash.isEmpty ? null : idx.setBonusByItemHash,
       weaponElementByHash:
           idx.weaponElementByHash.isEmpty ? null : idx.weaponElementByHash,
+      artifactConfig: variant.artifactConfig,
       softStatTargets: softStatTargetsFromJson(build.softStatTargets),
       statEstimate: statEstimate,
     ),

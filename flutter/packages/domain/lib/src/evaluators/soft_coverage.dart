@@ -21,6 +21,10 @@ class CoverageEvalInput {
     this.subclass,
     this.setBonusByItemHash,
     this.weaponElementByHash,
+    this.artifactConfig,
+    this.perkFamilyByHash,
+    this.exoticClassItemHashes,
+    this.matchCtx,
     this.softStatTargets = const SoftStatTargets(),
     this.statEstimate,
   });
@@ -39,6 +43,18 @@ class CoverageEvalInput {
 
   /// itemHash → element name for weapons.
   final Map<int, String>? weaponElementByHash;
+
+  /// Applied artifact perk hashes (product parity).
+  final List<int>? artifactConfig;
+
+  /// Base/enhanced perk family lookup (DBR-SYN-014a).
+  final Map<int, Set<int>>? perkFamilyByHash;
+
+  /// Known exotic class item hashes (DBR-ID-011).
+  final Set<int>? exoticClassItemHashes;
+
+  /// Optional prebuilt match context (fields above override when set).
+  final MatchEvidenceContext? matchCtx;
 
   final SoftStatTargets softStatTargets;
   final StatEstimate? statEstimate;
@@ -232,6 +248,33 @@ String? _hintForTier(CoverageTier tier, String name) {
   return 'No evidence links matched for $name.';
 }
 
+String? _extractSubclassElement(String raw) {
+  final text = raw.toLowerCase();
+  if (RegExp(r'\bprismatic\b').hasMatch(text)) return 'Prismatic';
+  const treePatterns = <({String pattern, String element})>[
+    (pattern: r'\b(dawnblade|gunslinger|sunbreaker)\b', element: 'Solar'),
+    (pattern: r'\b(voidwalker|nightstalker|sentinel)\b', element: 'Void'),
+    (pattern: r'\b(stormcaller|arcstrider|striker)\b', element: 'Arc'),
+    (pattern: r'\b(shadebinder|revenant|behemoth)\b', element: 'Stasis'),
+    (pattern: r'\b(broodweaver|threadrunner|berserker)\b', element: 'Strand'),
+  ];
+  for (final entry in treePatterns) {
+    if (RegExp(entry.pattern).hasMatch(text)) return entry.element;
+  }
+  for (final name in const [
+    'solar',
+    'arc',
+    'void',
+    'stasis',
+    'strand',
+  ]) {
+    if (RegExp('\\b$name\\b').hasMatch(text)) {
+      return '${name[0].toUpperCase()}${name.substring(1)}';
+    }
+  }
+  return null;
+}
+
 String? _resolveSubclassElement(CoverageEvalInput input) {
   final explicit = input.subclassElement?.trim();
   if (explicit != null && explicit.isNotEmpty) return explicit;
@@ -241,20 +284,13 @@ String? _resolveSubclassElement(CoverageEvalInput input) {
   final el = subclass['element'];
   if (el is String && el.trim().isNotEmpty) return el.trim();
 
-  final text = subclass.toString().toLowerCase();
-  for (final name in const [
-    'solar',
-    'arc',
-    'void',
-    'stasis',
-    'strand',
-    'prismatic',
-  ]) {
-    if (text.contains(name)) {
-      return '${name[0].toUpperCase()}${name.substring(1)}';
-    }
+  final treeName = subclass['name'];
+  if (treeName is String && treeName.trim().isNotEmpty) {
+    final fromName = _extractSubclassElement(treeName);
+    if (fromName != null) return fromName;
   }
-  return null;
+
+  return _extractSubclassElement(subclass.toString());
 }
 
 /// Evaluate soft coverage for a variant composition.
@@ -263,7 +299,17 @@ String? _resolveSubclassElement(CoverageEvalInput input) {
 CoverageResult evaluateCoverage(CoverageEvalInput input) {
   final claims = input.claims;
   final synergies = input.synergies;
-  final setBonusByItemHash = input.setBonusByItemHash;
+  final baseCtx = input.matchCtx;
+  final setBonusByItemHash =
+      input.setBonusByItemHash ?? baseCtx?.setBonusByItemHash;
+  final effectiveMatchCtx = MatchEvidenceContext(
+    setBonusByItemHash: setBonusByItemHash,
+    artifactConfig: input.artifactConfig ?? baseCtx?.artifactConfig,
+    kit: input.subclass ?? baseCtx?.kit,
+    perkFamilyByHash: input.perkFamilyByHash ?? baseCtx?.perkFamilyByHash,
+    exoticClassItemHashes:
+        input.exoticClassItemHashes ?? baseCtx?.exoticClassItemHashes,
+  );
   final softStatTargets = input.softStatTargets;
   final statEstimate = input.statEstimate;
 
@@ -272,7 +318,7 @@ CoverageResult evaluateCoverage(CoverageEvalInput input) {
     final matchedLinks = <LinkMatchSummary>[];
     final unmatchedLinks = <LinkMatchSummary>[];
     for (final link in synergy.links) {
-      if (matchEvidenceLink(link, claims, setBonusByItemHash)) {
+      if (matchEvidenceLink(link, claims, effectiveMatchCtx)) {
         matchedLinks.add(_linkSummary(link));
       } else {
         unmatchedLinks.add(_linkSummary(link));
