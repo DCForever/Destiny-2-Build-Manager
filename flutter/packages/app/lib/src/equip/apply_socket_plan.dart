@@ -789,19 +789,51 @@ ApplyArmorSlot? armorSlotFromPlugCategory(String cat) {
   return null;
 }
 
-/// Ornament → armor slot from plug category or display name.
+/// Ornament → armor slot from plug category first, then word-bounded name.
 ApplyArmorSlot? ornamentSlotFromCategoryOrName(String cat, String name) {
-  final hay = '${cat.toLowerCase()} ${name.toLowerCase()}';
-  // Prefer slot tokens over bare "arm" in "armor_skins_*".
-  if (RegExp(r'head|helmet|hood|mask|\bhelm\b').hasMatch(hay)) {
+  final c = cat.toLowerCase();
+  if (c.isNotEmpty) {
+    final tokens = c.split(RegExp(r'[^a-z0-9]+'));
+    for (final t in tokens) {
+      switch (t) {
+        case 'head':
+        case 'helmet':
+          return ApplyArmorSlot.helmet;
+        case 'arms':
+        case 'gauntlets':
+        case 'gloves':
+          return ApplyArmorSlot.arms;
+        case 'chest':
+          return ApplyArmorSlot.chest;
+        case 'legs':
+        case 'leg':
+          return ApplyArmorSlot.legs;
+        case 'class':
+        case 'classitem':
+          return ApplyArmorSlot.classItem;
+      }
+    }
+  }
+  final n = name.toLowerCase();
+  if (RegExp(r'\b(head|helmet|helm|hood|mask|cowl|crown)\b').hasMatch(n)) {
     return ApplyArmorSlot.helmet;
   }
-  if (RegExp(r'chest|robe|plate|vest').hasMatch(hay)) return ApplyArmorSlot.chest;
-  if (RegExp(r'leg|boot|greave').hasMatch(hay)) return ApplyArmorSlot.legs;
-  if (RegExp(r'class|bond|mark|cloak').hasMatch(hay)) {
+  if (RegExp(r'\b(chest|robes?|plates?|vests?|cuirass|hauberk|tunic|jerkin|coat|garb)\b')
+      .hasMatch(n)) {
+    return ApplyArmorSlot.chest;
+  }
+  if (RegExp(r'\b(legs?|boots?|greaves?|strides?|trousers?|pants)\b')
+      .hasMatch(n)) {
+    return ApplyArmorSlot.legs;
+  }
+  if (RegExp(r'\b(class|bonds?|marks?|cloaks?|capes?|drapes?|sashes?)\b')
+      .hasMatch(n)) {
     return ApplyArmorSlot.classItem;
   }
-  if (RegExp(r'arms|glove|gauntlet').hasMatch(hay)) return ApplyArmorSlot.arms;
+  if (RegExp(r'\b(arms?|gloves?|gauntlets?|grips?|wraps?|grasps?|bracers?|sleeves?|vambraces?)\b')
+      .hasMatch(n)) {
+    return ApplyArmorSlot.arms;
+  }
   return null;
 }
 

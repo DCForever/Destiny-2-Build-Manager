@@ -4894,4 +4894,61 @@ void main() {
       },
     );
   });
+
+  group('AUDIT-20261231-BUG-16 ornamentSlotFromCategoryOrName routing', () {
+    test('checks category tokens first and uses word boundaries on ornament names', () {
+      // Category takes precedence over misleading set names.
+      expect(
+        ornamentSlotFromCategoryOrName('armor_skins_titan_chest', 'Thunderhead Plate'),
+        ApplyArmorSlot.chest,
+      );
+      expect(
+        ornamentSlotFromCategoryOrName('armor_skins_hunter_arms', 'Thunderhead Grips'),
+        ApplyArmorSlot.arms,
+      );
+      expect(
+        ornamentSlotFromCategoryOrName('armor_skins_hunter_legs', 'Thunderhead Strides'),
+        ApplyArmorSlot.legs,
+      );
+      expect(
+        ornamentSlotFromCategoryOrName('armor_skins_titan_class', 'Thunderhead Mark'),
+        ApplyArmorSlot.classItem,
+      );
+      expect(
+        ornamentSlotFromCategoryOrName('armor_skins_hunter_arms', "Legacy's Oath Grips"),
+        ApplyArmorSlot.arms,
+      );
+      expect(
+        ornamentSlotFromCategoryOrName('armor_skins_warlock_class', "Legacy's Oath Bond"),
+        ApplyArmorSlot.classItem,
+      );
+
+      // Even without a slot-specific category, substring "head"/"leg" inside
+      // "Thunderhead" / "Legacy's" must not misroute.
+      expect(
+        ornamentSlotFromCategoryOrName('armor_skins_shared', 'Thunderhead Plate'),
+        ApplyArmorSlot.chest,
+      );
+      expect(
+        ornamentSlotFromCategoryOrName('armor_skins_shared', 'Thunderhead Grips'),
+        ApplyArmorSlot.arms,
+      );
+      expect(
+        ornamentSlotFromCategoryOrName('armor_skins_shared', 'Thunderhead Strides'),
+        ApplyArmorSlot.legs,
+      );
+      expect(
+        ornamentSlotFromCategoryOrName('armor_skins_shared', 'Thunderhead Mark'),
+        ApplyArmorSlot.classItem,
+      );
+      expect(
+        ornamentSlotFromCategoryOrName('armor_skins_shared', "Legacy's Oath Grips"),
+        ApplyArmorSlot.arms,
+      );
+      expect(
+        ornamentSlotFromCategoryOrName('armor_skins_shared', "Legacy's Oath Bond"),
+        ApplyArmorSlot.classItem,
+      );
+    });
+  });
 }
