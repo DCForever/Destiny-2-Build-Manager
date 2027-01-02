@@ -112,4 +112,116 @@ void main() {
       expect(s.roleLabel, 'Role: writer');
     });
   });
+
+  group('AUDIT-20261231-BUG-09 writer lock heartbeat, error release, and entropy', () {
+    test('writer heartbeat keeps lock alive past TTL so second tab stays blocked', () async {
+      var now = DateTime.utc(2026, 1, 1, 12);
+      final timed = MemoryTabLockBackend(
+        ttl: const Duration(milliseconds: 80),
+        clock: () => now,
+      );
+      final openerA = FakeWebDatabaseOpener();
+      final openerB = FakeWebDatabaseOpener();
+      final a = WebDatabaseBootstrap(
+        lockBackend: timed,
+        opener: openerA,
+        tabId: 'tab-a',
+        heartbeatInterval: const Duration(milliseconds: 20),
+      );
+      final b = WebDatabaseBootstrap(
+        lockBackend: timed,
+        opener: openerB,
+        tabId: 'tab-b',
+        heartbeatInterval: const Duration(milliseconds: 20),
+      );
+
+      final statusA = await a.start();
+      expect(statusA.role, WebDbRole.writer);
+
+      // Advance logical clock in steps smaller than TTL while letting the
+      // heartbeat timer tick; total elapsed exceeds TTL (150ms > 80ms).
+      for (var i = 0; i < 5; i++) {
+        now = now.add(const Duration(milliseconds: 30));
+        await Future<void>.delayed(const Duration(milliseconds: 35));
+      }
+
+      final statusB = await b.start();
+      expect(
+        statusB.role,
+        WebDbRole.blocked,
+        reason: 'active writer heartbeat must prevent lock expiry and takeover',
+      );
+      expect(openerB.openCount, 0);
+
+      await a.dispose();
+      await b.dispose();
+    });
+
+    test('releases lock when opener.open() throws', () async {
+      final backend = MemoryTabLockBackend();
+      final failingOpener = _ThrowingWebDatabaseOpener();
+      final boot = WebDatabaseBootstrap(
+        lockBackend: backend,
+        opener: failingOpener,
+        tabId: 'tab-fail',
+        heartbeatInterval: const Duration(milliseconds: 50),
+      );
+
+      final status = await boot.start();
+      expect(status.phase, WebDbPhase.error);
+      expect(
+        await backend.isHeldBy(kWebAppDbWriterLockName, 'tab-fail'),
+        isFalse,
+        reason: 'writer lock must be released when DB open throws',
+      );
+      await boot.dispose();
+    });
+
+    test('generateTabId produces distinct ids for identical timestamps', () {
+      DateTime fixedClock() => DateTime.utc(2026, 1, 1, 12, 0, 0);
+      final ids = {for (var i = 0; i < 20; i++) generateTabId(fixedClock)};
+      expect(
+        ids.length,
+        greaterThan(1),
+        reason: 'generateTabId must include random entropy beyond timestamp',
+      );
+    });
+
+    test('heartbeat transitions to blocked and closes DB when another tab takes over lock', () async {
+      var now = DateTime.utc(2026, 1, 1, 12);
+      final timed = MemoryTabLockBackend(
+        ttl: const Duration(milliseconds: 50),
+        clock: () => now,
+      );
+      final boot = WebDatabaseBootstrap(
+        lockBackend: timed,
+        opener: FakeWebDatabaseOpener(),
+        tabId: 'tab-a',
+        heartbeatInterval: const Duration(milliseconds: 25),
+      );
+
+      final initial = await boot.start();
+      expect(initial.role, WebDbRole.writer);
+      expect(boot.database, isNotNull);
+
+      // Simulate tab-a frozen past TTL while tab-b acquires the lock.
+      now = now.add(const Duration(seconds: 1));
+      final stolen = await timed.tryAcquire(kWebAppDbWriterLockName, 'tab-b');
+      expect(stolen, isTrue);
+
+      // Wait for tab-a's next heartbeat tick to observe lock loss.
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+
+      expect(boot.status.role, WebDbRole.blocked);
+      expect(boot.database, isNull);
+      await boot.dispose();
+    });
+  });
+}
+
+class _ThrowingWebDatabaseOpener implements WebDatabaseOpener {
+  @override
+  Future<WebDatabaseOpenResult> open() async {
+    throw StateError('simulated wasm open failure');
+  }
 }

@@ -54,7 +54,15 @@ class WebLocalStorageTabLockBackend implements TabLockBackend {
       'acquiredAtMs': now.toUtc().millisecondsSinceEpoch,
     });
     storage.setItem(key, payload);
-    return true;
+    // Verify read-back ownership to catch concurrent cross-tab write races.
+    final verifyRaw = storage.getItem(key);
+    if (verifyRaw == null || verifyRaw.isEmpty) return false;
+    try {
+      final verified = jsonDecode(verifyRaw) as Map<String, dynamic>;
+      return verified['ownerId'] == ownerId;
+    } catch (_) {
+      return false;
+    }
   }
 
   @override

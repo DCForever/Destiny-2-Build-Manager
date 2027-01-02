@@ -1,6 +1,8 @@
 /// Single-tab writer coordinator (DART-043).
 library;
 
+import 'dart:math';
+
 import 'tab_lock_backend.dart';
 import 'web_db_status.dart';
 
@@ -49,8 +51,20 @@ class TabWriterCoordinator {
   }
 }
 
-/// Simple tab id generator (non-crypto; uniqueness per process is enough).
+final Random _tabIdRandom = _createTabIdRandom();
+
+Random _createTabIdRandom() {
+  try {
+    return Random.secure();
+  } catch (_) {
+    return Random();
+  }
+}
+
+/// Generates a unique tab id combining timestamp and random entropy.
 String generateTabId([DateTime Function()? clock]) {
   final now = (clock ?? DateTime.now)().microsecondsSinceEpoch;
-  return 'tab-$now';
+  final r1 = _tabIdRandom.nextInt(1 << 32).toRadixString(16).padLeft(8, '0');
+  final r2 = _tabIdRandom.nextInt(1 << 32).toRadixString(16).padLeft(8, '0');
+  return 'tab-$now-$r1$r2';
 }
