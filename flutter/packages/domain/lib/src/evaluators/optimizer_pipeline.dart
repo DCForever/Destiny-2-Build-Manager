@@ -60,13 +60,20 @@ ArmorOptimizeResponse optimizeArmorCore(ArmorOptimizeRequest request) {
   final constraints = request.constraints;
 
   final lockedHashes = constraints.effectiveLockedExoticHashes;
+  final pruneSetGoals = <SetBonusCoverageGoal>[
+    ...?constraints.setBonusGoals,
+    if (request.rankingMode == ArmorOptimizeRankingMode.synergy) ...[
+      ...request.synergyPreferredSetGoals,
+      ...request.synergyPreferredAltSetGoals,
+    ],
+  ];
   final pruned = prunePiecesBySlot(
     groupBySlot(candidates),
     PruneOptions(
       priorities: request.statPriorities,
       lockedExoticItemHash: constraints.lockedExoticItemHash,
       lockedExoticEquivalentHashes: constraints.lockedExoticEquivalentHashes,
-      setBonusGoals: constraints.setBonusGoals,
+      setBonusGoals: pruneSetGoals.isEmpty ? null : pruneSetGoals,
       statThresholds: request.statThresholds,
     ),
   );

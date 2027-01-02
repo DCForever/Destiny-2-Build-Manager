@@ -248,4 +248,112 @@ void main() {
       expect(reason.code, ArmorOptimizeEmptyReasonCode.exoticUnavailable);
     });
   });
+
+  group('AUDIT-20261231-BUG-33 synergy preferred set pruning', () {
+    test(
+      'preserves synergyPreferredSetGoals and AltSetGoals pieces outside raw stat top-16',
+      () {
+        final candidates = <CandidatePiece>[
+          // 18 higher-stat non-set helmets to push preferred-set helmets past top-16.
+          for (var i = 0; i < 18; i++)
+            CandidatePiece(
+              slot: EquipmentSlot.helmet,
+              itemHash: 100 + i,
+              instanceId: 'h-high-$i',
+              isExotic: false,
+              statValues: {ArmorStatName.melee: 40 + i},
+            ),
+          const CandidatePiece(
+            slot: EquipmentSlot.helmet,
+            itemHash: 201,
+            instanceId: 'h-techsec',
+            isExotic: false,
+            setBonusKey: 'TechSec',
+            statValues: {ArmorStatName.melee: 15},
+          ),
+          const CandidatePiece(
+            slot: EquipmentSlot.helmet,
+            itemHash: 301,
+            instanceId: 'h-coda',
+            isExotic: false,
+            setBonusKey: 'CODA',
+            statValues: {ArmorStatName.melee: 14},
+          ),
+          for (final slot in const [
+            EquipmentSlot.arms,
+            EquipmentSlot.chest,
+            EquipmentSlot.legs,
+          ]) ...[
+            CandidatePiece(
+              slot: slot,
+              itemHash: 210 + slot.index,
+              instanceId: '${slot.wireName}-techsec',
+              isExotic: false,
+              setBonusKey: 'TechSec',
+              statValues: const {ArmorStatName.melee: 20},
+            ),
+            CandidatePiece(
+              slot: slot,
+              itemHash: 310 + slot.index,
+              instanceId: '${slot.wireName}-coda',
+              isExotic: false,
+              setBonusKey: 'CODA',
+              statValues: const {ArmorStatName.melee: 20},
+            ),
+          ],
+          const CandidatePiece(
+            slot: EquipmentSlot.classItem,
+            itemHash: 400,
+            instanceId: 'ci-exo',
+            isExotic: true,
+            statValues: {ArmorStatName.melee: 30},
+          ),
+        ];
+
+        final primaryResp = optimizeArmorCore(
+          ArmorOptimizeRequest(
+            candidates: candidates,
+            rankingMode: ArmorOptimizeRankingMode.synergy,
+            statPriorities: const [ArmorStatName.melee],
+            synergyPreferredSetGoals: const [
+              SetBonusCoverageGoal(setBonusKey: 'TechSec', minPieces: 4),
+            ],
+            maxResults: 5,
+          ),
+        );
+        expect(primaryResp.combinations, isNotEmpty);
+        final topPrimary = primaryResp.combinations.first;
+        expect(
+          topPrimary.pieces
+              .where((p) => p.setBonusKey == 'TechSec')
+              .length,
+          4,
+        );
+
+        // Alt set goals only (TechSec not owned -> remove TechSec pieces): CODA must survive pruning.
+        final altOnlyCandidates =
+            candidates.where((c) => c.setBonusKey != 'TechSec').toList();
+        final altResp = optimizeArmorCore(
+          ArmorOptimizeRequest(
+            candidates: altOnlyCandidates,
+            rankingMode: ArmorOptimizeRankingMode.synergy,
+            statPriorities: const [ArmorStatName.melee],
+            synergyPreferredSetGoals: const [
+              SetBonusCoverageGoal(setBonusKey: 'TechSec', minPieces: 4),
+            ],
+            synergyPreferredAltSetGoals: const [
+              SetBonusCoverageGoal(setBonusKey: 'CODA', minPieces: 4),
+            ],
+            maxResults: 5,
+          ),
+        );
+        expect(altResp.combinations, isNotEmpty);
+        final topAlt = altResp.combinations.first;
+        expect(
+          topAlt.pieces.where((p) => p.setBonusKey == 'CODA').length,
+          4,
+        );
+      },
+    );
+  });
 }
