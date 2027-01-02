@@ -64,11 +64,16 @@ class FillInSlotDiff {
   /// Optional review note (e.g. element-filter fallback).
   final String? note;
 
-  /// True when Apply to build would change the slot label.
+  /// True when Apply to build would populate or replace the slot with a substitute.
   bool get wouldSubstitute =>
+      !isHeld &&
       substituteLabel != null &&
       substituteLabel!.trim().isNotEmpty &&
-      substituteLabel!.trim().toLowerCase() != currentLabel.trim().toLowerCase();
+      (substituteLabel!.trim().toLowerCase() !=
+              currentLabel.trim().toLowerCase() ||
+          (substituteInstanceId != null &&
+              substituteInstanceId!.trim().isNotEmpty) ||
+          substituteItemHash != null);
 
   /// Instance to equip after Fill In apply (substitute or held match).
   String? get applyInstanceId =>
@@ -114,13 +119,13 @@ List<FillInSlotDiff> planFillInSubstitutes({
   };
 
   var usedExoticWeapon = false;
+  final preScannedHeldWeaponTypes = <String>{};
   for (final slotMatch in match.slots) {
     if (!slotMatch.isHeld) continue;
     if (!_isWeaponSlot(slotMatch.slot)) continue;
     final need = needBySlot[slotMatch.slot];
     if (need != null && need.isExotic) {
       usedExoticWeapon = true;
-      break;
     }
     final held = _findHeldMatch(
       inventory: inv,
@@ -130,7 +135,10 @@ List<FillInSlotDiff> planFillInSubstitutes({
     );
     if (held?.isExotic ?? false) {
       usedExoticWeapon = true;
-      break;
+    }
+    final heldType = (held?.weaponType ?? '').trim().toLowerCase();
+    if (heldType.isNotEmpty) {
+      preScannedHeldWeaponTypes.add(heldType);
     }
   }
 
@@ -147,6 +155,7 @@ List<FillInSlotDiff> planFillInSubstitutes({
   final usedWeaponTypes = <String>{
     if (exoticWeaponType != null && exoticWeaponType.trim().isNotEmpty)
       exoticWeaponType.trim().toLowerCase(),
+    ...preScannedHeldWeaponTypes,
   };
 
   final armorPicks = _planArmorSetSubstitutes(
@@ -556,6 +565,64 @@ Map<EquipmentSlot, FillInInventoryItem?> _planArmorSetSubstitutes({
   return picks;
 }
 
+Map<int, List<EquipmentSlot>> _freeSlotsByArmorSet(
+  List<EquipmentSlot> freeSlots,
+  Map<EquipmentSlot, List<FillInInventoryItem>> legendaryBySlot,
+) {
+  final bySet = <int, List<EquipmentSlot>>{};
+  for (final slot in freeSlots) {
+    final seenInSlot = <int>{};
+    for (final item in legendaryBySlot[slot] ?? const <FillInInventoryItem>[]) {
+      final h = item.armorSetHash;
+      if (h != null && seenInSlot.add(h)) {
+        (bySet[h] ??= <EquipmentSlot>[]).add(slot);
+      }
+    }
+  }
+  return bySet;
+}
+
+({List<EquipmentSlot> slotsA, List<EquipmentSlot> slotsB})?
+    _findDisjointTwoSetSlots({
+  required List<EquipmentSlot> slotsA,
+  required int needA,
+  required List<EquipmentSlot> slotsB,
+  required int needB,
+}) {
+  if (slotsA.length < needA || slotsB.length < needB) return null;
+  if (needA == 0) {
+    return (slotsA: const [], slotsB: slotsB.take(needB).toList());
+  }
+  final chosenA = <EquipmentSlot>[];
+  ({List<EquipmentSlot> slotsA, List<EquipmentSlot> slotsB})? search(
+    int start,
+  ) {
+    if (chosenA.length == needA) {
+      final taken = chosenA.toSet();
+      final remB = [
+        for (final s in slotsB)
+          if (!taken.contains(s)) s,
+      ];
+      if (remB.length >= needB) {
+        return (
+          slotsA: List<EquipmentSlot>.of(chosenA),
+          slotsB: remB.take(needB).toList(),
+        );
+      }
+      return null;
+    }
+    for (var i = start; i <= slotsA.length - (needA - chosenA.length); i++) {
+      chosenA.add(slotsA[i]);
+      final hit = search(i + 1);
+      if (hit != null) return hit;
+      chosenA.removeLast();
+    }
+    return null;
+  }
+
+  return search(0);
+}
+
 void _assignWithExotic({
   required List<EquipmentSlot> freeSlots,
   required List<int> lockedSets,
@@ -568,16 +635,36 @@ void _assignWithExotic({
   for (final h in lockedSets) {
     setCounts[h] = (setCounts[h] ?? 0) + 1;
   }
+  final slotsBySet = _freeSlotsByArmorSet(freeSlots, legendaryBySlot);
 
-  // Prefer completing a 2-piece for an already-held set.
+  // Prefer completing a 2-piece for an already-held set that can actually reach 2.
   int? pairSet;
   for (final entry in setCounts.entries) {
-    if (entry.value == 1) {
+    if (entry.value == 1 && (slotsBySet[entry.key]?.isNotEmpty ?? false)) {
       pairSet = entry.key;
       break;
     }
   }
   pairSet ??= setCounts.isEmpty ? null : setCounts.keys.first;
+
+  // When 0 legendaries are held, pick a set that covers >=2 free slots.
+  if (pairSet == null) {
+    final viable = <int>[
+      for (final e in slotsBySet.entries)
+        if (e.value.length >= 2) e.key,
+    ]..sort((a, b) {
+        final cmp = slotsBySet[b]!.length.compareTo(slotsBySet[a]!.length);
+        return cmp != 0 ? cmp : a.compareTo(b);
+      });
+    if (viable.isNotEmpty) {
+      final bestLen = slotsBySet[viable.first]!.length;
+      final top = [
+        for (final s in viable)
+          if (slotsBySet[s]!.length == bestLen) s,
+      ];
+      pairSet = top[random.nextInt(top.length)];
+    }
+  }
 
   if (pairSet != null) {
     final needPair = 2 - (setCounts[pairSet] ?? 0);
@@ -627,87 +714,114 @@ void _assignFourPieceOrTwoPlusTwo({
   for (final h in lockedSets) {
     setCounts[h] = (setCounts[h] ?? 0) + 1;
   }
+  final slotsBySet = _freeSlotsByArmorSet(freeSlots, legendaryBySlot);
 
-  // Try 4-piece when a held set can be completed, else 2+2.
-  int? fourSet;
-  for (final entry in setCounts.entries) {
-    if (entry.value >= 1 && entry.value < 4) {
-      fourSet = entry.key;
-      break;
-    }
-  }
+  // Try 4-piece when a held set (or any full-coverage set when none held) can complete 4pc.
+  final fourCandidates = <int>[
+    for (final entry in setCounts.entries)
+      if (entry.value >= 1 &&
+          entry.value < 4 &&
+          (slotsBySet[entry.key]?.length ?? 0) == freeSlots.length &&
+          entry.value + freeSlots.length >= 4)
+        entry.key,
+    if (setCounts.isEmpty && freeSlots.length >= 4)
+      ...(slotsBySet.entries
+          .where((e) => e.value.length == freeSlots.length)
+          .map((e) => e.key)
+          .toList()
+        ..sort()),
+  ];
 
-  if (fourSet != null && freeSlots.length + (setCounts[fourSet] ?? 0) >= 4) {
-    var ok = true;
-    final trial = <EquipmentSlot, FillInInventoryItem>{};
+  if (fourCandidates.isNotEmpty) {
+    final fourSet = fourCandidates.first;
     for (final slot in freeSlots) {
       final pool = [
         for (final item in legendaryBySlot[slot] ?? const <FillInInventoryItem>[])
           if (item.armorSetHash == fourSet) item,
       ];
-      if (pool.isEmpty) {
-        ok = false;
+      picks[slot] = pool[random.nextInt(pool.length)];
+    }
+    return;
+  }
+
+  // 2+2: consider only sets that can reach >=2 pieces (preferring locked sets).
+  final allCandidateSets = <int>[
+    ...setCounts.keys,
+    ...(slotsBySet.keys.where((k) => !setCounts.containsKey(k)).toList()
+      ..sort()),
+  ];
+  final viableSets = <int>[
+    for (final s in allCandidateSets)
+      if ((setCounts[s] ?? 0) + (slotsBySet[s]?.length ?? 0) >= 2) s,
+  ];
+
+  int? chosenA;
+  int? chosenB;
+  ({List<EquipmentSlot> slotsA, List<EquipmentSlot> slotsB})? assignment;
+
+  for (var i = 0; i < viableSets.length && assignment == null; i++) {
+    final a = viableSets[i];
+    final needA = (2 - (setCounts[a] ?? 0)).clamp(0, 2);
+    for (var j = i + 1; j < viableSets.length; j++) {
+      final b = viableSets[j];
+      final needB = (2 - (setCounts[b] ?? 0)).clamp(0, 2);
+      final hit = _findDisjointTwoSetSlots(
+        slotsA: slotsBySet[a] ?? const [],
+        needA: needA,
+        slotsB: slotsBySet[b] ?? const [],
+        needB: needB,
+      );
+      if (hit != null) {
+        chosenA = a;
+        chosenB = b;
+        assignment = hit;
         break;
       }
-      trial[slot] = pool[random.nextInt(pool.length)];
-    }
-    if (ok) {
-      picks.addAll(trial);
-      return;
     }
   }
 
-  // 2+2: pick two set hashes and assign.
-  final availableSets = <int>{
-    for (final slot in freeSlots)
-      for (final item in legendaryBySlot[slot] ?? const <FillInInventoryItem>[])
-        if (item.armorSetHash != null) item.armorSetHash!,
-    ...setCounts.keys,
-  }.toList()
-    ..sort();
-
-  int? first = setCounts.keys.isEmpty ? null : setCounts.keys.first;
-  int? second;
-  for (final s in availableSets) {
-    if (s != first) {
-      second = s;
-      break;
+  if (assignment != null && chosenA != null && chosenB != null) {
+    for (final slot in assignment.slotsA) {
+      final pool = [
+        for (final item in legendaryBySlot[slot] ?? const <FillInInventoryItem>[])
+          if (item.armorSetHash == chosenA) item,
+      ];
+      if (pool.isNotEmpty) picks[slot] = pool[random.nextInt(pool.length)];
+    }
+    for (final slot in assignment.slotsB) {
+      final pool = [
+        for (final item in legendaryBySlot[slot] ?? const <FillInInventoryItem>[])
+          if (item.armorSetHash == chosenB) item,
+      ];
+      if (pool.isNotEmpty) picks[slot] = pool[random.nextInt(pool.length)];
+    }
+  } else if (viableSets.isNotEmpty) {
+    // At least one 2pc set is reachable even if a full 2+2 is not.
+    final first = viableSets.first;
+    final needFirst = (2 - (setCounts[first] ?? 0)).clamp(0, 2);
+    var filled = 0;
+    for (final slot in slotsBySet[first] ?? const <EquipmentSlot>[]) {
+      if (filled >= needFirst) break;
+      final pool = [
+        for (final item in legendaryBySlot[slot] ?? const <FillInInventoryItem>[])
+          if (item.armorSetHash == first) item,
+      ];
+      if (pool.isNotEmpty) {
+        picks[slot] = pool[random.nextInt(pool.length)];
+        filled += 1;
+      }
     }
   }
-  first ??= availableSets.isEmpty ? null : availableSets.first;
-  if (first != null && second == null && availableSets.length > 1) {
-    second = availableSets[1];
-  }
 
-  // Walk free slots: fill first set to 2, then second to 2, then leftovers.
-  var needFirst = 2 - (setCounts[first] ?? 0);
-  var needSecond = second == null ? 0 : 2 - (setCounts[second] ?? 0);
-  if (needFirst < 0) needFirst = 0;
-  if (needSecond < 0) needSecond = 0;
-
+  // Fill any leftover free slots from available legendaries.
   for (final slot in freeSlots) {
+    if (picks.containsKey(slot)) continue;
     final items = legendaryBySlot[slot] ?? const <FillInInventoryItem>[];
     if (items.isEmpty) {
       picks[slot] = null;
       continue;
     }
-    FillInInventoryItem? chosen;
-    if (needFirst > 0 && first != null) {
-      final pool = [for (final i in items) if (i.armorSetHash == first) i];
-      if (pool.isNotEmpty) {
-        chosen = pool[random.nextInt(pool.length)];
-        needFirst -= 1;
-      }
-    }
-    if (chosen == null && needSecond > 0 && second != null) {
-      final pool = [for (final i in items) if (i.armorSetHash == second) i];
-      if (pool.isNotEmpty) {
-        chosen = pool[random.nextInt(pool.length)];
-        needSecond -= 1;
-      }
-    }
-    chosen ??= items[random.nextInt(items.length)];
-    picks[slot] = chosen;
+    picks[slot] = items[random.nextInt(items.length)];
   }
 }
 
@@ -812,7 +926,7 @@ bool _matchesNeed(
     if (need.exoticItemHash != null) {
       return item.itemHash == need.exoticItemHash;
     }
-    return item.isExotic;
+    return need.isExotic ? item.isExotic : true;
   }
   if (item.guardianClass != guardianClass) return false;
   if (item.slot != need.slot) return false;

@@ -1083,5 +1083,395 @@ void main() {
       final labels = {for (var s = 0; s < 40; s++) pick(s)};
       expect(labels.length, greaterThan(1), reason: 'seeds should re-roll');
     });
+
+    test(
+      'AUDIT-20261231-BUG-38 accepts same-name reissue substitute and classifies as wouldFill',
+      () {
+        const diff = FillInSlotDiff(
+          slot: EquipmentSlot.primary,
+          currentLabel: 'Blast Furnace',
+          isHeld: false,
+          isExotic: false,
+          substituteLabel: 'Blast Furnace',
+          substituteInstanceId: 'reissue-1',
+          substituteItemHash: 2002,
+        );
+        expect(diff.wouldSubstitute, isTrue);
+        expect(diff.applyInstanceId, 'reissue-1');
+        expect(diff.applyItemHash, 2002);
+
+        const match = FillInBuildResult(
+          buildId: 'b-reissue',
+          solipsismFlag: FillInSolipsismFlag.none,
+          slots: [
+            FillInSlotMatch(
+              slot: EquipmentSlot.primary,
+              isHeld: false,
+              poolHeldCount: 0,
+              cap: 1,
+              exceedsCap: false,
+            ),
+          ],
+        );
+        final row = classifyBulkFillInBuild(
+          buildId: 'b-reissue',
+          name: 'Reissue Build',
+          match: match,
+          diffs: const [diff],
+        );
+        expect(row.outcome, BulkFillInOutcome.wouldFill);
+        expect(row.slotsFilled, [EquipmentSlot.primary]);
+      },
+    );
+
+    test(
+      'AUDIT-20261231-BUG-38 pre-scans held weapon types in later slots so earlier missing slot avoids duplicate type',
+      () {
+        final inventory = [
+          const FillInInventoryItem(
+            instanceId: 'prim-fusion',
+            itemHash: 101,
+            name: 'Riptide',
+            slot: EquipmentSlot.primary,
+            isExotic: false,
+            guardianClass: null,
+            weaponType: 'Fusion Rifle',
+            damageType: 'Stasis',
+          ),
+          const FillInInventoryItem(
+            instanceId: 'prim-hc',
+            itemHash: 102,
+            name: 'Eyasluna',
+            slot: EquipmentSlot.primary,
+            isExotic: false,
+            guardianClass: null,
+            weaponType: 'Hand Cannon',
+            damageType: 'Stasis',
+          ),
+          const FillInInventoryItem(
+            instanceId: 'spec-fusion',
+            itemHash: 201,
+            name: 'Cartesian Coordinate',
+            slot: EquipmentSlot.special,
+            isExotic: false,
+            guardianClass: null,
+            weaponType: 'Fusion Rifle',
+            damageType: 'Solar',
+          ),
+        ];
+        const requirement = FillInBuildRequirement(
+          buildId: 'b-prescan',
+          guardianClass: GuardianClass.warlock,
+          subclassKey: 'stasis',
+          slots: [
+            FillInSlotRequirement(slot: EquipmentSlot.primary, isExotic: false),
+            FillInSlotRequirement(
+              slot: EquipmentSlot.special,
+              isExotic: false,
+              exoticItemHash: null,
+            ),
+          ],
+        );
+        const match = FillInBuildResult(
+          buildId: 'b-prescan',
+          solipsismFlag: FillInSolipsismFlag.none,
+          slots: [
+            FillInSlotMatch(
+              slot: EquipmentSlot.primary,
+              isHeld: false,
+              poolHeldCount: 0,
+              cap: 1,
+              exceedsCap: false,
+            ),
+            FillInSlotMatch(
+              slot: EquipmentSlot.special,
+              isHeld: true,
+              poolHeldCount: 1,
+              cap: 1,
+              exceedsCap: false,
+            ),
+          ],
+        );
+
+        for (var seed = 0; seed < 20; seed++) {
+          final diffs = planFillInSubstitutes(
+            match: match,
+            requirement: requirement,
+            inventory: inventory,
+            currentLabels: const {
+              EquipmentSlot.special: 'Cartesian Coordinate',
+            },
+            random: Random(seed),
+          );
+          final primary =
+              diffs.singleWhere((d) => d.slot == EquipmentSlot.primary);
+          expect(
+            primary.substituteLabel,
+            'Eyasluna',
+            reason: 'must avoid Fusion Rifle already held in Special (seed $seed)',
+          );
+        }
+      },
+    );
+
+    test(
+      'AUDIT-20261231-BUG-38 _assignWithExotic forms 2pc set even when 0 legendaries are held',
+      () {
+        final inventory = <FillInInventoryItem>[
+          const FillInInventoryItem(
+            instanceId: 'exo-helm',
+            itemHash: 9999,
+            name: 'Crown of Tempests',
+            slot: EquipmentSlot.helmet,
+            isExotic: true,
+            guardianClass: GuardianClass.warlock,
+          ),
+          // Set 900 available in arms + chest.
+          const FillInInventoryItem(
+            instanceId: 's900-arms',
+            itemHash: 901,
+            name: 'Set900 Arms',
+            slot: EquipmentSlot.arms,
+            isExotic: false,
+            guardianClass: GuardianClass.warlock,
+            armorSetHash: 900,
+          ),
+          const FillInInventoryItem(
+            instanceId: 's900-chest',
+            itemHash: 902,
+            name: 'Set900 Chest',
+            slot: EquipmentSlot.chest,
+            isExotic: false,
+            guardianClass: GuardianClass.warlock,
+            armorSetHash: 900,
+          ),
+          // Unrelated noise legendaries across arms/chest/legs.
+          for (var i = 0; i < 6; i++) ...[
+            FillInInventoryItem(
+              instanceId: 'noise-a-$i',
+              itemHash: 1000 + i,
+              name: 'Noise Arms $i',
+              slot: EquipmentSlot.arms,
+              isExotic: false,
+              guardianClass: GuardianClass.warlock,
+              armorSetHash: 100 + i,
+            ),
+            FillInInventoryItem(
+              instanceId: 'noise-c-$i',
+              itemHash: 2000 + i,
+              name: 'Noise Chest $i',
+              slot: EquipmentSlot.chest,
+              isExotic: false,
+              guardianClass: GuardianClass.warlock,
+              armorSetHash: 200 + i,
+            ),
+            FillInInventoryItem(
+              instanceId: 'noise-l-$i',
+              itemHash: 3000 + i,
+              name: 'Noise Legs $i',
+              slot: EquipmentSlot.legs,
+              isExotic: false,
+              guardianClass: GuardianClass.warlock,
+              armorSetHash: 300 + i,
+            ),
+          ],
+        ];
+
+        const requirement = FillInBuildRequirement(
+          buildId: 'b-exo-set',
+          guardianClass: GuardianClass.warlock,
+          subclassKey: 'arc',
+          exoticArmorName: 'Crown of Tempests',
+          slots: [
+            FillInSlotRequirement(
+              slot: EquipmentSlot.helmet,
+              isExotic: true,
+              exoticItemHash: 9999,
+            ),
+            FillInSlotRequirement(slot: EquipmentSlot.arms, isExotic: false),
+            FillInSlotRequirement(slot: EquipmentSlot.chest, isExotic: false),
+            FillInSlotRequirement(slot: EquipmentSlot.legs, isExotic: false),
+          ],
+        );
+        const match = FillInBuildResult(
+          buildId: 'b-exo-set',
+          solipsismFlag: FillInSolipsismFlag.none,
+          slots: [
+            FillInSlotMatch(
+              slot: EquipmentSlot.helmet,
+              isHeld: true,
+              poolHeldCount: 1,
+              cap: 1,
+              exceedsCap: false,
+            ),
+            FillInSlotMatch(
+              slot: EquipmentSlot.arms,
+              isHeld: false,
+              poolHeldCount: 0,
+              cap: 1,
+              exceedsCap: false,
+            ),
+            FillInSlotMatch(
+              slot: EquipmentSlot.chest,
+              isHeld: false,
+              poolHeldCount: 0,
+              cap: 1,
+              exceedsCap: false,
+            ),
+            FillInSlotMatch(
+              slot: EquipmentSlot.legs,
+              isHeld: false,
+              poolHeldCount: 0,
+              cap: 1,
+              exceedsCap: false,
+            ),
+          ],
+        );
+
+        for (var seed = 0; seed < 15; seed++) {
+          final diffs = planFillInSubstitutes(
+            match: match,
+            requirement: requirement,
+            inventory: inventory,
+            currentLabels: const {EquipmentSlot.helmet: 'Crown of Tempests'},
+            random: Random(seed),
+          );
+          final pickedIds = {
+            for (final d in diffs)
+              if (d.wouldSubstitute) d.substituteInstanceId,
+          };
+          expect(
+            pickedIds.containsAll({'s900-arms', 's900-chest'}),
+            isTrue,
+            reason: 'must form 2pc Set 900 with 0 held legendaries (seed $seed)',
+          );
+        }
+      },
+    );
+
+    test(
+      'AUDIT-20261231-BUG-38 _assignFourPieceOrTwoPlusTwo picks feasible 2+2 sets rather than smallest-hash singletons',
+      () {
+        final inventory = <FillInInventoryItem>[
+          // Low-hash singletons (hashes 1 and 2) that CANNOT reach 2pc!
+          const FillInInventoryItem(
+            instanceId: 'low1-h',
+            itemHash: 11,
+            name: 'Singleton1 Helm',
+            slot: EquipmentSlot.helmet,
+            isExotic: false,
+            guardianClass: GuardianClass.warlock,
+            armorSetHash: 1,
+          ),
+          const FillInInventoryItem(
+            instanceId: 'low2-a',
+            itemHash: 12,
+            name: 'Singleton2 Arms',
+            slot: EquipmentSlot.arms,
+            isExotic: false,
+            guardianClass: GuardianClass.warlock,
+            armorSetHash: 2,
+          ),
+          // Higher-hash feasible 2+2: Set 500 on Helmet+Chest, Set 600 on Arms+Legs.
+          const FillInInventoryItem(
+            instanceId: 's500-h',
+            itemHash: 501,
+            name: 'Set500 Helm',
+            slot: EquipmentSlot.helmet,
+            isExotic: false,
+            guardianClass: GuardianClass.warlock,
+            armorSetHash: 500,
+          ),
+          const FillInInventoryItem(
+            instanceId: 's500-c',
+            itemHash: 502,
+            name: 'Set500 Chest',
+            slot: EquipmentSlot.chest,
+            isExotic: false,
+            guardianClass: GuardianClass.warlock,
+            armorSetHash: 500,
+          ),
+          const FillInInventoryItem(
+            instanceId: 's600-a',
+            itemHash: 601,
+            name: 'Set600 Arms',
+            slot: EquipmentSlot.arms,
+            isExotic: false,
+            guardianClass: GuardianClass.warlock,
+            armorSetHash: 600,
+          ),
+          const FillInInventoryItem(
+            instanceId: 's600-l',
+            itemHash: 602,
+            name: 'Set600 Legs',
+            slot: EquipmentSlot.legs,
+            isExotic: false,
+            guardianClass: GuardianClass.warlock,
+            armorSetHash: 600,
+          ),
+        ];
+
+        const requirement = FillInBuildRequirement(
+          buildId: 'b-2p2',
+          guardianClass: GuardianClass.warlock,
+          subclassKey: 'solar',
+          slots: [
+            FillInSlotRequirement(slot: EquipmentSlot.helmet, isExotic: false),
+            FillInSlotRequirement(slot: EquipmentSlot.arms, isExotic: false),
+            FillInSlotRequirement(slot: EquipmentSlot.chest, isExotic: false),
+            FillInSlotRequirement(slot: EquipmentSlot.legs, isExotic: false),
+          ],
+        );
+        const match = FillInBuildResult(
+          buildId: 'b-2p2',
+          solipsismFlag: FillInSolipsismFlag.none,
+          slots: [
+            FillInSlotMatch(
+              slot: EquipmentSlot.helmet,
+              isHeld: false,
+              poolHeldCount: 0,
+              cap: 1,
+              exceedsCap: false,
+            ),
+            FillInSlotMatch(
+              slot: EquipmentSlot.arms,
+              isHeld: false,
+              poolHeldCount: 0,
+              cap: 1,
+              exceedsCap: false,
+            ),
+            FillInSlotMatch(
+              slot: EquipmentSlot.chest,
+              isHeld: false,
+              poolHeldCount: 0,
+              cap: 1,
+              exceedsCap: false,
+            ),
+            FillInSlotMatch(
+              slot: EquipmentSlot.legs,
+              isHeld: false,
+              poolHeldCount: 0,
+              cap: 1,
+              exceedsCap: false,
+            ),
+          ],
+        );
+
+        final diffs = planFillInSubstitutes(
+          match: match,
+          requirement: requirement,
+          inventory: inventory,
+          currentLabels: const {},
+          random: Random(0),
+        );
+        final pickedIds = {
+          for (final d in diffs) d.substituteInstanceId,
+        };
+        expect(
+          pickedIds,
+          {'s500-h', 's500-c', 's600-a', 's600-l'},
+        );
+      },
+    );
   });
 }
