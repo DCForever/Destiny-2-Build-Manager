@@ -55,6 +55,15 @@ List<CandidatePiece> prunePiecesForSlot(
   PruneOptions options,
 ) {
   final k = options.k ?? defaultPruneK;
+  final locked = options.effectiveLockedExoticHashes;
+  // When an exotic is locked, non-locked exotics can never appear in a valid
+  // kit (at most one exotic per kit). Filter them out before top-K and
+  // threshold selection so high-stat exotics cannot crowd out legendaries.
+  final eligible = locked.isNotEmpty
+      ? pieces
+          .where((p) => !p.isExotic || locked.contains(p.itemHash))
+          .toList()
+      : pieces;
   final kept = <String, CandidatePiece>{};
 
   void retain(List<CandidatePiece> list) {
@@ -63,24 +72,32 @@ List<CandidatePiece> prunePiecesForSlot(
     }
   }
 
-  retain(_topK(pieces, options.priorities, k));
+  retain(_topK(eligible, options.priorities, k));
+
+  // Even without a locked exotic, ensure high-stat exotics in a slot cannot
+  // crowd out all legendaries (other slots may supply the single exotic).
+  if (locked.isEmpty && !kept.values.any((p) => !p.isExotic)) {
+    final legendaries = eligible.where((p) => !p.isExotic).toList();
+    if (legendaries.isNotEmpty) {
+      retain(_topK(legendaries, options.priorities, k));
+    }
+  }
 
   final thresholds = options.statThresholds;
   if (thresholds != null) {
     for (final entry in thresholds.entries) {
-      final closest = _closestToStatThreshold(pieces, entry.key, entry.value);
+      final closest = _closestToStatThreshold(eligible, entry.key, entry.value);
       if (closest != null) retain([closest]);
     }
   }
 
-  final locked = options.effectiveLockedExoticHashes;
   if (locked.isNotEmpty) {
-    retain(pieces.where((p) => locked.contains(p.itemHash)).toList());
+    retain(eligible.where((p) => locked.contains(p.itemHash)).toList());
   }
 
   for (final goal in options.setBonusGoals ?? const <SetBonusCoverageGoal>[]) {
     final want = goal.setBonusKey.trim().toLowerCase();
-    final family = pieces.where((p) {
+    final family = eligible.where((p) {
       final key = p.setBonusKey?.trim().toLowerCase();
       return key != null && key.isNotEmpty && key == want;
     }).toList();

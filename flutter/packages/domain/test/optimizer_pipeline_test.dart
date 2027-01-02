@@ -248,4 +248,124 @@ void main() {
       expect(reason.code, ArmorOptimizeEmptyReasonCode.exoticUnavailable);
     });
   });
+
+  group('AUDIT-20261231-BUG-04 locked-exotic pruning', () {
+    test('non-locked high-stat exotics in other slots do not crowd out legendaries', () {
+      const lockedHelmHash = 9001;
+      final candidates = <CandidatePiece>[
+        piece(
+          slot: EquipmentSlot.helmet,
+          itemHash: lockedHelmHash,
+          instanceId: 'locked-helm',
+          isExotic: true,
+          stats: const {
+            ArmorStatName.health: 15,
+            ArmorStatName.melee: 15,
+            ArmorStatName.grenade: 15,
+            ArmorStatName.superStat: 10,
+            ArmorStatName.classStat: 10,
+            ArmorStatName.weapons: 10,
+          },
+        ),
+        // 20 high-stat non-locked exotics in Arms (> defaultPruneK = 16).
+        for (var i = 0; i < 20; i++)
+          piece(
+            slot: EquipmentSlot.arms,
+            itemHash: 8000 + i,
+            instanceId: 'exotic-arms-$i',
+            isExotic: true,
+            stats: const {
+              ArmorStatName.health: 20,
+              ArmorStatName.melee: 20,
+              ArmorStatName.grenade: 20,
+              ArmorStatName.superStat: 10,
+              ArmorStatName.classStat: 10,
+              ArmorStatName.weapons: 10,
+            },
+          ),
+        // Usable lower-stat legendary Arms piece.
+        piece(
+          slot: EquipmentSlot.arms,
+          itemHash: 7001,
+          instanceId: 'leg-arms',
+          isExotic: false,
+          stats: const {
+            ArmorStatName.health: 10,
+            ArmorStatName.melee: 10,
+            ArmorStatName.grenade: 10,
+            ArmorStatName.superStat: 10,
+            ArmorStatName.classStat: 10,
+            ArmorStatName.weapons: 10,
+          },
+        ),
+        piece(slot: EquipmentSlot.chest, itemHash: 3, instanceId: 'c1'),
+        piece(slot: EquipmentSlot.legs, itemHash: 4, instanceId: 'l1'),
+        piece(slot: EquipmentSlot.classItem, itemHash: 5, instanceId: 'ci1'),
+      ];
+
+      final result = optimizeArmorCore(
+        ArmorOptimizeRequest(
+          candidates: candidates,
+          constraints: const KitConstraints(
+            lockedExoticItemHash: lockedHelmHash,
+          ),
+        ),
+      );
+
+      expect(result.emptyReason, isNull);
+      expect(result.combinations, hasLength(1));
+      expect(
+        result.combinations.single.pieces
+            .firstWhere((p) => p.slot == EquipmentSlot.arms)
+            .instanceId,
+        'leg-arms',
+      );
+    });
+
+    test('unlocked run still retains legendaries when two slots have >16 high-stat exotics', () {
+      final candidates = <CandidatePiece>[
+        for (final slot in [EquipmentSlot.helmet, EquipmentSlot.arms]) ...[
+          for (var i = 0; i < 18; i++)
+            piece(
+              slot: slot,
+              itemHash: 8100 + slot.index * 100 + i,
+              instanceId: 'ex-${slot.wireName}-$i',
+              isExotic: true,
+              stats: const {
+                ArmorStatName.health: 20,
+                ArmorStatName.melee: 20,
+                ArmorStatName.grenade: 20,
+                ArmorStatName.superStat: 10,
+                ArmorStatName.classStat: 10,
+                ArmorStatName.weapons: 10,
+              },
+            ),
+          piece(
+            slot: slot,
+            itemHash: 7100 + slot.index,
+            instanceId: 'leg-${slot.wireName}',
+            isExotic: false,
+            stats: const {
+              ArmorStatName.health: 10,
+              ArmorStatName.melee: 10,
+              ArmorStatName.grenade: 10,
+              ArmorStatName.superStat: 10,
+              ArmorStatName.classStat: 10,
+              ArmorStatName.weapons: 10,
+            },
+          ),
+        ],
+        piece(slot: EquipmentSlot.chest, itemHash: 3, instanceId: 'c1'),
+        piece(slot: EquipmentSlot.legs, itemHash: 4, instanceId: 'l1'),
+        piece(slot: EquipmentSlot.classItem, itemHash: 5, instanceId: 'ci1'),
+      ];
+
+      final result = optimizeArmorCore(
+        ArmorOptimizeRequest(candidates: candidates),
+      );
+
+      expect(result.emptyReason, isNull);
+      expect(result.combinations, isNotEmpty);
+    });
+  });
 }
