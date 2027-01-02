@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:destiny2_app/destiny2_app.dart';
 import 'package:destiny2_db/destiny2_db.dart';
 import 'package:destiny2_domain/destiny2_domain.dart';
@@ -287,5 +289,141 @@ void main() {
     expect(session.selectedVariant?.id, defaultId);
 
     await db.close();
+  });
+
+  group('AUDIT-20261231-BUG-20 async race and dispose guards', () {
+    test('older slow openBuild(A) does not overwrite newer openBuild(B)',
+        () async {
+      final db = AppDatabase.memory();
+      final uid = await insertUser(
+        db,
+        bungieMembershipId: 'm-race',
+        membershipType: 0,
+        displayName: 'Race',
+      );
+      await createUserBuild(
+        db,
+        uid,
+        const CreateBuildCommand(
+          id: 'b-a',
+          name: 'Build A',
+          className: GuardianClass.hunter,
+          synergyTypes: [SynergyTypeDesignation(type: SynergyType('melee'))],
+        ),
+      );
+      await createUserBuild(
+        db,
+        uid,
+        const CreateBuildCommand(
+          id: 'b-b',
+          name: 'Build B',
+          className: GuardianClass.warlock,
+          synergyTypes: [SynergyTypeDesignation(type: SynergyType('grenade'))],
+        ),
+      );
+
+      final slowResolverA = Completer<int>();
+      var calls = 0;
+      final session = BuildsComposeSession(
+        db: db,
+        userIdResolver: () {
+          calls += 1;
+          if (calls == 1) return slowResolverA.future;
+          return Future.value(uid);
+        },
+      );
+
+      final openA = session.openBuild('b-a');
+      final openB = session.openBuild('b-b');
+      await openB;
+      expect(session.selected?.build.id, 'b-b');
+
+      // Now let the stale Build A load finish after Build B is already active.
+      slowResolverA.complete(uid);
+      await openA;
+
+      expect(session.selected?.build.id, 'b-b');
+      expect(session.selectedVariant?.buildId, 'b-b');
+
+      await db.close();
+    });
+
+    test('clearSelection during in-flight selectVariant/openBuild is not resurrected',
+        () async {
+      final db = AppDatabase.memory();
+      final session = BuildsComposeSession(db: db);
+      session.addCreateDraftType('melee');
+      expect(
+        await session.createBuild(
+          name: 'Cleared Build',
+          className: GuardianClass.titan,
+        ),
+        isNull,
+      );
+      final buildId = session.selected!.build.id;
+      final variantId = session.selectedVariant!.id;
+
+      // Start an in-flight selectVariant, then clearSelection before awaits resolve.
+      final pendingVariant = session.selectVariant(variantId);
+      session.clearSelection();
+      await pendingVariant;
+
+      expect(session.selected, isNull);
+      expect(session.selectedVariant, isNull);
+      expect(session.coverage, isNull);
+      expect(session.threeGate, isNull);
+
+      // Same for openBuild followed immediately by clearSelection.
+      final pendingOpen = session.openBuild(buildId);
+      session.clearSelection();
+      await pendingOpen;
+
+      expect(session.selected, isNull);
+      expect(session.selectedVariant, isNull);
+      expect(session.coverage, isNull);
+      expect(session.threeGate, isNull);
+
+      await db.close();
+    });
+
+    test('dispose during in-flight openBuild suppresses state mutation and notifications',
+        () async {
+      final db = AppDatabase.memory();
+      final uid = await insertUser(
+        db,
+        bungieMembershipId: 'm-dispose',
+        membershipType: 0,
+        displayName: 'Dispose',
+      );
+      await createUserBuild(
+        db,
+        uid,
+        const CreateBuildCommand(
+          id: 'b-disp',
+          name: 'Build Dispose',
+          className: GuardianClass.hunter,
+          synergyTypes: [SynergyTypeDesignation(type: SynergyType('super'))],
+        ),
+      );
+
+      final gate = Completer<int>();
+      final session = BuildsComposeSession(
+        db: db,
+        userIdResolver: () => gate.future,
+      );
+      var notifications = 0;
+      session.addListener(() => notifications += 1);
+
+      final pending = session.openBuild('b-disp');
+      session.dispose();
+      gate.complete(uid);
+      await pending;
+
+      expect(session.selected, isNull);
+      expect(session.selectedVariant, isNull);
+      expect(notifications, 0);
+
+      await db.close();
+    });
   });
 }

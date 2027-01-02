@@ -113,17 +113,33 @@ class BuildsComposeSession {
   final LibraryUserIdResolver? userIdResolver;
 
   final List<void Function()> _listeners = <void Function()>[];
-  void addListener(void Function() l) => _listeners.add(l);
+  bool _disposed = false;
+  int _selectionEpoch = 0;
+
+  bool _isCurrent(int epoch) => !_disposed && epoch == _selectionEpoch;
+
+  void addListener(void Function() l) {
+    if (_disposed) return;
+    _listeners.add(l);
+  }
+
   void removeListener(void Function() l) => _listeners.remove(l);
   void notifyListeners() {
+    if (_disposed) return;
     for (final l in List<void Function()>.of(_listeners)) {
       l();
     }
   }
-  void dispose() => _listeners.clear();
+
+  void dispose() {
+    _disposed = true;
+    _selectionEpoch += 1;
+    _listeners.clear();
+  }
 
   /// Hosts may surface identity / finish errors without owning compose state.
   void reportError(String? message) {
+    if (_disposed) return;
     _error = message;
     notifyListeners();
   }
@@ -132,25 +148,34 @@ class BuildsComposeSession {
   Future<void> reloadSelectedCompose({String? preferredVariantId}) async {
     final sel = _selected;
     final uid = _userId;
-    if (sel == null || uid == null) return;
+    if (sel == null || uid == null || _disposed) return;
+    final epoch = ++_selectionEpoch;
+    final targetVariantId = preferredVariantId ?? _selectedVariant?.id;
     final detail = await getBuildDetail(db, uid, sel.build.id);
+    if (!_isCurrent(epoch)) return;
     _selected = detail;
     if (detail != null) {
       await _syncComposeAfterBuildLoad(
         detail,
-        preferredVariantId: preferredVariantId ?? _selectedVariant?.id,
+        preferredVariantId: targetVariantId,
+        epoch: epoch,
       );
     } else {
       _clearCompose();
     }
+    if (!_isCurrent(epoch)) return;
     notifyListeners();
   }
 
   /// Reload builds list without clearing selection when possible.
   Future<void> reloadBuildList() async {
+    if (_disposed) return;
     final uid = _userId ?? await resolveLibraryUserId();
+    if (_disposed) return;
     _userId = uid;
-    _builds = await listUserBuilds(db, uid);
+    final list = await listUserBuilds(db, uid);
+    if (_disposed) return;
+    _builds = list;
     notifyListeners();
   }
 
@@ -288,29 +313,40 @@ class BuildsComposeSession {
 
   /// Resolve local library user and load builds list via shared use cases.
   Future<void> refresh() async {
+    if (_disposed) return;
+    final selectionEpoch = _selectionEpoch;
+    final selectedId = _selected?.build.id;
+    final priorVariantId = _selectedVariant?.id;
     _loading = true;
     _error = null;
     notifyListeners();
     try {
-      _userId = await resolveLibraryUserId();
-      _builds = await listUserBuilds(db, _userId!);
-      if (_selected != null) {
-        final id = _selected!.build.id;
-        final priorVariantId = _selectedVariant?.id;
-        final next = await getBuildDetail(db, _userId!, id);
-        _selected = next;
-        if (next != null) {
-          await _syncComposeAfterBuildLoad(
-            next,
-            preferredVariantId: priorVariantId,
-          );
-        } else {
-          _clearCompose();
+      final uid = await resolveLibraryUserId();
+      if (_disposed) return;
+      _userId = uid;
+      final builds = await listUserBuilds(db, uid);
+      if (_disposed) return;
+      _builds = builds;
+      if (selectedId != null && _isCurrent(selectionEpoch)) {
+        final next = await getBuildDetail(db, uid, selectedId);
+        if (_isCurrent(selectionEpoch)) {
+          _selected = next;
+          if (next != null) {
+            await _syncComposeAfterBuildLoad(
+              next,
+              preferredVariantId: priorVariantId,
+              epoch: selectionEpoch,
+            );
+          } else {
+            _clearCompose();
+          }
         }
       }
+      if (_disposed) return;
       _loading = false;
       notifyListeners();
     } catch (e) {
+      if (_disposed) return;
       _loading = false;
       _error = e.toString();
       notifyListeners();
@@ -340,20 +376,26 @@ class BuildsComposeSession {
 
   /// Load detail for [buildId] via [getBuildDetail] (Focus Swap target).
   Future<BuildDetail?> openBuild(String buildId) async {
+    if (_disposed) return null;
+    final epoch = ++_selectionEpoch;
     _error = null;
     try {
       final uid = _userId ?? await resolveLibraryUserId();
+      if (!_isCurrent(epoch)) return null;
       _userId = uid;
       final detail = await getBuildDetail(db, uid, buildId);
+      if (!_isCurrent(epoch)) return null;
       _selected = detail;
       if (detail != null) {
-        await _syncComposeAfterBuildLoad(detail);
+        await _syncComposeAfterBuildLoad(detail, epoch: epoch);
       } else {
         _clearCompose();
       }
+      if (!_isCurrent(epoch)) return null;
       notifyListeners();
       return detail;
     } catch (e) {
+      if (!_isCurrent(epoch)) return null;
       _error = e.toString();
       notifyListeners();
       return null;
@@ -361,6 +403,7 @@ class BuildsComposeSession {
   }
 
   void clearSelection() {
+    _selectionEpoch += 1;
     _selected = null;
     _clearCompose();
     notifyListeners();
@@ -430,10 +473,14 @@ class BuildsComposeSession {
           synergyTypes: [for (final d in types) d.toDomain()],
         ),
       );
-      _builds = await listUserBuilds(db, uid);
+      final builds = await listUserBuilds(db, uid);
+      if (_disposed) return null;
+      final epoch = ++_selectionEpoch;
+      _builds = builds;
       _selected = created;
       _createDraftTypes = const [];
-      await _syncComposeAfterBuildLoad(created);
+      await _syncComposeAfterBuildLoad(created, epoch: epoch);
+      if (!_isCurrent(epoch)) return null;
       _error = null;
       notifyListeners();
       return null;
@@ -453,6 +500,8 @@ class BuildsComposeSession {
   // ---------------------------------------------------------------------------
 
   Future<void> selectVariant(String? variantId) async {
+    if (_disposed) return;
+    final epoch = ++_selectionEpoch;
     final sel = _selected;
     final uid = _userId;
     if (sel == null || uid == null || variantId == null) {
@@ -473,13 +522,14 @@ class BuildsComposeSession {
     }
     _selectedVariant = match;
     if (match != null) {
-      await _loadComposeForVariant(uid, sel.build.id, match.id);
+      await _loadComposeForVariant(uid, sel.build.id, match.id, epoch: epoch);
     } else {
       _attachments = const [];
       _slotPins = const [];
       _coverage = null;
       _threeGate = null;
     }
+    if (!_isCurrent(epoch)) return;
     notifyListeners();
   }
 
@@ -508,10 +558,17 @@ class BuildsComposeSession {
         return 'Build not found';
       }
       final detail = await getBuildDetail(db, uid, sel.build.id);
+      if (_disposed) return null;
+      final epoch = ++_selectionEpoch;
       _selected = detail;
       if (detail != null) {
-        await _syncComposeAfterBuildLoad(detail, preferredVariantId: created.id);
+        await _syncComposeAfterBuildLoad(
+          detail,
+          preferredVariantId: created.id,
+          epoch: epoch,
+        );
       }
+      if (!_isCurrent(epoch)) return null;
       _error = null;
       notifyListeners();
       return null;
@@ -652,8 +709,10 @@ class BuildsComposeSession {
       }
 
       final sel = _selected;
-      if (sel != null) {
-        await _loadComposeForVariant(uid, sel.build.id, variant.id);
+      if (sel != null && !_disposed) {
+        final epoch = ++_selectionEpoch;
+        await _loadComposeForVariant(uid, sel.build.id, variant.id, epoch: epoch);
+        if (!_isCurrent(epoch)) return null;
       }
       _error = null;
       notifyListeners();
@@ -676,6 +735,7 @@ class BuildsComposeSession {
   ) async {
     final uid = _userId;
     if (uid == null) return 'No user';
+    final startEpoch = _selectionEpoch;
     try {
       await updateUserVariant(
         db,
@@ -684,30 +744,43 @@ class BuildsComposeSession {
         variantId,
         UpdateVariantCommand(attachments: next),
       );
+      if (!_isCurrent(startEpoch)) return null;
       final detail = await getBuildDetail(db, uid, buildId);
+      if (!_isCurrent(startEpoch)) return null;
       _selected = detail;
       if (detail != null) {
-        await _syncComposeAfterBuildLoad(detail, preferredVariantId: variantId);
+        await _syncComposeAfterBuildLoad(
+          detail,
+          preferredVariantId: variantId,
+          epoch: startEpoch,
+        );
       }
+      if (!_isCurrent(startEpoch)) return null;
       _error = null;
       notifyListeners();
       return null;
     } on UseCaseException catch (e) {
-      try {
-        await _loadComposeForVariant(uid, buildId, variantId);
-      } catch (_) {}
+      if (_isCurrent(startEpoch)) {
+        try {
+          await _loadComposeForVariant(uid, buildId, variantId, epoch: startEpoch);
+        } catch (_) {}
+      }
       final msg = _isOccupancyCode(e.code)
           ? formatSetOccupancyUseCaseMessage(e)
           : formatComposeError(e.message);
-      _error = msg;
-      notifyListeners();
+      if (_isCurrent(startEpoch)) {
+        _error = msg;
+        notifyListeners();
+      }
       return msg;
     } catch (e) {
-      try {
-        await _loadComposeForVariant(uid, buildId, variantId);
-      } catch (_) {}
-      _error = e.toString();
-      notifyListeners();
+      if (_isCurrent(startEpoch)) {
+        try {
+          await _loadComposeForVariant(uid, buildId, variantId, epoch: startEpoch);
+        } catch (_) {}
+        _error = e.toString();
+        notifyListeners();
+      }
       return e.toString();
     }
   }
@@ -725,6 +798,8 @@ class BuildsComposeSession {
 
   /// Re-query soft coverage without mutating kit.
   Future<void> refreshSoftCoverage() async {
+    if (_disposed) return;
+    final epoch = _selectionEpoch;
     final sel = _selected;
     final variant = _selectedVariant;
     final uid = _userId;
@@ -733,7 +808,8 @@ class BuildsComposeSession {
       notifyListeners();
       return;
     }
-    await _loadSoftCoverage(uid, sel.build.id, variant.id);
+    await _loadSoftCoverage(uid, sel.build.id, variant.id, epoch: epoch);
+    if (!_isCurrent(epoch)) return;
     notifyListeners();
   }
 
@@ -744,6 +820,7 @@ class BuildsComposeSession {
     if (sel == null || uid == null) {
       return 'No build selected';
     }
+    final startEpoch = _selectionEpoch;
     try {
       final normalized = normalizeSoftStatTargets(targets);
       final priorVariantId = _selectedVariant?.id;
@@ -756,27 +833,38 @@ class BuildsComposeSession {
       if (updated == null) {
         return 'Build not found';
       }
+      if (!_isCurrent(startEpoch)) return null;
       _selected = updated;
       _softStatTargets = softStatTargetsFromJson(updated.build.softStatTargets);
-      _builds = await listUserBuilds(db, uid);
+      final builds = await listUserBuilds(db, uid);
+      if (!_isCurrent(startEpoch)) return null;
+      _builds = builds;
       await _syncComposeAfterBuildLoad(
         updated,
         preferredVariantId: priorVariantId,
+        epoch: startEpoch,
       );
+      if (!_isCurrent(startEpoch)) return null;
       _error = null;
       notifyListeners();
       return null;
     } on SoftStatTargetsException catch (e) {
-      _error = e.message;
-      notifyListeners();
+      if (_isCurrent(startEpoch)) {
+        _error = e.message;
+        notifyListeners();
+      }
       return e.message;
     } on UseCaseException catch (e) {
-      _error = e.message;
-      notifyListeners();
+      if (_isCurrent(startEpoch)) {
+        _error = e.message;
+        notifyListeners();
+      }
       return e.message;
     } catch (e) {
-      _error = e.toString();
-      notifyListeners();
+      if (_isCurrent(startEpoch)) {
+        _error = e.toString();
+        notifyListeners();
+      }
       return e.toString();
     }
   }
@@ -806,7 +894,9 @@ class BuildsComposeSession {
   Future<void> _syncComposeAfterBuildLoad(
     BuildDetail detail, {
     String? preferredVariantId,
+    required int epoch,
   }) async {
+    if (!_isCurrent(epoch)) return;
     final uid = _userId;
     if (uid == null) {
       _clearCompose();
@@ -814,11 +904,13 @@ class BuildsComposeSession {
     }
     // BR-ATT-006: only packages that pass set-level floors are attachable.
     final allSets = await listUserSets(db, uid);
+    if (!_isCurrent(epoch)) return;
     final attachable = <SetRecord>[];
     for (final s in allSets) {
       final type = SetType.tryParse(s.type);
       if (type == null) continue;
       final active = await listActiveSetItems(db, s.id);
+      if (!_isCurrent(epoch)) return;
       if (setWouldPassSaveRules(
         type,
         occupancyItemsFromRecords(active),
@@ -826,6 +918,7 @@ class BuildsComposeSession {
         attachable.add(s);
       }
     }
+    if (!_isCurrent(epoch)) return;
     _attachableSets = attachable;
 
     VariantRecord? pick;
@@ -852,7 +945,7 @@ class BuildsComposeSession {
 
     _selectedVariant = pick;
     if (pick != null) {
-      await _loadComposeForVariant(uid, detail.build.id, pick.id);
+      await _loadComposeForVariant(uid, detail.build.id, pick.id, epoch: epoch);
     } else {
       _attachments = const [];
       _slotPins = const [];
@@ -864,12 +957,16 @@ class BuildsComposeSession {
   Future<void> _loadComposeForVariant(
     int userId,
     String buildId,
-    String variantId,
-  ) async {
+    String variantId, {
+    required int epoch,
+  }) async {
+    if (!_isCurrent(epoch)) return;
     final atts = await getVariantAttachments(db, variantId);
+    if (!_isCurrent(epoch)) return;
     final views = <AttachmentView>[];
     for (final a in atts) {
       final set = await getSet(db, userId, a.setId);
+      if (!_isCurrent(epoch)) return;
       views.add(
         AttachmentView(
           record: a,
@@ -878,9 +975,11 @@ class BuildsComposeSession {
         ),
       );
     }
+    if (!_isCurrent(epoch)) return;
     _attachments = views;
 
     final expanded = await expandAttachmentsToItems(db, userId, atts);
+    if (!_isCurrent(epoch)) return;
     final pins = <SlotPinView>[];
     for (final item in expanded) {
       String? setItemId;
@@ -893,6 +992,7 @@ class BuildsComposeSession {
       }
       if (mode == AttachmentMode.live.wireName) {
         final active = await listActiveSetItems(db, item.setId);
+        if (!_isCurrent(epoch)) return;
         for (final si in active) {
           if (si.slot == item.slot.wireName && si.itemHash == item.itemHash) {
             setItemId = si.id;
@@ -912,6 +1012,7 @@ class BuildsComposeSession {
         ),
       );
     }
+    if (!_isCurrent(epoch)) return;
     pins.sort((a, b) => a.slot.compareTo(b.slot));
     _slotPins = pins;
 
@@ -927,21 +1028,23 @@ class BuildsComposeSession {
     }
 
     // Soft coverage: display only — does not mutate attachments/pins/targets.
-    await _loadSoftCoverage(userId, buildId, variantId);
-    await _loadThreeGate(userId, buildId, variantId);
+    await _loadSoftCoverage(userId, buildId, variantId, epoch: epoch);
+    if (!_isCurrent(epoch)) return;
+    await _loadThreeGate(userId, buildId, variantId, epoch: epoch);
   }
 
   Future<void> _loadSoftCoverage(
     int userId,
     String buildId,
-    String variantId,
-  ) async {
+    String variantId, {
+    required int epoch,
+  }) async {
     try {
       final indexes = loadCoverageIndexes(
         weaponElementByHash: coverageWeaponElementByHash,
         setBonusByItemHash: coverageSetBonusByItemHash,
       );
-      _coverage = await queryVariantCoverage(
+      final result = await queryVariantCoverage(
         db,
         userId,
         buildId,
@@ -949,7 +1052,10 @@ class BuildsComposeSession {
         indexes: indexes,
         statEstimate: softStatEstimateOverride,
       );
+      if (!_isCurrent(epoch)) return;
+      _coverage = result;
     } catch (_) {
+      if (!_isCurrent(epoch)) return;
       _coverage = null;
     }
   }
@@ -957,16 +1063,19 @@ class BuildsComposeSession {
   Future<void> _loadThreeGate(
     int userId,
     String buildId,
-    String variantId,
-  ) async {
+    String variantId, {
+    required int epoch,
+  }) async {
     try {
       final build = await getBuild(db, userId, buildId);
       final variant = await getVariant(db, buildId, variantId);
+      if (!_isCurrent(epoch)) return;
       if (build == null || variant == null) {
         _threeGate = null;
         return;
       }
       final resolved = await resolveUserVariant(db, userId, buildId, variantId);
+      if (!_isCurrent(epoch)) return;
       if (resolved == null) {
         _threeGate = null;
         return;
@@ -997,6 +1106,7 @@ class BuildsComposeSession {
         userId,
         await listAttachments(db, variantId),
       );
+      if (!_isCurrent(epoch)) return;
       _threeGate = evaluateThreeGateReadiness(
         resolved: resolved,
         isDefault: variant.isDefault,
@@ -1014,6 +1124,7 @@ class BuildsComposeSession {
         ),
       );
     } catch (_) {
+      if (!_isCurrent(epoch)) return;
       _threeGate = null;
     }
   }
