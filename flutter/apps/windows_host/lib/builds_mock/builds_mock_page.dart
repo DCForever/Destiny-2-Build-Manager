@@ -89,6 +89,7 @@ class BuildsMockPage extends StatefulWidget {
     this.backupStoreFactoryForTest,
     this.applyLogStoreFactoryForTest,
     this.isActive = true,
+    this.autoBackupRevision = 0,
   });
 
   /// Injectable for tests / widget previews. Page does not dispose it.
@@ -171,6 +172,9 @@ class BuildsMockPage extends StatefulWidget {
 
   /// Defers matrix, CSV, DB, manifest, and network work until this page is shown.
   final bool isActive;
+
+  /// Bumped by the host shell when auto-backups are deleted from Settings.
+  final int autoBackupRevision;
 
   @override
   State<BuildsMockPage> createState() => _BuildsMockPageState();
@@ -288,7 +292,29 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
       _setBonusDescriptionsBySetAndPieces =
           Map<String, String>.unmodifiable(injectedDescs);
     }
+    widget.services?.oauthSession.addListener(_onHostServicesChanged);
+    widget.services?.inventorySync.addListener(_onHostServicesChanged);
     if (widget.isActive) _activate();
+  }
+
+  void _onHostServicesChanged() {
+    if (!mounted || !_activated) return;
+    _refreshApplyTarget();
+    _optimize.refreshArmorCsv();
+    _optimize.refreshWeaponsCsv();
+  }
+
+  void _onReactivated() {
+    final root = widget.storageRoot;
+    if (root != null) {
+      _loadCharacterBackups(root);
+      _loadApplyLog(root);
+    }
+    _optimize.refreshArmorCsv();
+    _optimize.refreshWeaponsCsv();
+    _refreshApplyTarget();
+    _ensureCatalogIcons();
+    _ensureModSlotCategories();
   }
 
   void _activate() {
@@ -564,12 +590,27 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
   @override
   void didUpdateWidget(BuildsMockPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.services != widget.services) {
+      oldWidget.services?.oauthSession.removeListener(_onHostServicesChanged);
+      oldWidget.services?.inventorySync.removeListener(_onHostServicesChanged);
+      widget.services?.oauthSession.addListener(_onHostServicesChanged);
+      widget.services?.inventorySync.addListener(_onHostServicesChanged);
+    }
     final wasActivated = _activated;
     if (!oldWidget.isActive && widget.isActive) {
-      _activate();
-      if (!wasActivated) return;
+      if (!wasActivated) {
+        _activate();
+        return;
+      }
+      _onReactivated();
     }
     if (!_activated) return;
+    if (oldWidget.autoBackupRevision != widget.autoBackupRevision) {
+      final root = widget.storageRoot;
+      if (root != null) {
+        _loadCharacterBackups(root);
+      }
+    }
     if (!_ownsController) return;
     final pathChanged =
         oldWidget.warlockMatrixPath != widget.warlockMatrixPath;
@@ -1370,6 +1411,8 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
 
   @override
   void dispose() {
+    widget.services?.oauthSession.removeListener(_onHostServicesChanged);
+    widget.services?.inventorySync.removeListener(_onHostServicesChanged);
     _controller.removeListener(_onController);
     _optimize.removeListener(_onOptimize);
     _search.dispose();

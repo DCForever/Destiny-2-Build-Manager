@@ -29,6 +29,7 @@ class SettingsPage extends StatefulWidget {
     this.bulkFillInEnabledController,
     this.onWarlockMatrixPathSaved,
     this.onBulkFillInEnabledChanged,
+    this.onAutoBackupsDeleted,
     this.themeMode = ThemeMode.light,
     this.onThemeModeChanged,
     this.openFilePicker,
@@ -60,6 +61,9 @@ class SettingsPage extends StatefulWidget {
 
   /// Invoked after the Bulk Fill In Settings toggle changes.
   final ValueChanged<bool>? onBulkFillInEnabledChanged;
+
+  /// Invoked after auto-backups are deleted from Settings cleanup.
+  final VoidCallback? onAutoBackupsDeleted;
 
   /// Appearance preference (Cold Graphite dark / Paper Ledger light).
   final ThemeMode themeMode;
@@ -428,6 +432,7 @@ class _SettingsPageState extends State<SettingsPage> {
           onBannerEnabledChanged: (v) {
             if (mounted) setState(() => _autoBackupBannerEnabled = v);
           },
+          onDeleted: widget.onAutoBackupsDeleted,
         ),
       ),
     );

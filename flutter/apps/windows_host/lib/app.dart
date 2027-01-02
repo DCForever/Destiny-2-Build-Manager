@@ -88,6 +88,9 @@ class _Destiny2WindowsAppState extends State<Destiny2WindowsApp> {
   /// Bumped when the Warlock matrix path is saved so Builds remounts.
   int _matrixReloadToken = 0;
 
+  /// Bumped when auto-backups are deleted in Settings so Builds reloads.
+  int _autoBackupRevision = 0;
+
   /// Path from `{StorageRoot}/settings/warlock_matrix_path.txt`, if any.
   String? _savedMatrixPath;
 
@@ -223,6 +226,7 @@ class _Destiny2WindowsAppState extends State<Destiny2WindowsApp> {
             gapReportsByBuildId: widget.gapReportsByBuildId,
             bulkFillInEnabled: _bulkFillInEnabled.enabled,
             isActive: _index == Destiny2WindowsApp.buildsMockNavIndex,
+            autoBackupRevision: _autoBackupRevision,
             onOpenCatalog: _openCatalogWithSetQuery,
           ),
         ),
@@ -236,6 +240,9 @@ class _Destiny2WindowsAppState extends State<Destiny2WindowsApp> {
           bulkFillInEnabledController: _bulkFillInEnabled,
           onBulkFillInEnabledChanged: (_) {
             if (mounted) setState(() {});
+          },
+          onAutoBackupsDeleted: () {
+            if (mounted) setState(() => _autoBackupRevision++);
           },
         ),
       ],

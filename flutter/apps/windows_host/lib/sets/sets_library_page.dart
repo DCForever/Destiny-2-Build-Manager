@@ -99,6 +99,7 @@ class _SetsLibraryPageState extends State<SetsLibraryPage> {
   Map<int, String> _setBonusKeyByItemHash = const {};
   bool _setBonusFamiliesLoading = false;
   bool _setBonusFamiliesLoaded = false;
+  Future<void>? _setBonusFamiliesInFlight;
   bool _activated = false;
 
   @override
@@ -133,6 +134,7 @@ class _SetsLibraryPageState extends State<SetsLibraryPage> {
     _lifecycle = SetsLifecycleController();
     _controller.addListener(_onController);
     widget.services.oauthSession.addListener(_onOauthSession);
+    widget.services.inventorySync.addListener(_onInventorySync);
     if (widget.isActive) _activate();
   }
 
@@ -146,15 +148,38 @@ class _SetsLibraryPageState extends State<SetsLibraryPage> {
   @override
   void didUpdateWidget(covariant SetsLibraryPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.services != widget.services) {
+      oldWidget.services.oauthSession.removeListener(_onOauthSession);
+      oldWidget.services.inventorySync.removeListener(_onInventorySync);
+      widget.services.oauthSession.addListener(_onOauthSession);
+      widget.services.inventorySync.addListener(_onInventorySync);
+    }
     if (!oldWidget.isActive && widget.isActive) {
-      _activate();
+      if (!_activated) {
+        _activate();
+      } else {
+        _controller.refresh();
+        unawaited(_ensureSetBonusFamilies());
+        unawaited(_bridge.refresh(reloadEntities: false));
+      }
     }
   }
 
-  Future<void> _ensureSetBonusFamilies({bool force = false}) async {
-    if (_setBonusFamiliesLoaded && !force) return;
-    if (_setBonusFamiliesLoading) return;
-    setState(() => _setBonusFamiliesLoading = true);
+  Future<void> _ensureSetBonusFamilies({bool force = false}) {
+    if (_setBonusFamiliesLoaded && !force) return Future<void>.value();
+    final pending = _setBonusFamiliesInFlight;
+    if (pending != null) return pending;
+    final future = _loadSetBonusFamilies();
+    _setBonusFamiliesInFlight = future;
+    return future;
+  }
+
+  Future<void> _loadSetBonusFamilies() async {
+    if (mounted) {
+      setState(() => _setBonusFamiliesLoading = true);
+    } else {
+      _setBonusFamiliesLoading = true;
+    }
     try {
       // One catalog load drives UI families + itemHash→family for optimizer.
       final rows = await loadArmorSetBonusCatalogRecords(widget.services);
@@ -162,7 +187,8 @@ class _SetsLibraryPageState extends State<SetsLibraryPage> {
       setState(() {
         _setBonusFamilies = mapSetBonusFamiliesFromCatalog(rows);
         _setBonusKeyByItemHash = setBonusKeyByItemHashFromCatalog(rows);
-        _setBonusFamiliesLoaded = true;
+        // Do not latch loaded=true on empty rows so a later manifest download retries.
+        _setBonusFamiliesLoaded = rows.isNotEmpty;
         _setBonusFamiliesLoading = false;
       });
     } catch (_) {
@@ -170,10 +196,17 @@ class _SetsLibraryPageState extends State<SetsLibraryPage> {
       setState(() {
         _setBonusFamilies = const [];
         _setBonusKeyByItemHash = const {};
-        _setBonusFamiliesLoaded = true;
         _setBonusFamiliesLoading = false;
       });
+    } finally {
+      _setBonusFamiliesInFlight = null;
     }
+  }
+
+  void _onInventorySync() {
+    if (!mounted || !_activated) return;
+    unawaited(_bridge.refresh(reloadEntities: false));
+    setState(() {});
   }
 
   void _onOauthSession() {
@@ -189,6 +222,7 @@ class _SetsLibraryPageState extends State<SetsLibraryPage> {
   @override
   void dispose() {
     widget.services.oauthSession.removeListener(_onOauthSession);
+    widget.services.inventorySync.removeListener(_onInventorySync);
     _controller.removeListener(_onController);
     if (_ownController) {
       _controller.dispose();
