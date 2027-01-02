@@ -179,26 +179,42 @@ class StorageRoot {
   String get bulkFillInUndoBuildsDir =>
       p.join(bulkFillInUndoSnapshotDir, 'builds');
 
+  static String _requireSafeSegment(String value, String name) {
+    if (value.isEmpty ||
+        RegExp(r'^\.+$').hasMatch(value) ||
+        value.contains('/') ||
+        value.contains(r'\') ||
+        value.contains(':') ||
+        value.contains('\x00') ||
+        p.basename(value) != value) {
+      throw ArgumentError.value(value, name, 'Invalid path segment');
+    }
+    return value;
+  }
+
   /// One build blob: `{basePath}/fill_in/bulk_undo_snapshot/builds/<id>.json`
   String bulkFillInUndoBuildSnapshotPath(String buildId) {
-    return p.join(bulkFillInUndoBuildsDir, '$buildId.json');
+    final safeId = _requireSafeSegment(buildId, 'buildId');
+    return p.join(bulkFillInUndoBuildsDir, '$safeId.json');
   }
 
   /// Raw table JSON path: `manifest/<versionDir>/<table>.json`.
   String rawTablePath(String version, String table) {
+    final safeTable = _requireSafeSegment(table, 'table');
     return p.join(
       manifestDir,
       versionToDirName(version),
-      '$table.json',
+      '$safeTable.json',
     );
   }
 
   /// Entity store JSON path: `entities/<versionDir>/<store>.json`.
   String entityStorePath(String version, String store) {
+    final safeStore = _requireSafeSegment(store, 'store');
     return p.join(
       entitiesDir,
       versionToDirName(version),
-      '$store.json',
+      '$safeStore.json',
     );
   }
 
@@ -222,7 +238,11 @@ class StorageRoot {
 
   /// User preferences: `users/<membershipId>/preferences.json`.
   String userPreferencesPath(String bungieMembershipId) {
-    return p.join(usersDir, bungieMembershipId, 'preferences.json');
+    final safeId = _requireSafeSegment(
+      bungieMembershipId,
+      'bungieMembershipId',
+    );
+    return p.join(usersDir, safeId, 'preferences.json');
   }
 
   /// Creates top-level layout directories under [basePath] if missing.

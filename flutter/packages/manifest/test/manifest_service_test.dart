@@ -246,6 +246,45 @@ void main() {
       expect(status.isStale, isFalse);
     });
 
+    test(
+      'AUDIT-20261231-BUG-27 rejects SSRF / host-injection relativePath without calling httpGet',
+      () async {
+        final requested = <Uri>[];
+        final service = BungieManifestService(
+          storageRoot: root,
+          apiKey: 'secret-like-api-key',
+          httpGet: (uri, {headers}) async {
+            requested.add(uri);
+            return const ManifestHttpResponse(statusCode: 200, body: '{}');
+          },
+        );
+
+        for (final badPath in const [
+          '@attacker.example/x.json',
+          '//attacker.example/x.json',
+          'https://attacker.example/x.json',
+          ':8080/x.json',
+          '/common\\..\\evil.json',
+        ]) {
+          final meta = ManifestMetadata(
+            version: testVersion,
+            tablePaths: {'DestinyInventoryItemDefinition': badPath},
+          );
+          await expectLater(
+            service.downloadTable(
+              'secret-like-api-key',
+              meta,
+              'DestinyInventoryItemDefinition',
+              root.rawTablePath(testVersion, 'DestinyInventoryItemDefinition'),
+            ),
+            throwsA(isA<ManifestServiceException>()),
+            reason: 'must reject $badPath',
+          );
+        }
+        expect(requested, isEmpty);
+      },
+    );
+
     test('returns entity cache meta when present', () async {
       await File(root.currentVersionPath).writeAsString(
         jsonEncode({'version': testVersion}),

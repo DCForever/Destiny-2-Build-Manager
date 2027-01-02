@@ -137,6 +137,28 @@ void main() {
       expect(() => StorageRoot(basePath: '   '), throwsArgumentError);
       expect(() => StorageRoot.windowsAppSupport(''), throwsArgumentError);
     });
+
+    test('AUDIT-20261231-BUG-27 rejects path traversal in version and path segments',
+        () {
+      const fakeBase = r'/tmp/fake-app-support';
+      final root = StorageRoot(basePath: fakeBase);
+
+      expect(() => versionToDirName('..'), throwsArgumentError);
+      expect(() => versionToDirName('.'), throwsArgumentError);
+      expect(() => versionToDirName(''), throwsArgumentError);
+      expect(() => root.rawTablePath('..', 'x'), throwsArgumentError);
+      expect(() => root.entityStorePath('..', 'weapons'), throwsArgumentError);
+      expect(() => root.entityCacheMetaPath('..'), throwsArgumentError);
+      expect(() => root.perkWeaponIndexPath('..'), throwsArgumentError);
+
+      expect(() => root.rawTablePath('v1', '../escape'), throwsArgumentError);
+      expect(() => root.rawTablePath('v1', r'..\escape'), throwsArgumentError);
+      expect(() => root.entityStorePath('v1', '../escape'), throwsArgumentError);
+      expect(() => root.bulkFillInUndoBuildSnapshotPath('../escape'),
+          throwsArgumentError);
+      expect(() => root.userPreferencesPath('../escape'), throwsArgumentError);
+      expect(() => root.userPreferencesPath('..'), throwsArgumentError);
+    });
   });
 
   group('ensureLayout (temp real FS)', () {

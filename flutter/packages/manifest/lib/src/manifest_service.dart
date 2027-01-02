@@ -226,7 +226,7 @@ class BungieManifestService {
       );
     }
 
-    final url = Uri.parse('$kBungieBaseUrl$relativePath');
+    final url = _resolveManifestTableUri(table, relativePath);
     final response = await httpGet(
       url,
       headers: {'X-API-Key': apiKey},
@@ -246,6 +246,36 @@ class BungieManifestService {
 
     await text_file.writeTextFile(destination, jsonEncode(parsed));
   }
+
+  static Uri _resolveManifestTableUri(String table, String relativePath) {
+    if (!relativePath.startsWith('/') ||
+        relativePath.startsWith('//') ||
+        relativePath.contains(r'\') ||
+        relativePath.contains('\r') ||
+        relativePath.contains('\n')) {
+      throw ManifestServiceException(
+        'Invalid manifest download path for $table',
+      );
+    }
+    final base = Uri.parse(kBungieBaseUrl);
+    final Uri resolved;
+    try {
+      resolved = base.resolve(relativePath);
+    } on FormatException {
+      throw ManifestServiceException(
+        'Invalid manifest download path for $table',
+      );
+    }
+    if (resolved.scheme != base.scheme ||
+        resolved.host != base.host ||
+        resolved.port != base.port ||
+        resolved.userInfo.isNotEmpty) {
+      throw ManifestServiceException(
+        'Invalid manifest download host for $table',
+      );
+    }
+    return resolved;
+  }
 }
 
 /// Parse Bungie Platform Destiny2/Manifest JSON body.
@@ -258,7 +288,9 @@ ManifestMetadata parseManifestResponse(Object? json) {
     throw ManifestServiceException('Unexpected Bungie manifest response shape');
   }
   final version = response['version'];
-  if (version is! String) {
+  if (version is! String ||
+      version.trim().isEmpty ||
+      RegExp(r'^\.+$').hasMatch(version.trim())) {
     throw ManifestServiceException('Manifest response missing version');
   }
 
