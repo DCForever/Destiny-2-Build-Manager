@@ -217,7 +217,7 @@ _RowParse _itemFromRow({
   final displayName = nameRaw.trim();
   final ownerRaw = _cell(row, indexByName, 'Owner');
   final location = armorLocationFromDimOwner(ownerRaw);
-  final stats = _parseArmorStats(row, indexByName);
+  final parsedStats = _parseArmorStats(row, indexByName);
   final perkTags = _perkTagsFromRow(row, indexByName);
 
   return _RowParse(
@@ -230,32 +230,39 @@ _RowParse _itemFromRow({
       isExotic: isExotic,
       armorSetHash: setHash,
       location: location,
-      statValues: stats,
+      statValues: parsedStats.stats,
+      statsIncludeTuning: parsedStats.statsIncludeTuning,
       perkTags: perkTags,
     ),
   );
 }
 
-Map<ArmorStatName, int> _parseArmorStats(
+({Map<ArmorStatName, int> stats, bool statsIncludeTuning}) _parseArmorStats(
   List<String> row,
   Map<String, int> indexByName,
 ) {
   final out = <ArmorStatName, int>{};
+  var usedTunedFallback = false;
   for (final stat in ArmorStatName.all) {
     // Prefer base columns when present; else the tuned Total columns.
     final base = _cell(row, indexByName, '${stat.wireName} (Base)');
     final tuned = _cell(row, indexByName, stat.wireName);
-    final raw = (base != null && base.trim().isNotEmpty) ? base : tuned;
+    final hasBase = base != null && base.trim().isNotEmpty;
+    final raw = hasBase ? base : tuned;
     if (raw == null || raw.trim().isEmpty) continue;
     final n = int.tryParse(raw.trim());
-    if (n != null) out[stat] = n;
+    if (n != null) {
+      out[stat] = n;
+      if (!hasBase) usedTunedFallback = true;
+    }
   }
-  return out;
+  return (stats: out, statsIncludeTuning: usedTunedFallback);
 }
 
 /// Collect non-empty DIM Armor `Perks 0`–`Perks 18` cells (offline CSV only).
 ///
-/// Same shape as the weapons parser: DIM may pack names with `*` separators.
+/// Preserves DIM's trailing `*` equipped marker so socketed tuning mods can
+/// be distinguished from unselected Tier 5 tuning options.
 List<String> _perkTagsFromRow(
   List<String> row,
   Map<String, int> indexByName,
@@ -266,20 +273,18 @@ List<String> _perkTagsFromRow(
     if (raw == null) continue;
     final trimmed = raw.trim();
     if (trimmed.isEmpty) continue;
-    for (final part in trimmed.split('*')) {
-      final tag = part.trim();
-      if (tag.isNotEmpty) tags.add(tag);
-    }
+    tags.add(trimmed);
   }
   return List<String>.unmodifiable(tags);
 }
 
 /// Directional Armor 3.0 tuning deltas from DIM perk names.
 ///
-/// Matches plugs like `'+Weapons / -Health` or `+Class / -Melee` (optional
-/// leading apostrophe / trailing `*`). Each match is +5 on the first stat and
-/// −5 on the second. [Balanced Tuning] is not a fixed pair and is ignored.
-/// Only the first directional match counts (one tuning socket per piece).
+/// Matches socketed plugs like `'+Weapons / -Health*` or `+Class / -Melee*`
+/// (optional leading apostrophe, required trailing `*` equipped marker). Each
+/// match is +5 on the first stat and −5 on the second. [Balanced Tuning] is not
+/// a fixed pair and is ignored. Only the first equipped directional match
+/// counts (one tuning socket per piece).
 Map<ArmorStatName, int> directionalTuningDeltasFromPerkTags(
   Iterable<String> perkTags,
 ) {
@@ -296,7 +301,8 @@ Map<ArmorStatName, int> directionalTuningDeltasFromPerkTags(
 
 /// Merge base armor stats with tuning deltas (BUG-019 CSV / BUG-022 sync).
 ///
-/// Returns [base] unchanged when [tuningDeltas] is empty.
+/// Returns [base] unchanged when [tuningDeltas] is empty. Clamps resulting
+/// values to `>= 0`.
 Map<ArmorStatName, int> armorStatsBasePlusTuningDeltas(
   Map<ArmorStatName, int> base,
   Map<ArmorStatName, int> tuningDeltas,
@@ -304,13 +310,14 @@ Map<ArmorStatName, int> armorStatsBasePlusTuningDeltas(
   if (tuningDeltas.isEmpty) return base;
   final out = Map<ArmorStatName, int>.from(base);
   for (final e in tuningDeltas.entries) {
-    out[e.key] = (out[e.key] ?? 0) + e.value;
+    final next = (out[e.key] ?? 0) + e.value;
+    out[e.key] = next < 0 ? 0 : next;
   }
   return out;
 }
 
 final RegExp _directionalTuningPattern = RegExp(
-  r"^'?\+(\w+)\s*/\s*-(\w+)\*?$",
+  r"^'?\+(\w+)\s*/\s*-(\w+)\*$",
 );
 
 String? _cell(List<String> row, Map<String, int> indexByName, String name) {

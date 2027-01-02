@@ -224,4 +224,122 @@ void main() {
       reason: 'BUG-019: Balanced Tuning has no fixed CSV-name deltas',
     );
   });
+
+  group('AUDIT-20261231-BUG-40', () {
+    const headerNoBase =
+        'Name,Hash,Id,Tag,Rarity,Tier,Type,Source,Equippable,Power,'
+        'Energy Capacity,Archetype,Tertiary Stat,Tuning Stat,Masterwork Tier,'
+        'Owner,Locked,Equipped,Holofoil,Year,Season,Event,Weapons,Health,'
+        'Class,Grenade,Super,Melee,Total,Seasonal Mod,Loadouts,Notes,'
+        'Perks 0,Perks 1,Perks 2,Perks 3,Perks 4,Perks 5,Perks 6,Perks 7,'
+        'Perks 8';
+
+    String rowNoBase(
+      String name,
+      int hash,
+      String id,
+      String type, {
+      required List<int> tuned,
+      List<String> perks = const [],
+    }) {
+      final tunedTotal = tuned.fold<int>(0, (a, b) => a + b);
+      final perkCells = [
+        for (var i = 0; i < 9; i++) i < perks.length ? '"${perks[i]}"' : '',
+      ];
+      return '$name,$hash,"""$id""",,Legendary,5,$type,legendaryengram,Warlock,'
+          '2000,11,,,,5,Vault,false,false,,,,,'
+          '${tuned.join(',')},$tunedTotal,,,,${perkCells.join(',')}';
+    }
+
+    test('does not double-count tuning deltas when (Base) columns are absent',
+        () {
+      // Tuned stats already include +5 Weapons / -5 Health (30 / 15).
+      final items = _mustParseArmorCsv(
+        [
+          headerNoBase,
+          rowNoBase(
+            'Techsec Helmet',
+            111001,
+            '3000000000000000001',
+            'Helmet',
+            tuned: const [30, 15, 15, 10, 6, 6],
+            perks: const ["'+Weapons / -Health*"],
+          ),
+        ].join('\n'),
+      );
+      final cand = candidatesFromDimArmorItems(
+        items: items,
+        guardianClass: GuardianClass.warlock,
+      ).single;
+      expect(cand.statValues[ArmorStatName.weapons], equals(30));
+      expect(cand.statValues[ArmorStatName.health], equals(15));
+    });
+
+    test('ignores unequipped Tier 5 directional tuning plugs without * marker',
+        () {
+      final itemsWithEquippedSecond = _mustParseArmorCsv(
+        [
+          _header,
+          _row(
+            'Techsec Helmet',
+            111001,
+            '3000000000000000002',
+            'Helmet',
+            tuned: const [30, 15, 15, 10, 6, 6],
+            base: const [25, 20, 15, 10, 6, 6],
+            perks: const ["'+Class / -Melee", "'+Weapons / -Health*"],
+          ),
+        ].join('\n'),
+      );
+      final candSecond = candidatesFromDimArmorItems(
+        items: itemsWithEquippedSecond,
+        guardianClass: GuardianClass.warlock,
+      ).single;
+      expect(candSecond.statValues[ArmorStatName.weapons], equals(30));
+      expect(candSecond.statValues[ArmorStatName.health], equals(15));
+      expect(candSecond.statValues[ArmorStatName.classStat], equals(15));
+      expect(candSecond.statValues[ArmorStatName.melee], equals(6));
+
+      final itemsBalancedEquipped = _mustParseArmorCsv(
+        [
+          _header,
+          _row(
+            'Techsec Gauntlets',
+            111002,
+            '3000000000000000003',
+            'Gauntlets',
+            tuned: const [25, 20, 15, 10, 6, 6],
+            base: const [25, 20, 15, 10, 6, 6],
+            perks: const ["'+Class / -Melee", 'Balanced Tuning*'],
+          ),
+        ].join('\n'),
+      );
+      final candBalanced = candidatesFromDimArmorItems(
+        items: itemsBalancedEquipped,
+        guardianClass: GuardianClass.warlock,
+      ).single;
+      expect(candBalanced.statValues[ArmorStatName.classStat], equals(15));
+      expect(candBalanced.statValues[ArmorStatName.melee], equals(6));
+    });
+
+    test('clamps armorStatsBasePlusTuningDeltas to >= 0', () {
+      final merged = armorStatsBasePlusTuningDeltas(
+        const <ArmorStatName, int>{
+          ArmorStatName.weapons: 25,
+          ArmorStatName.health: 2,
+          ArmorStatName.superStat: 0,
+        },
+        const <ArmorStatName, int>{
+          ArmorStatName.weapons: 5,
+          ArmorStatName.health: -5,
+          ArmorStatName.superStat: -5,
+          ArmorStatName.melee: -5,
+        },
+      );
+      expect(merged[ArmorStatName.weapons], equals(30));
+      expect(merged[ArmorStatName.health], equals(0));
+      expect(merged[ArmorStatName.superStat], equals(0));
+      expect(merged[ArmorStatName.melee], equals(0));
+    });
+  });
 }

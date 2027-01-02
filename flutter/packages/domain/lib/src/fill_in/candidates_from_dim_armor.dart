@@ -42,10 +42,12 @@ List<CandidatePiece> candidatesFromDimArmorItems({
         itemName: item.name,
         isExotic: item.isExotic,
         setBonusKey: item.isExotic ? null : setKey,
-        statValues: armorStatsBasePlusTuningDeltas(
-          item.statValues,
-          directionalTuningDeltasFromPerkTags(item.perkTags),
-        ),
+        statValues: item.statsIncludeTuning
+            ? item.statValues
+            : armorStatsBasePlusTuningDeltas(
+                item.statValues,
+                directionalTuningDeltasFromPerkTags(item.perkTags),
+              ),
       ),
     );
   }

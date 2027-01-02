@@ -25,6 +25,7 @@ class FillInInventoryItem {
     this.damageType,
     this.location,
     this.statValues = const <ArmorStatName, int>{},
+    this.statsIncludeTuning = false,
     this.perkTags = const <String>[],
   });
 
@@ -61,6 +62,10 @@ class FillInInventoryItem {
   /// Per-piece Armor 3.0 stats from DIM CSV columns when present.
   final Map<ArmorStatName, int> statValues;
 
+  /// True when [statValues] fell back to already-tuned CSV stat columns
+  /// (instead of `(Base)` columns), so Optimize must not re-apply tuning deltas.
+  final bool statsIncludeTuning;
+
   /// Offline perk / synergy tags (DIM `Perks N` or cached offline names).
   ///
   /// Never populated from network — CSV import or offline store only.
@@ -81,6 +86,7 @@ class FillInInventoryItem {
     String? location,
     bool clearLocation = false,
     Map<ArmorStatName, int>? statValues,
+    bool? statsIncludeTuning,
     List<String>? perkTags,
   }) {
     return FillInInventoryItem(
@@ -96,6 +102,7 @@ class FillInInventoryItem {
       damageType: damageType ?? this.damageType,
       location: clearLocation ? null : (location ?? this.location),
       statValues: statValues ?? this.statValues,
+      statsIncludeTuning: statsIncludeTuning ?? this.statsIncludeTuning,
       perkTags: perkTags ?? this.perkTags,
     );
   }
