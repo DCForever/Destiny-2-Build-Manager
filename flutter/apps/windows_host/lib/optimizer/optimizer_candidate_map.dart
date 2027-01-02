@@ -84,6 +84,7 @@ List<CandidatePiece> candidatesFromInventory({
         instanceId: item.instanceId,
         itemName: cat?.name,
         isExotic: cat?.isExotic ?? false,
+        classType: cat?.classType,
         setBonusKey: (bonus != null && bonus.isNotEmpty) ? bonus : null,
         statValues: parseArmorStatValues(item.statValues),
       ),

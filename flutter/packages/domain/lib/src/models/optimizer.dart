@@ -37,6 +37,7 @@ class CandidatePiece {
     required this.instanceId,
     this.itemName,
     required this.isExotic,
+    this.classType,
     this.setBonusKey,
     this.statValues = const {},
     this.energyCapacity = 10,
@@ -48,6 +49,7 @@ class CandidatePiece {
   final String instanceId;
   final String? itemName;
   final bool isExotic;
+  final String? classType;
   final String? setBonusKey;
   final Map<ArmorStatName, int> statValues;
 
@@ -66,6 +68,7 @@ class CandidatePiece {
         other.instanceId == instanceId &&
         other.itemName == itemName &&
         other.isExotic == isExotic &&
+        other.classType == classType &&
         other.setBonusKey == setBonusKey &&
         other.energyCapacity == energyCapacity &&
         _mapEq(other.statValues, statValues) &&
@@ -79,6 +82,7 @@ class CandidatePiece {
         instanceId,
         itemName,
         isExotic,
+        classType,
         setBonusKey,
         energyCapacity,
         Object.hashAll(

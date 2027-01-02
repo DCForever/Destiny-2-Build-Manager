@@ -2,6 +2,7 @@ import 'package:destiny2_app/destiny2_app.dart';
 import 'package:destiny2_bungie/destiny2_bungie.dart';
 import 'package:destiny2_db/destiny2_db.dart' hide Build, SetItem, Synergy, SynergyLink;
 import 'package:destiny2_domain/destiny2_domain.dart';
+import 'package:destiny2_manifest/destiny2_manifest.dart';
 import 'package:destiny2_windows_host/auth/browser_launcher.dart';
 import 'package:destiny2_windows_host/auth/token_store.dart';
 import 'package:destiny2_windows_host/auth/windows_oauth_session.dart';
@@ -212,4 +213,120 @@ void main() {
 
     controller.dispose();
   });
+
+  test(
+    'AUDIT-20261231-BUG-17 fetchPostSyncSuggestions does not mix classes across inventory',
+    () async {
+      final store = MemoryTokenStore();
+      final session = await signedInSession(store);
+      final user = await ensureUser(
+        db,
+        bungieMembershipId: 'bungie-net-99',
+        membershipType: 3,
+        displayName: 'T',
+      );
+      final build = await createUserBuild(
+        db,
+        user.id,
+        const CreateBuildCommand(
+          id: 'b-sync-titan',
+          name: 'Titan Sync Build',
+          className: GuardianClass.titan,
+          synergyTypes: [
+            SynergyTypeDesignation(type: SynergyType('solar')),
+          ],
+        ),
+      );
+      await createUserSet(
+        db,
+        user.id,
+        CreateSetCommand(
+          id: 'armor-sync-titan',
+          name: 'Titan Armor',
+          type: SetType.armor,
+          optimizerConstraints: serializeOptimizerConstraints(
+            const ArmorSetOptimizerConstraints(
+              className: GuardianClass.titan,
+              statPriorities: [ArmorStatName.melee],
+            ),
+          ),
+        ),
+      );
+      const buckets = ['Helmet', 'Gauntlets', 'Chest', 'Legs', 'ClassItem'];
+      for (var i = 0; i < EquipmentSlot.armorSlots.length; i++) {
+        final slot = EquipmentSlot.armorSlots[i];
+        await upsertUserSetItem(
+          db,
+          user.id,
+          'armor-sync-titan',
+          UpsertSetItemCommand(
+            slot: slot.wireName,
+            itemHash: 100 + i,
+            itemName: 'Titan ${slot.wireName}',
+            instanceId: 'titan-$i',
+            replaceExisting: true,
+          ),
+        );
+      }
+      await replaceAttachmentByType(
+        db,
+        user.id,
+        build.variants.first.id,
+        SetType.armor,
+        'armor-sync-titan',
+      );
+
+      final items = <InventoryItemRecord>[
+        for (var i = 0; i < buckets.length; i++)
+          InventoryItemRecord(
+            instanceId: 'titan-$i',
+            itemHash: 100 + i,
+            bucket: buckets[i],
+            location: 'vault',
+            statValues: const {'melee': 20},
+            syncedAt: '2026-07-25T12:00:00.000Z',
+          ),
+        for (var i = 0; i < buckets.length; i++)
+          InventoryItemRecord(
+            instanceId: 'hunter-$i',
+            itemHash: 200 + i,
+            bucket: buckets[i],
+            location: 'vault',
+            statValues: const {'melee': 95},
+            syncedAt: '2026-07-25T12:00:00.000Z',
+          ),
+      ];
+      final catalog = <int, CatalogItem>{
+        for (var i = 0; i < buckets.length; i++)
+          100 + i: CatalogItem(
+            hash: 100 + i,
+            name: 'Titan ${buckets[i]}',
+            classType: 'Titan',
+            isExotic: false,
+          ),
+        for (var i = 0; i < buckets.length; i++)
+          200 + i: CatalogItem(
+            hash: 200 + i,
+            name: 'Hunter ${buckets[i]}',
+            classType: 'Hunter',
+            isExotic: false,
+          ),
+      };
+
+      final controller = InventorySyncController(
+        db: db,
+        session: session,
+        profileClient: FakeProfileClient(),
+        lock: lock,
+        listInventoryForSuggestions: (_) async => items,
+        catalogByHashBuilder: () async => catalog,
+      );
+
+      await controller.refreshStatus();
+      await controller.fetchPostSyncSuggestions();
+      expect(controller.postSyncSuggestions, isEmpty);
+
+      controller.dispose();
+    },
+  );
 }

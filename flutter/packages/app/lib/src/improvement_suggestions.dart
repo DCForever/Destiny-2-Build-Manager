@@ -7,6 +7,7 @@ import 'package:destiny2_db/destiny2_db.dart' hide Build, SetItem, Synergy, Syne
 import 'package:destiny2_domain/destiny2_domain.dart';
 
 import 'optimizer_constraints_json.dart';
+import 'optimizer_isolate.dart';
 import 'set_use_cases.dart';
 
 /// One soft suggestion for a constrained attached Armor Set.
@@ -92,6 +93,48 @@ Future<List<SetDetail>> listConstrainedAttachedArmorSets(
   return out;
 }
 
+GuardianClass? _parseGuardianClass(String? raw) {
+  final normalized = raw?.trim().toLowerCase();
+  if (normalized == null || normalized.isEmpty) return null;
+  for (final c in GuardianClass.values) {
+    if (c.wireName.toLowerCase() == normalized) return c;
+  }
+  return null;
+}
+
+List<CandidatePiece> _filterCandidatesForClass(
+  List<CandidatePiece> candidates,
+  GuardianClass? requiredClass,
+) {
+  if (requiredClass == null) return candidates;
+  return [
+    for (final c in candidates)
+      if (c.classType == null ||
+          c.classType!.trim().isEmpty ||
+          _parseGuardianClass(c.classType) == requiredClass)
+        c,
+  ];
+}
+
+Future<GuardianClass?> _resolveTargetClass(
+  AppDatabase db,
+  int userId,
+  SetDetail detail,
+  ArmorSetOptimizerConstraints constraints,
+) async {
+  if (constraints.className != null) return constraints.className;
+  if (detail.usedBy.isEmpty) return null;
+  final buildIds = <String>{for (final ref in detail.usedBy) ref.buildId};
+  final classes = <GuardianClass>{};
+  for (final id in buildIds) {
+    final build = await getBuild(db, userId, id);
+    if (build == null) continue;
+    final parsed = _parseGuardianClass(build.className);
+    if (parsed != null) classes.add(parsed);
+  }
+  return classes.length == 1 ? classes.first : null;
+}
+
 /// Soft improvement suggestions — **never writes**.
 ///
 /// When [afterSync] is true (default), scans all constrained attached armor
@@ -110,8 +153,8 @@ Future<List<ImprovementSuggestion>> buildImprovementSuggestions(
         required String setId,
         required ArmorSetOptimizerConstraints constraints,
         required List<CandidatePiece> candidates,
-      }) async {
-        return optimizeArmorCore(
+      }) {
+        return optimizeArmorInIsolate(
           ArmorOptimizeRequest(
             candidates: candidates,
             constraints: KitConstraints(
@@ -124,6 +167,7 @@ Future<List<ImprovementSuggestion>> buildImprovementSuggestions(
             requireThresholds: constraints.requireThresholds,
             preferReuse: constraints.preferReuse,
             maxResults: 5,
+            classType: constraints.className?.wireName,
             hasInventory: hasInventory,
           ),
         );
@@ -139,10 +183,18 @@ Future<List<ImprovementSuggestion>> buildImprovementSuggestions(
     }.toList()
       ..sort();
 
+    final targetClass =
+        await _resolveTargetClass(db, userId, detail, constraints);
+    final effectiveConstraints =
+        constraints.className == null && targetClass != null
+            ? constraints.copyWith(className: targetClass)
+            : constraints;
+    final classCandidates = _filterCandidatesForClass(candidates, targetClass);
+
     final response = await runner(
       setId: detail.set.id,
-      constraints: constraints,
-      candidates: candidates,
+      constraints: effectiveConstraints,
+      candidates: classCandidates,
     );
     final top = response.combinations.isEmpty
         ? null
@@ -157,7 +209,7 @@ Future<List<ImprovementSuggestion>> buildImprovementSuggestions(
         combinationImprovesCurrent(
           current: current,
           top: top,
-          constraints: constraints,
+          constraints: effectiveConstraints,
         );
 
     return ImprovementSuggestion(

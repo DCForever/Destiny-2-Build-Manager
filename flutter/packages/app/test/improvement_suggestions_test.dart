@@ -292,5 +292,237 @@ void main() {
       );
       expect(suggestions, isEmpty);
     });
+
+    test(
+      'AUDIT-20261231-BUG-17 filters candidates by constraints.className and runs default optimizer off caller isolate',
+      () async {
+        final userId = await seedUser();
+        final build = await createUserBuild(
+          db,
+          userId,
+          const CreateBuildCommand(
+            id: 'b-titan',
+            name: 'Titan Build',
+            className: GuardianClass.titan,
+            synergyTypes: [
+              SynergyTypeDesignation(type: SynergyType('solar')),
+            ],
+          ),
+          now: clock,
+          newId: nextId,
+        );
+        final set = await createUserSet(
+          db,
+          userId,
+          CreateSetCommand(
+            id: 'armor-titan',
+            name: 'Titan Armor',
+            type: SetType.armor,
+            optimizerConstraints: serializeOptimizerConstraints(
+              const ArmorSetOptimizerConstraints(
+                className: GuardianClass.titan,
+                statPriorities: [ArmorStatName.melee],
+              ),
+            ),
+          ),
+          now: clock,
+        );
+        for (final slot in EquipmentSlot.armorSlots) {
+          await upsertUserSetItem(
+            db,
+            userId,
+            set.set.id,
+            UpsertSetItemCommand(
+              slot: slot.wireName,
+              itemHash: 100 + slot.index,
+              itemName: 'Titan ${slot.wireName}',
+              instanceId: 'titan-${slot.wireName}',
+              replaceExisting: true,
+            ),
+            now: clock,
+          );
+        }
+        await replaceAttachmentByType(
+          db,
+          userId,
+          build.variants.first.id,
+          SetType.armor,
+          set.set.id,
+          now: clock,
+        );
+
+        CandidatePiece typedPiece({
+          required EquipmentSlot slot,
+          required int hash,
+          required String instanceId,
+          required String classType,
+          required int melee,
+        }) {
+          return CandidatePiece(
+            slot: slot,
+            itemHash: hash,
+            instanceId: instanceId,
+            itemName: '$classType ${slot.wireName}',
+            isExotic: false,
+            classType: classType,
+            statValues: {
+              ArmorStatName.health: 10,
+              ArmorStatName.melee: melee,
+              ArmorStatName.grenade: 10,
+              ArmorStatName.superStat: 10,
+              ArmorStatName.classStat: 10,
+              ArmorStatName.weapons: 10,
+            },
+          );
+        }
+
+        // Only Hunter armor has higher stats; Titan armor matches current kit.
+        final candidates = [
+          for (final slot in EquipmentSlot.armorSlots)
+            typedPiece(
+              slot: slot,
+              hash: 100 + slot.index,
+              instanceId: 'titan-${slot.wireName}',
+              classType: 'Titan',
+              melee: 20,
+            ),
+          for (final slot in EquipmentSlot.armorSlots)
+            typedPiece(
+              slot: slot,
+              hash: 200 + slot.index,
+              instanceId: 'hunter-${slot.wireName}',
+              classType: 'Hunter',
+              melee: 99,
+            ),
+        ];
+
+        final suggestions = await buildImprovementSuggestions(
+          db,
+          userId,
+          candidates: candidates,
+        );
+        expect(
+          suggestions,
+          isEmpty,
+          reason: 'Hunter armor must never be suggested for a Titan set',
+        );
+
+        // Adding a stronger Titan helmet must yield a Titan-only improvement.
+        final withBetterTitan = [
+          ...candidates,
+          typedPiece(
+            slot: EquipmentSlot.helmet,
+            hash: 301,
+            instanceId: 'titan-helmet-better',
+            classType: 'Titan',
+            melee: 50,
+          ),
+        ];
+        final improved = await buildImprovementSuggestions(
+          db,
+          userId,
+          candidates: withBetterTitan,
+        );
+        expect(improved, hasLength(1));
+        final pieces = improved.single.betterCombination!.pieces;
+        expect(
+          pieces.every((p) => p.instanceId.startsWith('titan-')),
+          isTrue,
+        );
+        expect(
+          pieces.any((p) => p.instanceId == 'titan-helmet-better'),
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      'AUDIT-20261231-BUG-17 infers Guardian class from attached build when constraints.className is null',
+      () async {
+        final userId = await seedUser();
+        final build = await createUserBuild(
+          db,
+          userId,
+          const CreateBuildCommand(
+            id: 'b-warlock',
+            name: 'Warlock Build',
+            className: GuardianClass.warlock,
+            synergyTypes: [
+              SynergyTypeDesignation(type: SynergyType('void')),
+            ],
+          ),
+          now: clock,
+          newId: nextId,
+        );
+        final set = await createUserSet(
+          db,
+          userId,
+          CreateSetCommand(
+            id: 'armor-warlock',
+            name: 'Warlock Armor',
+            type: SetType.armor,
+            optimizerConstraints: serializeOptimizerConstraints(
+              const ArmorSetOptimizerConstraints(
+                statPriorities: [ArmorStatName.grenade],
+              ),
+            ),
+          ),
+          now: clock,
+        );
+        for (final slot in EquipmentSlot.armorSlots) {
+          await upsertUserSetItem(
+            db,
+            userId,
+            set.set.id,
+            UpsertSetItemCommand(
+              slot: slot.wireName,
+              itemHash: 400 + slot.index,
+              itemName: 'Warlock ${slot.wireName}',
+              instanceId: 'warlock-${slot.wireName}',
+              replaceExisting: true,
+            ),
+            now: clock,
+          );
+        }
+        await replaceAttachmentByType(
+          db,
+          userId,
+          build.variants.first.id,
+          SetType.armor,
+          set.set.id,
+          now: clock,
+        );
+
+        final candidates = [
+          for (final slot in EquipmentSlot.armorSlots)
+            CandidatePiece(
+              slot: slot,
+              itemHash: 400 + slot.index,
+              instanceId: 'warlock-${slot.wireName}',
+              itemName: 'Warlock ${slot.wireName}',
+              isExotic: false,
+              classType: 'Warlock',
+              statValues: const {ArmorStatName.grenade: 20},
+            ),
+          for (final slot in EquipmentSlot.armorSlots)
+            CandidatePiece(
+              slot: slot,
+              itemHash: 500 + slot.index,
+              instanceId: 'titan-${slot.wireName}',
+              itemName: 'Titan ${slot.wireName}',
+              isExotic: false,
+              classType: 'Titan',
+              statValues: const {ArmorStatName.grenade: 95},
+            ),
+        ];
+
+        final suggestions = await buildImprovementSuggestions(
+          db,
+          userId,
+          candidates: candidates,
+        );
+        expect(suggestions, isEmpty);
+      },
+    );
   });
 }

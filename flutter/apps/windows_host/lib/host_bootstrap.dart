@@ -202,6 +202,11 @@ class HostBootstrap {
           plugEnhancedMapBuilder: rollTags.plugEnhancedMapBuilder,
           weaponRollMetaLookupBuilder: rollTags.weaponRollMetaLookupBuilder,
           weaponSocketContextBuilder: sockets.weaponSocketContextBuilder,
+          catalogByHashBuilder: () async {
+            final loaded = await catalog.loadBase();
+            if (!loaded.ok) return const {};
+            return {for (final item in loaded.items) item.hash: item};
+          },
         );
 
     final resolvedWrite = writeClient ??

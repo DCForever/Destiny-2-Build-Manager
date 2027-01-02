@@ -258,6 +258,7 @@ Map<String, Object?> _encodeCandidate(CandidatePiece p) {
     'instanceId': p.instanceId,
     'itemName': p.itemName,
     'isExotic': p.isExotic,
+    'classType': p.classType,
     'setBonusKey': p.setBonusKey,
     'statValues': {
       for (final e in p.statValues.entries) e.key.wireName: e.value,
@@ -300,6 +301,7 @@ CandidatePiece _decodeCandidate(Map<String, Object?> m) {
     instanceId: m['instanceId']?.toString() ?? '',
     itemName: m['itemName'] as String?,
     isExotic: m['isExotic'] == true,
+    classType: m['classType'] as String?,
     setBonusKey: m['setBonusKey'] as String?,
     statValues: stats,
     energyCapacity: (m['energyCapacity'] as int?) ?? 10,

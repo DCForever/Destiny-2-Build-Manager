@@ -2,6 +2,7 @@ import 'package:destiny2_app/destiny2_app.dart';
 import 'package:destiny2_bungie/destiny2_bungie.dart';
 import 'package:destiny2_db/destiny2_db.dart';
 import 'package:destiny2_domain/destiny2_domain.dart';
+import 'package:destiny2_manifest/destiny2_manifest.dart';
 import 'package:flutter/foundation.dart';
 
 import '../auth/windows_oauth_session.dart';
@@ -50,6 +51,7 @@ class InventorySyncController extends ChangeNotifier {
     this.weaponRollMetaLookup,
     this.weaponRollMetaLookupBuilder,
     this.weaponSocketContextBuilder,
+    this.catalogByHashBuilder,
     this.listInventoryForSuggestions,
     this.improvementSuggestionsRunner,
   })  : _db = db,
@@ -95,6 +97,9 @@ class InventorySyncController extends ChangeNotifier {
 
   /// Production builder: weapon socket context for perk-grid plugs (DART-052).
   final WeaponSocketContextBuilder? weaponSocketContextBuilder;
+
+  /// Optional catalog lookup builder for class/exotic annotation in suggestions.
+  final Future<Map<int, CatalogItem>> Function()? catalogByHashBuilder;
 
   /// Optional inventory loader for post-sync suggestions (tests inject).
   final Future<List<InventoryItemRecord>> Function(int userId)?
@@ -304,7 +309,18 @@ class InventorySyncController extends ChangeNotifier {
         final loader = listInventoryForSuggestions ??
             ((uid) => listInventoryItems(_db, uid));
         final items = await loader(userId);
-        final candidates = candidatesFromInventory(items: items);
+        Map<int, CatalogItem>? catalogByHash;
+        if (catalogByHashBuilder != null) {
+          try {
+            catalogByHash = await catalogByHashBuilder!();
+          } catch (_) {
+            catalogByHash = null;
+          }
+        }
+        final candidates = candidatesFromInventory(
+          items: items,
+          catalogByHash: catalogByHash,
+        );
         suggestions = await buildImprovementSuggestions(
           _db,
           userId,
