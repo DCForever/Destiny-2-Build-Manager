@@ -406,6 +406,54 @@ void main() {
       expect(links, hasLength(2));
     });
 
+    test(
+      'AUDIT-20261231-BUG-19 preserves required=true when an earlier duplicate link is soft',
+      () {
+        const softFirst = Synergy(
+          id: '1',
+          name: 'Soft Synergy',
+          type: SynergyType('element'),
+          subType: 'Arc',
+          links: [
+            SynergyLink(
+              id: 'l-soft',
+              synergyId: '1',
+              kind: SynergyLinkKind.weapon,
+              displayName: 'Gun',
+              itemHash: 42,
+              required: false,
+            ),
+          ],
+        );
+        const requiredSecond = Synergy(
+          id: '2',
+          name: 'Required Synergy',
+          type: SynergyType('element'),
+          subType: 'Arc',
+          links: [
+            SynergyLink(
+              id: 'l-req',
+              synergyId: '2',
+              kind: SynergyLinkKind.weapon,
+              displayName: 'Gun',
+              itemHash: 42,
+              required: true,
+            ),
+          ],
+        );
+
+        final links = aggregateLinksForDesignation([softFirst, requiredSecond]);
+        expect(links, hasLength(1));
+        expect(links.single.required, isTrue);
+
+        // Reverse order must also keep required=true.
+        final reversed =
+            aggregateLinksForDesignation([requiredSecond, softFirst]);
+        expect(reversed, hasLength(1));
+        expect(reversed.single.required, isTrue);
+      },
+    );
+
     test('impliedElementForVerb Jolt → Arc via expand', () {
       final expanded = expandDesignationsWithImpliedElements([
         const SynergyTypeDesignation(

@@ -127,7 +127,7 @@ List<SynergyTypeDesignation> expandDesignationsWithImpliedElements(
 
 /// Aggregate links from all library records matching a designation (deduped).
 List<SynergyLink> aggregateLinksForDesignation(Iterable<Synergy> matches) {
-  final seen = <String>{};
+  final indexByKey = <String, int>{};
   final links = <SynergyLink>[];
   for (final synergy in matches) {
     for (final link in synergy.links) {
@@ -142,8 +142,14 @@ List<SynergyLink> aggregateLinksForDesignation(Iterable<Synergy> matches) {
         link.bonusPieces ?? '',
         link.bonusName ?? '',
       ].join('|');
-      if (seen.contains(key)) continue;
-      seen.add(key);
+      final existingIdx = indexByKey[key];
+      if (existingIdx != null) {
+        if (!links[existingIdx].required && link.required) {
+          links[existingIdx] = link;
+        }
+        continue;
+      }
+      indexByKey[key] = links.length;
       links.add(link);
     }
   }
