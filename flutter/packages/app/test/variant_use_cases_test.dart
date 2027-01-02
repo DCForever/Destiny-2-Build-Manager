@@ -395,5 +395,299 @@ void main() {
       expect(atts, hasLength(1));
       expect(atts.single.setId, 'w-partial');
     });
+
+    test(
+      'AUDIT-20261231-BUG-18 rolls back variant fields when prepareAttachments throws',
+      () async {
+        final ctx = await seedBuild();
+        // Create an under-minimum weapon set (1 item; BR-ATT-006 requires >=2).
+        await createUserSet(
+          db,
+          ctx.userId,
+          const CreateSetCommand(
+            id: 'w-under-min',
+            name: 'Under Min',
+            type: SetType.weapon,
+          ),
+          now: clock,
+        );
+        await upsertUserSetItem(
+          db,
+          ctx.userId,
+          'w-under-min',
+          const UpsertSetItemCommand(
+            id: 'w-um-1',
+            slot: 'primary',
+            itemHash: 333,
+            itemName: 'Only Primary',
+          ),
+          now: clock,
+        );
+
+        final alt = await createUserVariant(
+          db,
+          ctx.userId,
+          ctx.buildId,
+          const CreateVariantCommand(
+            id: 'v-rollback',
+            name: 'Original Name',
+            notes: 'Original Notes',
+          ),
+          now: clock,
+        );
+        expect(alt, isNotNull);
+
+        await expectLater(
+          () => updateUserVariant(
+            db,
+            ctx.userId,
+            ctx.buildId,
+            'v-rollback',
+            const UpdateVariantCommand(
+              name: 'Leaked Name',
+              setNotes: true,
+              notes: 'Leaked Notes',
+              attachments: [
+                SetAttachmentInput(
+                  setId: 'w-under-min',
+                  mode: AttachmentMode.live,
+                ),
+              ],
+            ),
+            now: clock,
+          ),
+          throwsA(
+            isA<UseCaseException>().having(
+              (e) => e.code,
+              'code',
+              UseCaseErrorCode.setMinItems,
+            ),
+          ),
+        );
+
+        final after = await getVariant(db, ctx.buildId, 'v-rollback');
+        expect(after!.name, 'Original Name');
+        expect(after.notes, 'Original Notes');
+      },
+    );
+
+    test(
+      'AUDIT-20261231-BUG-18 default variant kit and artifact edits enforce Gate 1 and Gate 2 with rollback',
+      () async {
+        final ctx = await seedBuild();
+
+        // Seed full valid weapons, armor, and mod sets for a complete default variant.
+        await createUserSet(
+          db,
+          ctx.userId,
+          const CreateSetCommand(id: 'w-full', name: 'Weapons', type: SetType.weapon),
+          now: clock,
+        );
+        for (final entry in [
+          ('primary', 1001),
+          ('special', 1002),
+          ('heavy', 1003),
+        ]) {
+          await upsertUserSetItem(
+            db,
+            ctx.userId,
+            'w-full',
+            UpsertSetItemCommand(
+              id: 'wf-${entry.$1}',
+              slot: entry.$1,
+              itemHash: entry.$2,
+              itemName: 'W ${entry.$1}',
+            ),
+            now: clock,
+          );
+        }
+
+        await createUserSet(
+          db,
+          ctx.userId,
+          const CreateSetCommand(id: 'a-full', name: 'Armor', type: SetType.armor),
+          now: clock,
+        );
+        for (final entry in [
+          ('helmet', 2001),
+          ('arms', 2002),
+          ('chest', 2003),
+          ('legs', 2004),
+          ('class_item', 2005),
+        ]) {
+          await upsertUserSetItem(
+            db,
+            ctx.userId,
+            'a-full',
+            UpsertSetItemCommand(
+              id: 'af-${entry.$1}',
+              slot: entry.$1,
+              itemHash: entry.$2,
+              itemName: 'A ${entry.$1}',
+            ),
+            now: clock,
+          );
+        }
+
+        await createUserSet(
+          db,
+          ctx.userId,
+          const CreateSetCommand(id: 'm-full', name: 'Mods', type: SetType.mod),
+          now: clock,
+        );
+        for (final entry in [
+          ('helmet:1', 3001),
+          ('arms:1', 3002),
+        ]) {
+          await upsertUserSetItem(
+            db,
+            ctx.userId,
+            'm-full',
+            UpsertSetItemCommand(
+              id: 'mf-${entry.$1}',
+              slot: entry.$1,
+              itemHash: entry.$2,
+              itemName: 'M ${entry.$1}',
+              modHashes: [entry.$2],
+            ),
+            now: clock,
+          );
+        }
+
+        // Seed a required artifact synergy link for the build's designation (melee/Base).
+        await createUserSynergy(
+          db,
+          ctx.userId,
+          const CreateSynergyCommand(
+            id: 'syn-req-art',
+            name: 'Required Artifact Perk',
+            type: 'melee',
+            subType: 'Base',
+            links: [
+              SynergyLinkWrite(
+                kind: 'artifact_perk',
+                displayName: 'Required Mod',
+                perkHash: 9001,
+                required: true,
+              ),
+            ],
+          ),
+          now: clock,
+        );
+
+        const completeKit = SubclassKit(
+          aspects: ['Flow State', 'Tempest Strike'],
+          fragments: ['Spark of Focus', 'Spark of Beacons'],
+          superAbility: 'Arc Staff',
+          melee: 'Combination Blow',
+          grenade: 'Skip Grenade',
+        );
+
+        // Initial complete default save passes Gates 1 & 2.
+        await updateUserVariant(
+          db,
+          ctx.userId,
+          ctx.buildId,
+          ctx.defaultVariantId,
+          const UpdateVariantCommand(
+            setSubclassKit: true,
+            subclassKit: completeKit,
+            setArtifact: true,
+            artifactHash: 8000,
+            artifactName: 'Seasonal Artifact',
+            artifactConfig: [9001],
+            attachments: [
+              SetAttachmentInput(setId: 'w-full', mode: AttachmentMode.live),
+              SetAttachmentInput(setId: 'a-full', mode: AttachmentMode.live),
+              SetAttachmentInput(setId: 'm-full', mode: AttachmentMode.live),
+            ],
+          ),
+          now: clock,
+        );
+
+        // Clearing artifact on composed default variant must hit Gate 1 and roll back.
+        await expectLater(
+          () => updateUserVariant(
+            db,
+            ctx.userId,
+            ctx.buildId,
+            ctx.defaultVariantId,
+            const UpdateVariantCommand(
+              setArtifact: true,
+              artifactHash: null,
+              artifactName: null,
+              artifactConfig: [],
+            ),
+            now: clock,
+          ),
+          throwsA(
+            isA<UseCaseException>().having(
+              (e) => e.code,
+              'code',
+              UseCaseErrorCode.defaultVariantIncomplete,
+            ),
+          ),
+        );
+        final afterArtifactFail =
+            await getVariant(db, ctx.buildId, ctx.defaultVariantId);
+        expect(afterArtifactFail!.artifactHash, 8000);
+        expect(afterArtifactFail.artifactConfig, [9001]);
+
+        // Swapping artifactConfig to drop required perk 9001 must hit Gate 2 and roll back.
+        await expectLater(
+          () => updateUserVariant(
+            db,
+            ctx.userId,
+            ctx.buildId,
+            ctx.defaultVariantId,
+            const UpdateVariantCommand(
+              setArtifact: true,
+              artifactHash: 8000,
+              artifactName: 'Seasonal Artifact',
+              artifactConfig: [9002],
+            ),
+            now: clock,
+          ),
+          throwsA(
+            isA<UseCaseException>().having(
+              (e) => e.code,
+              'code',
+              UseCaseErrorCode.requiredLinkUnsatisfied,
+            ),
+          ),
+        );
+        final afterGate2Fail =
+            await getVariant(db, ctx.buildId, ctx.defaultVariantId);
+        expect(afterGate2Fail!.artifactConfig, [9001]);
+
+        // Removing super/grenade/aspects on composed default variant must hit Gate 1 and roll back.
+        await expectLater(
+          () => updateUserVariant(
+            db,
+            ctx.userId,
+            ctx.buildId,
+            ctx.defaultVariantId,
+            const UpdateVariantCommand(
+              setSubclassKit: true,
+              subclassKit: SubclassKit(aspects: ['Flow State']),
+            ),
+            now: clock,
+          ),
+          throwsA(
+            isA<UseCaseException>().having(
+              (e) => e.code,
+              'code',
+              UseCaseErrorCode.defaultVariantIncomplete,
+            ),
+          ),
+        );
+        final afterKitFail =
+            await getVariant(db, ctx.buildId, ctx.defaultVariantId);
+        expect(
+          subclassKitFromJson(afterKitFail!.subclassKit).aspects,
+          ['Flow State', 'Tempest Strike'],
+        );
+      },
+    );
   });
 }

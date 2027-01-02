@@ -357,13 +357,23 @@ Future<VariantRecord?> updateUserVariant(
   final existing = await getVariant(db, buildId, variantId);
   if (existing == null) return null;
 
+  final existingAttachments = await listAttachments(db, variantId);
+
   // Equipment save re-runs full gate order with rollback.
-  // Kit-only edits: hard-check legality first (DBR-SUB-004); not identity.
-  final equipmentAffecting =
-      input.attachments != null || input.setExoticWeapon;
+  // Kit-only edits on an unattached default variant stay incremental
+  // (DBR-SUB-004); once a default variant has attachments, kit/artifact edits
+  // also re-run Gate 1 (completeness) and Gate 2 (required links).
+  final defaultKitOrArtifactEdit = existing.isDefault &&
+      existingAttachments.isNotEmpty &&
+      (input.setSubclassKit ||
+          input.setArtifact ||
+          input.artifactConfig != null);
+  final equipmentAffecting = input.attachments != null ||
+      input.setExoticWeapon ||
+      defaultKitOrArtifactEdit;
 
   final previousAttachments =
-      equipmentAffecting ? await listAttachments(db, variantId) : null;
+      equipmentAffecting ? existingAttachments : null;
   final previousSnapshot = equipmentAffecting
       ? (
           name: existing.name,
@@ -490,20 +500,19 @@ Future<VariantRecord?> updateUserVariant(
     now: ts,
   );
 
-  if (input.attachments != null) {
-    await prepareAttachments(
-      db,
-      userId,
-      variantId,
-      input.attachments!,
-      now: () => ts,
-    );
-  }
-
   if (equipmentAffecting &&
       previousAttachments != null &&
       previousSnapshot != null) {
     try {
+      if (input.attachments != null) {
+        await prepareAttachments(
+          db,
+          userId,
+          variantId,
+          input.attachments!,
+          now: () => ts,
+        );
+      }
       await validateVariantSave(
         db,
         userId,
