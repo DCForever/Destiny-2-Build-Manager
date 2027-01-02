@@ -1,4 +1,6 @@
 import 'package:destiny2_manifest/destiny2_manifest.dart';
+import 'package:destiny2_manifest/src/extractors/common.dart';
+import 'package:destiny2_manifest/src/raw/raw_types.dart';
 import 'package:test/test.dart';
 
 import 'fixtures/raw_tables.dart';
@@ -157,5 +159,54 @@ void main() {
       expect(tuning.statModifiers['Class'], 5);
       expect(tuning.statModifiers['Melee'], -5);
     });
+  });
+
+  group('AUDIT-20261231-BUG-31 zero-hash socket handling', () {
+    test(
+      'socketPlugHashes keeps singleInitialItemHash when reusablePlugSetHash is 0 and ignores singleInitialItemHash == 0',
+      () {
+        final withZeroReusable = RawSocketEntry(
+          socketTypeHash: 1,
+          reusablePlugSetHash: 0,
+          singleInitialItemHash: 7777,
+          randomizedPlugSetHash: 0,
+        );
+        final r1 = socketPlugHashes(withZeroReusable, const {});
+        expect(r1.curated, [7777]);
+        expect(r1.randomized, isEmpty);
+
+        final withZeroInitial = RawSocketEntry(
+          socketTypeHash: 1,
+          singleInitialItemHash: 0,
+        );
+        final r2 = socketPlugHashes(withZeroInitial, const {});
+        expect(r2.curated, isEmpty);
+        expect(r2.randomized, isEmpty);
+      },
+    );
+
+    test(
+      'isExcludedPerkSocket excludes empty zero-hash sockets so weapon perk columns do not shift',
+      () {
+        final emptyZeroSocket = RawSocketEntry(
+          socketTypeHash: 1,
+          singleInitialItemHash: 0,
+          reusablePlugSetHash: 0,
+          randomizedPlugSetHash: 0,
+        );
+        expect(isExcludedPerkSocket(emptyZeroSocket, const {}), isTrue);
+
+        final populatedRandomizedOnly = RawSocketEntry(
+          socketTypeHash: 1,
+          singleInitialItemHash: 0,
+          reusablePlugSetHash: 0,
+          randomizedPlugSetHash: 9001,
+        );
+        expect(
+          isExcludedPerkSocket(populatedRandomizedOnly, const {}),
+          isFalse,
+        );
+      },
+    );
   });
 }

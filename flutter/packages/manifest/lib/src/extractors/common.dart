@@ -162,10 +162,12 @@ List<Hash> plugSetHashes(int? plugSetHash, RawTable plugSets) {
   RawTable plugSets,
 ) {
   final curated = <Hash>[];
-  if (socket.reusablePlugSetHash != null) {
-    curated.addAll(plugSetHashes(socket.reusablePlugSetHash, plugSets));
-  } else if (socket.singleInitialItemHash != null) {
-    curated.add(socket.singleInitialItemHash!);
+  final reusableHash = socket.reusablePlugSetHash;
+  final initialHash = socket.singleInitialItemHash;
+  if (reusableHash != null && reusableHash != 0) {
+    curated.addAll(plugSetHashes(reusableHash, plugSets));
+  } else if (initialHash != null && initialHash != 0) {
+    curated.add(initialHash);
   }
   final randomized = plugSetHashes(socket.randomizedPlugSetHash, plugSets);
   return (
@@ -176,7 +178,7 @@ List<Hash> plugSetHashes(int? plugSetHash, RawTable plugSets) {
 
 bool isOriginSocket(RawSocketEntry socket, RawTable itemTable) {
   final h = socket.singleInitialItemHash;
-  if (h == null) return false;
+  if (h == null || h == 0) return false;
   final plug = RawInventoryItem.tryParse(getRaw(itemTable, h));
   final cat = plug?.plug?['plugCategoryIdentifier'] as String? ?? '';
   return cat.contains('origins');
@@ -192,9 +194,10 @@ final _excludedCatPatterns = <RegExp>[
 
 bool isExcludedPerkSocket(RawSocketEntry socket, RawTable itemTable) {
   final h = socket.singleInitialItemHash;
-  if (h == null) {
-    return socket.randomizedPlugSetHash == null &&
-        socket.reusablePlugSetHash == null;
+  if (h == null || h == 0) {
+    final rand = socket.randomizedPlugSetHash;
+    final reusable = socket.reusablePlugSetHash;
+    return (rand == null || rand == 0) && (reusable == null || reusable == 0);
   }
   final plug = RawInventoryItem.tryParse(getRaw(itemTable, h));
   final cat = plug?.plug?['plugCategoryIdentifier'] as String? ?? '';
