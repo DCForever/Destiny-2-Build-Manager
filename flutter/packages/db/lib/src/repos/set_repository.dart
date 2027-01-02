@@ -90,25 +90,27 @@ Future<SetRecord> createSetRecord(
   String? optimizerConstraints,
   String? linkedModSetId,
   required String now,
-}) async {
-  await db.into(db.sets).insert(
-        SetsCompanion.insert(
-          id: id,
-          userId: userId,
-          name: name,
-          type: type,
-          optimizerConstraints: Value(optimizerConstraints),
-          linkedModSetId: Value(linkedModSetId),
-          createdAt: now,
-          updatedAt: now,
-        ),
-      );
-  for (final tagId in tagIds) {
-    await db
-        .into(db.setTags)
-        .insert(SetTagsCompanion.insert(setId: id, tagId: tagId));
-  }
-  return (await getSet(db, userId, id))!;
+}) {
+  return db.transaction(() async {
+    await db.into(db.sets).insert(
+          SetsCompanion.insert(
+            id: id,
+            userId: userId,
+            name: name,
+            type: type,
+            optimizerConstraints: Value(optimizerConstraints),
+            linkedModSetId: Value(linkedModSetId),
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+    for (final tagId in tagIds) {
+      await db
+          .into(db.setTags)
+          .insert(SetTagsCompanion.insert(setId: id, tagId: tagId));
+    }
+    return (await getSet(db, userId, id))!;
+  });
 }
 
 Future<SetRecord?> updateSetRecord(
@@ -121,35 +123,37 @@ Future<SetRecord?> updateSetRecord(
   Value<String?> optimizerConstraints = const Value.absent(),
   Value<String?> linkedModSetId = const Value.absent(),
   required String now,
-}) async {
-  final existing = await getSet(db, userId, id);
-  if (existing == null) return null;
+}) {
+  return db.transaction(() async {
+    final existing = await getSet(db, userId, id);
+    if (existing == null) return null;
 
-  await (db.update(db.sets)
-        ..where((t) => t.id.equals(id) & t.userId.equals(userId)))
-      .write(
-    SetsCompanion(
-      name: Value(name ?? existing.name),
-      type: Value(type ?? existing.type),
-      optimizerConstraints: optimizerConstraints.present
-          ? optimizerConstraints
-          : Value(existing.optimizerConstraints),
-      linkedModSetId: linkedModSetId.present
-          ? linkedModSetId
-          : Value(existing.linkedModSetId),
-      updatedAt: Value(now),
-    ),
-  );
+    await (db.update(db.sets)
+          ..where((t) => t.id.equals(id) & t.userId.equals(userId)))
+        .write(
+      SetsCompanion(
+        name: Value(name ?? existing.name),
+        type: Value(type ?? existing.type),
+        optimizerConstraints: optimizerConstraints.present
+            ? optimizerConstraints
+            : Value(existing.optimizerConstraints),
+        linkedModSetId: linkedModSetId.present
+            ? linkedModSetId
+            : Value(existing.linkedModSetId),
+        updatedAt: Value(now),
+      ),
+    );
 
-  if (tagIds != null) {
-    await (db.delete(db.setTags)..where((t) => t.setId.equals(id))).go();
-    for (final tagId in tagIds) {
-      await db
-          .into(db.setTags)
-          .insert(SetTagsCompanion.insert(setId: id, tagId: tagId));
+    if (tagIds != null) {
+      await (db.delete(db.setTags)..where((t) => t.setId.equals(id))).go();
+      for (final tagId in tagIds) {
+        await db
+            .into(db.setTags)
+            .insert(SetTagsCompanion.insert(setId: id, tagId: tagId));
+      }
     }
-  }
-  return getSet(db, userId, id);
+    return getSet(db, userId, id);
+  });
 }
 
 /// Delete set if not attached. Throws [SetInUseException] when attachments exist.

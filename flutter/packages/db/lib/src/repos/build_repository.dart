@@ -187,38 +187,40 @@ Future<BuildRecord> createBuildRecord(
   String? originalBackupName,
   String? notes,
   required String now,
-}) async {
-  await db.into(db.builds).insert(
-        BuildsCompanion.insert(
-          id: id,
-          userId: userId,
-          name: name,
-          className: className,
-          subclass: encodeJsonValue(subclass ?? const <String, Object?>{}),
-          exoticArmorHash: Value(exoticArmorHash),
-          exoticArmorName: Value(exoticArmorName),
-          exoticWeaponHash: Value(exoticWeaponHash),
-          exoticWeaponName: Value(exoticWeaponName),
-          pinnedSuper: Value(pinnedSuper),
-          softStatTargets: Value(encodeSoftStatTargetsJson(softStatTargets)),
-          origin: Value(origin),
-          backupId: Value(backupId),
-          backupCreatedAt: Value(backupCreatedAt),
-          sourceCharacterId: Value(sourceCharacterId),
-          wornLoadoutJson: Value(wornLoadoutJson),
-          originalBackupName: Value(originalBackupName),
-          notes: Value(notes),
-          createdAt: now,
-          updatedAt: now,
-        ),
-      );
-  for (final tagId in tagIds) {
-    await db.into(db.buildTags).insert(
-          BuildTagsCompanion.insert(buildId: id, tagId: tagId),
+}) {
+  return db.transaction(() async {
+    await db.into(db.builds).insert(
+          BuildsCompanion.insert(
+            id: id,
+            userId: userId,
+            name: name,
+            className: className,
+            subclass: encodeJsonValue(subclass ?? const <String, Object?>{}),
+            exoticArmorHash: Value(exoticArmorHash),
+            exoticArmorName: Value(exoticArmorName),
+            exoticWeaponHash: Value(exoticWeaponHash),
+            exoticWeaponName: Value(exoticWeaponName),
+            pinnedSuper: Value(pinnedSuper),
+            softStatTargets: Value(encodeSoftStatTargetsJson(softStatTargets)),
+            origin: Value(origin),
+            backupId: Value(backupId),
+            backupCreatedAt: Value(backupCreatedAt),
+            sourceCharacterId: Value(sourceCharacterId),
+            wornLoadoutJson: Value(wornLoadoutJson),
+            originalBackupName: Value(originalBackupName),
+            notes: Value(notes),
+            createdAt: now,
+            updatedAt: now,
+          ),
         );
-  }
-  await _insertSynergyTypes(db, id, synergyTypes, now);
-  return (await getBuild(db, userId, id))!;
+    for (final tagId in tagIds) {
+      await db.into(db.buildTags).insert(
+            BuildTagsCompanion.insert(buildId: id, tagId: tagId),
+          );
+    }
+    await _insertSynergyTypes(db, id, synergyTypes, now);
+    return (await getBuild(db, userId, id))!;
+  });
 }
 
 /// Patch a build; returns null if missing.
@@ -242,57 +244,59 @@ Future<BuildRecord?> updateBuildRecord(
   List<SynergyTypeDesignationRecord>? synergyTypes,
   Value<String?> notes = const Value.absent(),
   required String now,
-}) async {
-  final existing = await getBuild(db, userId, id);
-  if (existing == null) return null;
+}) {
+  return db.transaction(() async {
+    final existing = await getBuild(db, userId, id);
+    if (existing == null) return null;
 
-  await (db.update(db.builds)
-        ..where((t) => t.id.equals(id) & t.userId.equals(userId)))
-      .write(
-    BuildsCompanion(
-      name: Value(name ?? existing.name),
-      className: Value(className ?? existing.className),
-      subclass: Value(encodeJsonValue(subclass ?? existing.subclass)),
-      exoticArmorHash: exoticArmorHash.present
-          ? exoticArmorHash
-          : Value(existing.exoticArmorHash),
-      exoticArmorName: exoticArmorName.present
-          ? exoticArmorName
-          : Value(existing.exoticArmorName),
-      exoticWeaponHash: exoticWeaponHash.present
-          ? exoticWeaponHash
-          : Value(existing.exoticWeaponHash),
-      exoticWeaponName: exoticWeaponName.present
-          ? exoticWeaponName
-          : Value(existing.exoticWeaponName),
-      pinnedSuper:
-          pinnedSuper.present ? pinnedSuper : Value(existing.pinnedSuper),
-      softStatTargets: Value(
-        encodeSoftStatTargetsJson(
-          softStatTargets ?? existing.softStatTargets,
+    await (db.update(db.builds)
+          ..where((t) => t.id.equals(id) & t.userId.equals(userId)))
+        .write(
+      BuildsCompanion(
+        name: Value(name ?? existing.name),
+        className: Value(className ?? existing.className),
+        subclass: Value(encodeJsonValue(subclass ?? existing.subclass)),
+        exoticArmorHash: exoticArmorHash.present
+            ? exoticArmorHash
+            : Value(existing.exoticArmorHash),
+        exoticArmorName: exoticArmorName.present
+            ? exoticArmorName
+            : Value(existing.exoticArmorName),
+        exoticWeaponHash: exoticWeaponHash.present
+            ? exoticWeaponHash
+            : Value(existing.exoticWeaponHash),
+        exoticWeaponName: exoticWeaponName.present
+            ? exoticWeaponName
+            : Value(existing.exoticWeaponName),
+        pinnedSuper:
+            pinnedSuper.present ? pinnedSuper : Value(existing.pinnedSuper),
+        softStatTargets: Value(
+          encodeSoftStatTargetsJson(
+            softStatTargets ?? existing.softStatTargets,
+          ),
         ),
+        notes: notes.present ? notes : Value(existing.notes),
+        updatedAt: Value(now),
       ),
-      notes: notes.present ? notes : Value(existing.notes),
-      updatedAt: Value(now),
-    ),
-  );
+    );
 
-  if (tagIds != null) {
-    await (db.delete(db.buildTags)..where((t) => t.buildId.equals(id))).go();
-    for (final tagId in tagIds) {
-      await db.into(db.buildTags).insert(
-            BuildTagsCompanion.insert(buildId: id, tagId: tagId),
-          );
+    if (tagIds != null) {
+      await (db.delete(db.buildTags)..where((t) => t.buildId.equals(id))).go();
+      for (final tagId in tagIds) {
+        await db.into(db.buildTags).insert(
+              BuildTagsCompanion.insert(buildId: id, tagId: tagId),
+            );
+      }
     }
-  }
-  if (synergyTypes != null) {
-    await (db.delete(db.buildSynergyTypes)
-          ..where((t) => t.buildId.equals(id)))
-        .go();
-    await _insertSynergyTypes(db, id, synergyTypes, now);
-  }
+    if (synergyTypes != null) {
+      await (db.delete(db.buildSynergyTypes)
+            ..where((t) => t.buildId.equals(id)))
+          .go();
+      await _insertSynergyTypes(db, id, synergyTypes, now);
+    }
 
-  return getBuild(db, userId, id);
+    return getBuild(db, userId, id);
+  });
 }
 
 /// Delete build (cascades variants/attachments/tags). Returns true if deleted.

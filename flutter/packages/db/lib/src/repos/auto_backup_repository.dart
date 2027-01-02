@@ -62,41 +62,43 @@ Future<BuildRecord> insertAutoBackupBuild(
   int userId,
   AutoBackupInsert backup, {
   required String now,
-}) async {
-  final existing = await getBuildByBackupId(db, backup.backupId);
-  if (existing != null) return existing;
+}) {
+  return db.transaction(() async {
+    final existing = await getBuildByBackupId(db, backup.backupId);
+    if (existing != null) return existing;
 
-  final buildId = autoBackupBuildId(backup.backupId);
-  final created = await createBuildRecord(
-    db,
-    userId,
-    id: buildId,
-    name: backup.name,
-    className: backup.className,
-    subclass: backup.subclass ?? const <String, Object?>{},
-    exoticArmorHash: backup.exoticArmorHash,
-    exoticArmorName: backup.exoticArmorName,
-    exoticWeaponHash: backup.exoticWeaponHash,
-    exoticWeaponName: backup.exoticWeaponName,
-    origin: kBuildOriginAutoBackup,
-    backupId: backup.backupId,
-    backupCreatedAt: backup.createdAt,
-    sourceCharacterId: backup.sourceCharacterId,
-    wornLoadoutJson: backup.wornLoadoutJson,
-    originalBackupName: backup.name,
-    notes: null,
-    now: now,
-  );
-  await createVariantRecord(
-    db,
-    id: '$buildId-default',
-    buildId: buildId,
-    name: 'Default',
-    isDefault: true,
-    notes: null,
-    now: backup.createdAt.isNotEmpty ? backup.createdAt : now,
-  );
-  return created;
+    final buildId = autoBackupBuildId(backup.backupId);
+    final created = await createBuildRecord(
+      db,
+      userId,
+      id: buildId,
+      name: backup.name,
+      className: backup.className,
+      subclass: backup.subclass ?? const <String, Object?>{},
+      exoticArmorHash: backup.exoticArmorHash,
+      exoticArmorName: backup.exoticArmorName,
+      exoticWeaponHash: backup.exoticWeaponHash,
+      exoticWeaponName: backup.exoticWeaponName,
+      origin: kBuildOriginAutoBackup,
+      backupId: backup.backupId,
+      backupCreatedAt: backup.createdAt,
+      sourceCharacterId: backup.sourceCharacterId,
+      wornLoadoutJson: backup.wornLoadoutJson,
+      originalBackupName: backup.name,
+      notes: null,
+      now: now,
+    );
+    await createVariantRecord(
+      db,
+      id: '$buildId-default',
+      buildId: buildId,
+      name: 'Default',
+      isDefault: true,
+      notes: null,
+      now: backup.createdAt.isNotEmpty ? backup.createdAt : now,
+    );
+    return created;
+  });
 }
 
 /// Result of a one-time JSON → DB import attempt.

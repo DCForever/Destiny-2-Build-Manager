@@ -172,39 +172,42 @@ Future<List<AttachmentRecord>> replaceAttachments(
   String variantId,
   List<AttachmentWrite> attachments,
   String now,
-) async {
-  await (db.delete(db.variantSetAttachments)
-        ..where((t) => t.variantId.equals(variantId)))
-      .go();
+) {
+  return db.transaction(() async {
+    await (db.delete(db.variantSetAttachments)
+          ..where((t) => t.variantId.equals(variantId)))
+        .go();
 
-  final usedIds = <String>{
-    for (final a in attachments)
-      if (a.id != null && a.id!.isNotEmpty) a.id!,
-  };
-  var nextIndex = 0;
-  String allocateId() {
-    String candidate;
-    do {
-      candidate = '$variantId-att-${nextIndex++}';
-    } while (usedIds.contains(candidate));
-    usedIds.add(candidate);
-    return candidate;
-  }
+    final usedIds = <String>{
+      for (final a in attachments)
+        if (a.id != null && a.id!.isNotEmpty) a.id!,
+    };
+    var nextIndex = 0;
+    String allocateId() {
+      String candidate;
+      do {
+        candidate = '$variantId-att-${nextIndex++}';
+      } while (usedIds.contains(candidate));
+      usedIds.add(candidate);
+      return candidate;
+    }
 
-  for (final a in attachments) {
-    final id = (a.id != null && a.id!.isNotEmpty) ? a.id! : allocateId();
-    await db.into(db.variantSetAttachments).insert(
-          VariantSetAttachmentsCompanion.insert(
-            id: id,
-            variantId: variantId,
-            setId: a.setId,
-            mode: a.mode,
-            snapshotConfigs: Value(encodeSnapshotConfigsJson(a.snapshotConfigs)),
-            attachedAt: now,
-          ),
-        );
-  }
-  return listAttachments(db, variantId);
+    for (final a in attachments) {
+      final id = (a.id != null && a.id!.isNotEmpty) ? a.id! : allocateId();
+      await db.into(db.variantSetAttachments).insert(
+            VariantSetAttachmentsCompanion.insert(
+              id: id,
+              variantId: variantId,
+              setId: a.setId,
+              mode: a.mode,
+              snapshotConfigs:
+                  Value(encodeSnapshotConfigsJson(a.snapshotConfigs)),
+              attachedAt: now,
+            ),
+          );
+    }
+    return listAttachments(db, variantId);
+  });
 }
 
 /// Input for [replaceAttachments].

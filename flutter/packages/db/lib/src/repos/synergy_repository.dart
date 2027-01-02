@@ -117,9 +117,23 @@ Future<void> _insertLinks(
   String synergyId,
   List<SynergyLinkInput> links,
 ) async {
-  var i = 0;
+  final usedIds = <String>{
+    for (final l in links)
+      if (l.id != null && l.id!.isNotEmpty) l.id!,
+  };
+  var nextIndex = 0;
+  String allocateId() {
+    String candidate;
+    do {
+      candidate = '$synergyId-link-${nextIndex++}';
+    } while (usedIds.contains(candidate));
+    usedIds.add(candidate);
+    return candidate;
+  }
+
   for (final link in links) {
-    final linkId = link.id ?? '${synergyId}-link-${i++}';
+    final linkId =
+        (link.id != null && link.id!.isNotEmpty) ? link.id! : allocateId();
     await db.into(db.synergyLinks).insert(
           SynergyLinksCompanion.insert(
             id: linkId,
@@ -179,21 +193,23 @@ Future<SynergyWithLinks> createSynergyRecord(
   String description = '',
   List<SynergyLinkInput> links = const [],
   required String now,
-}) async {
-  await db.into(db.synergies).insert(
-        SynergiesCompanion.insert(
-          id: id,
-          userId: userId,
-          name: name,
-          type: type,
-          subType: Value(subType),
-          description: Value(description),
-          createdAt: now,
-          updatedAt: now,
-        ),
-      );
-  await _insertLinks(db, id, links);
-  return (await getSynergy(db, userId, id))!;
+}) {
+  return db.transaction(() async {
+    await db.into(db.synergies).insert(
+          SynergiesCompanion.insert(
+            id: id,
+            userId: userId,
+            name: name,
+            type: type,
+            subType: Value(subType),
+            description: Value(description),
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+    await _insertLinks(db, id, links);
+    return (await getSynergy(db, userId, id))!;
+  });
 }
 
 Future<SynergyWithLinks?> updateSynergyRecord(
@@ -206,28 +222,30 @@ Future<SynergyWithLinks?> updateSynergyRecord(
   String? description,
   List<SynergyLinkInput>? links,
   required String now,
-}) async {
-  final existing = await getSynergy(db, userId, id);
-  if (existing == null) return null;
+}) {
+  return db.transaction(() async {
+    final existing = await getSynergy(db, userId, id);
+    if (existing == null) return null;
 
-  await (db.update(db.synergies)
-        ..where((t) => t.id.equals(id) & t.userId.equals(userId)))
-      .write(
-    SynergiesCompanion(
-      name: Value(name ?? existing.name),
-      type: Value(type ?? existing.type),
-      subType: subType.present ? subType : Value(existing.subType),
-      description: Value(description ?? existing.description),
-      updatedAt: Value(now),
-    ),
-  );
+    await (db.update(db.synergies)
+          ..where((t) => t.id.equals(id) & t.userId.equals(userId)))
+        .write(
+      SynergiesCompanion(
+        name: Value(name ?? existing.name),
+        type: Value(type ?? existing.type),
+        subType: subType.present ? subType : Value(existing.subType),
+        description: Value(description ?? existing.description),
+        updatedAt: Value(now),
+      ),
+    );
 
-  if (links != null) {
-    await (db.delete(db.synergyLinks)..where((t) => t.synergyId.equals(id)))
-        .go();
-    await _insertLinks(db, id, links);
-  }
-  return getSynergy(db, userId, id);
+    if (links != null) {
+      await (db.delete(db.synergyLinks)..where((t) => t.synergyId.equals(id)))
+          .go();
+      await _insertLinks(db, id, links);
+    }
+    return getSynergy(db, userId, id);
+  });
 }
 
 Future<bool> deleteSynergyRecord(

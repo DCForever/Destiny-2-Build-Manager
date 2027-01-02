@@ -546,4 +546,256 @@ void main() {
       expect(encodeSoftStatTargetsJson(null), '{}');
     });
   });
+
+  group('AUDIT-20261231-BUG-29 transactionality, link PKs, and upsertSetItemRecord',
+      () {
+    test('replaceAttachments rolls back delete when reinsert fails', () async {
+      final userId = await seedUser();
+      await createBuildRecord(
+        db,
+        userId,
+        id: 'b-tx',
+        name: 'Build Tx',
+        className: 'Warlock',
+        now: now,
+      );
+      await createSetRecord(
+        db,
+        userId,
+        id: 's-tx',
+        name: 'Set Tx',
+        type: 'weapon',
+        now: now,
+      );
+      await createVariantRecord(
+        db,
+        id: 'v-tx',
+        buildId: 'b-tx',
+        name: 'Default',
+        now: now,
+      );
+      await replaceAttachments(
+        db,
+        'v-tx',
+        const [AttachmentWrite(id: 'att-keep', setId: 's-tx', mode: 'live')],
+        now,
+      );
+
+      // Reinsert references missing set -> FK error must roll back delete.
+      await expectLater(
+        replaceAttachments(
+          db,
+          'v-tx',
+          const [AttachmentWrite(setId: 'missing-set', mode: 'live')],
+          later,
+        ),
+        throwsA(anything),
+      );
+
+      final remaining = await listAttachments(db, 'v-tx');
+      expect(remaining, hasLength(1));
+      expect(remaining.single.setId, 's-tx');
+    });
+
+    test(
+      'updateSynergyRecord avoids link PK collision with explicit sibling IDs and rolls back on failure',
+      () async {
+        final userId = await seedUser();
+        await createSynergyRecord(
+          db,
+          userId,
+          id: 'syn-tx',
+          name: 'Original',
+          type: 'melee',
+          links: const [
+            SynergyLinkInput(
+              id: 'syn-tx-link-0',
+              kind: 'weapon',
+              displayName: 'Gun A',
+              itemHash: 100,
+            ),
+          ],
+          now: now,
+        );
+
+        // Auto-allocated link before explicit sibling 'syn-tx-link-0' must not collide.
+        final updated = await updateSynergyRecord(
+          db,
+          userId,
+          'syn-tx',
+          name: 'Updated',
+          links: const [
+            SynergyLinkInput(
+              kind: 'weapon',
+              displayName: 'Gun B',
+              itemHash: 200,
+            ),
+            SynergyLinkInput(
+              id: 'syn-tx-link-0',
+              kind: 'weapon',
+              displayName: 'Gun A',
+              itemHash: 100,
+            ),
+          ],
+          now: later,
+        );
+        expect(updated, isNotNull);
+        expect(updated!.links, hasLength(2));
+        expect(
+          updated.links.map((l) => l.id).toSet(),
+          {'syn-tx-link-0', 'syn-tx-link-1'},
+        );
+
+        // Duplicate explicit link IDs must fail and roll back both delete and name update.
+        await expectLater(
+          updateSynergyRecord(
+            db,
+            userId,
+            'syn-tx',
+            name: 'Should Roll Back',
+            links: const [
+              SynergyLinkInput(
+                id: 'dup-id',
+                kind: 'weapon',
+                displayName: 'X',
+                itemHash: 1,
+              ),
+              SynergyLinkInput(
+                id: 'dup-id',
+                kind: 'weapon',
+                displayName: 'Y',
+                itemHash: 2,
+              ),
+            ],
+            now: later,
+          ),
+          throwsA(anything),
+        );
+
+        final afterFail = await getSynergy(db, userId, 'syn-tx');
+        expect(afterFail!.name, 'Updated');
+        expect(afterFail.links, hasLength(2));
+      },
+    );
+
+    test(
+      'updateBuildRecord and updateSetRecord roll back tag deletes on reinsert failure',
+      () async {
+        final userId = await seedUser();
+        await createBuildRecord(
+          db,
+          userId,
+          id: 'b-tag-tx',
+          name: 'Build Original',
+          className: 'Hunter',
+          tagIds: const ['tag-keep'],
+          now: now,
+        );
+        await expectLater(
+          updateBuildRecord(
+            db,
+            userId,
+            'b-tag-tx',
+            name: 'Build Leaked',
+            tagIds: const ['dup', 'dup'],
+            now: later,
+          ),
+          throwsA(anything),
+        );
+        final buildAfter = await getBuild(db, userId, 'b-tag-tx');
+        expect(buildAfter!.name, 'Build Original');
+        expect(buildAfter.tagIds, ['tag-keep']);
+
+        await createSetRecord(
+          db,
+          userId,
+          id: 's-tag-tx',
+          name: 'Set Original',
+          type: 'armor',
+          tagIds: const ['tag-keep'],
+          now: now,
+        );
+        await expectLater(
+          updateSetRecord(
+            db,
+            userId,
+            's-tag-tx',
+            name: 'Set Leaked',
+            tagIds: const ['dup', 'dup'],
+            now: later,
+          ),
+          throwsA(anything),
+        );
+        final setAfter = await getSet(db, userId, 's-tag-tx');
+        expect(setAfter!.name, 'Set Original');
+        expect(setAfter.tagIds, ['tag-keep']);
+      },
+    );
+
+    test(
+      'upsertSetItemRecord handles duplicate active slot rows and rolls back on insert failure',
+      () async {
+        final userId = await seedUser();
+        await createSetRecord(
+          db,
+          userId,
+          id: 's-dup-slot',
+          name: 'Dup Slot Armor',
+          type: 'armor',
+          now: now,
+        );
+        // Simulate 2 active rows sharing (set_id, slot).
+        await db.into(db.setItems).insert(
+              SetItemsCompanion.insert(
+                id: 'si-dup-1',
+                setId: 's-dup-slot',
+                slot: 'helmet',
+                itemHash: 11,
+                itemName: 'Helm 1',
+              ),
+            );
+        await db.into(db.setItems).insert(
+              SetItemsCompanion.insert(
+                id: 'si-dup-2',
+                setId: 's-dup-slot',
+                slot: 'helmet',
+                itemHash: 12,
+                itemName: 'Helm 2',
+              ),
+            );
+
+        // Must not throw StateError: Too many elements; soft-removes both and inserts new.
+        final inserted = await upsertSetItemRecord(
+          db,
+          id: 'si-new',
+          setId: 's-dup-slot',
+          slot: 'helmet',
+          itemHash: 13,
+          itemName: 'Helm 3',
+          replaceExisting: true,
+          now: later,
+        );
+        expect(inserted.id, 'si-new');
+        final active = await listActiveSetItems(db, 's-dup-slot');
+        expect(active.map((e) => e.id).toList(), ['si-new']);
+
+        // Inserting with colliding PK 'si-new' must roll back soft-removal of 'si-new'.
+        await expectLater(
+          upsertSetItemRecord(
+            db,
+            id: 'si-new',
+            setId: 's-dup-slot',
+            slot: 'helmet',
+            itemHash: 14,
+            itemName: 'Helm Collide',
+            replaceExisting: true,
+            now: later,
+          ),
+          throwsA(anything),
+        );
+        final stillActive = await listActiveSetItems(db, 's-dup-slot');
+        expect(stillActive.map((e) => e.id).toList(), ['si-new']);
+      },
+    );
+  });
 }
