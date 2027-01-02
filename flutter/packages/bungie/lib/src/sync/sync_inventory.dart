@@ -172,16 +172,42 @@ Future<SyncInventoryResult> _performSync({
     for (final item in parsed.items)
       if (needsEquipmentBucketResolution(item.bucketHash)) item.itemHash,
   ];
-  final lookup = await resolveEquipmentBucketLookup(
-    transferHashes: transferHashes,
-    equipmentBucketLookup: equipmentBucketLookup,
-    equipmentBucketLookupBuilder: equipmentBucketLookupBuilder,
-  );
+  final Map<int, int> lookup;
+  try {
+    lookup = await resolveEquipmentBucketLookup(
+      transferHashes: transferHashes,
+      equipmentBucketLookup: equipmentBucketLookup,
+      equipmentBucketLookupBuilder: equipmentBucketLookupBuilder,
+      rethrowOnError: true,
+    );
+  } catch (_) {
+    throw IncompleteInventorySyncError(
+      'Inventory sync aborted: equipment bucket lookup failed; prior rows retained',
+    );
+  }
 
   final resolved = resolveTransferContainerBuckets(
     parsed.items,
     lookup,
   );
+
+  // Fail closed after transfer resolution too: never wipe prior inventory or
+  // prior vault/postmaster gear if bucket lookup dropped everything.
+  if (resolved.items.isEmpty) {
+    final priorRows = await listInventoryItems(db, userId);
+    if (priorRows.isNotEmpty) {
+      throw IncompleteInventorySyncError(
+        'Inventory sync aborted: empty inventory after transfer bucket resolution; prior rows retained',
+      );
+    }
+  } else if (transferHashes.isNotEmpty && resolved.resolvedFromTransfer == 0) {
+    final priorRows = await listInventoryItems(db, userId);
+    if (priorRows.any((r) => r.location == 'vault')) {
+      throw IncompleteInventorySyncError(
+        'Inventory sync aborted: transfer container bucket lookup resolved 0 items while prior vault rows exist; prior rows retained',
+      );
+    }
+  }
 
   // Unique hashes only — inventory can repeat plugs across copies.
   final plugHashes = <int>{
@@ -254,6 +280,7 @@ Future<Map<int, int>> resolveEquipmentBucketLookup({
   required List<int> transferHashes,
   Map<int, int>? equipmentBucketLookup,
   EquipmentBucketLookupBuilder? equipmentBucketLookupBuilder,
+  bool rethrowOnError = false,
 }) async {
   final merged = <int, int>{};
   if (equipmentBucketLookupBuilder != null && transferHashes.isNotEmpty) {
@@ -277,6 +304,7 @@ Future<Map<int, int>> resolveEquipmentBucketLookup({
         }
       }
     } catch (_) {
+      if (rethrowOnError) rethrow;
       // Soft: vault resolution may drop items; sync still writes rest.
     }
   }

@@ -253,5 +253,119 @@ void main() {
       expect(listed.single.itemHash, 4242);
       expect(listed.single.power, 1820);
     });
+
+    test(
+      'AUDIT-20261231-BUG-26 throwing equipmentBucketLookupBuilder aborts sync and retains prior vault rows',
+      () async {
+        final userId = await seedUser();
+        final client = _FakeProfileClient(
+          items: const [
+            RawInventoryItem(
+              instanceId: 'equipped-1',
+              itemHash: 101,
+              bucketHash: 1498876634,
+              location: 'equipped',
+              characterId: 'char-1',
+              power: 1810,
+            ),
+            RawInventoryItem(
+              instanceId: 'vault-1',
+              itemHash: 555,
+              bucketHash: 138197802,
+              location: 'vault',
+              power: 1800,
+            ),
+          ],
+        );
+
+        final first = await syncUserInventory(
+          db: db,
+          userId: userId,
+          accessToken: tok,
+          profileClient: client,
+          equipmentBucketLookup: const {555: 1498876634},
+          now: now,
+          lock: lock,
+        );
+        expect(first.itemCount, 2);
+
+        await expectLater(
+          syncUserInventory(
+            db: db,
+            userId: userId,
+            accessToken: tok,
+            profileClient: client,
+            equipmentBucketLookupBuilder: (_) async =>
+                throw StateError('manifest missing / OOM'),
+            now: later,
+            lock: lock,
+          ),
+          throwsA(isA<IncompleteInventorySyncError>()),
+        );
+
+        final after = await listInventoryItems(db, userId);
+        expect(
+          after.map((e) => e.instanceId).toSet(),
+          {'equipped-1', 'vault-1'},
+        );
+      },
+    );
+
+    test(
+      'AUDIT-20261231-BUG-26 empty transfer lookup after prior vault rows aborts instead of wiping vault',
+      () async {
+        final userId = await seedUser();
+        final client = _FakeProfileClient(
+          items: const [
+            RawInventoryItem(
+              instanceId: 'equipped-1',
+              itemHash: 101,
+              bucketHash: 1498876634,
+              location: 'equipped',
+              characterId: 'char-1',
+              power: 1810,
+            ),
+            RawInventoryItem(
+              instanceId: 'vault-1',
+              itemHash: 555,
+              bucketHash: 138197802,
+              location: 'vault',
+              power: 1800,
+            ),
+          ],
+        );
+
+        final first = await syncUserInventory(
+          db: db,
+          userId: userId,
+          accessToken: tok,
+          profileClient: client,
+          equipmentBucketLookup: const {555: 1498876634},
+          now: now,
+          lock: lock,
+        );
+        expect(first.itemCount, 2);
+
+        // Lookup returns empty map (e.g. manifest not yet built): must not wipe vault.
+        await expectLater(
+          syncUserInventory(
+            db: db,
+            userId: userId,
+            accessToken: tok,
+            profileClient: client,
+            equipmentBucketLookupBuilder: (_) async => const {},
+            now: later,
+            lock: lock,
+          ),
+          throwsA(isA<IncompleteInventorySyncError>()),
+        );
+
+        final after = await listInventoryItems(db, userId);
+        expect(
+          after.map((e) => e.instanceId).toSet(),
+          {'equipped-1', 'vault-1'},
+        );
+      },
+    );
   });
 }
