@@ -201,16 +201,14 @@ class BungieManifestService {
 
   /// Existing raw table files count as present only when they parse as a JSON
   /// object — truncated or corrupt files are re-fetched.
+  ///
+  /// Uses a zero-allocation structural scanner so checking ~190 MB tables like
+  /// DestinyInventoryItemDefinition does not materialize a second object graph.
   Future<bool> _rawTableFileIsValid(String path) async {
     if (!await text_file.textFileExists(path)) return false;
     final content = await text_file.readTextFile(path);
     if (content == null) return false;
-    try {
-      final parsed = jsonDecode(content);
-      return parsed is Map;
-    } catch (_) {
-      return false;
-    }
+    return isValidJsonObjectText(content);
   }
 
   Future<void> downloadTable(
@@ -237,14 +235,13 @@ class BungieManifestService {
       );
     }
 
-    final parsed = jsonDecode(response.body);
-    if (parsed is! Map) {
+    if (!isValidJsonObjectText(response.body)) {
       throw ManifestServiceException(
         'Downloaded $table is not a valid JSON object',
       );
     }
 
-    await text_file.writeTextFile(destination, jsonEncode(parsed));
+    await text_file.writeTextFile(destination, response.body);
   }
 }
 
@@ -283,4 +280,244 @@ ManifestMetadata parseManifestResponse(Object? json) {
   }
 
   return ManifestMetadata(version: version, tablePaths: tablePaths);
+}
+
+const int _kJsonContainerObject = 0;
+const int _kJsonContainerArray = 1;
+const int _kJsonExpectObjKeyOrEnd = 0;
+const int _kJsonExpectObjKey = 1;
+const int _kJsonExpectArrValOrEnd = 2;
+const int _kJsonExpectValue = 3;
+const int _kJsonExpectAfterValue = 4;
+
+bool _isJsonHexDigit(int c) =>
+    (c >= 0x30 && c <= 0x39) ||
+    (c >= 0x41 && c <= 0x46) ||
+    (c >= 0x61 && c <= 0x66);
+
+/// Validates RFC 8259 JSON object syntax in O(nesting depth) memory without
+/// allocating Dart maps, lists, or strings.
+bool isValidJsonObjectText(String s) {
+  final n = s.length;
+  var i = 0;
+
+  void skipWs() {
+    while (i < n) {
+      final c = s.codeUnitAt(i);
+      if (c == 0x20 || c == 0x09 || c == 0x0A || c == 0x0D) {
+        i++;
+      } else {
+        break;
+      }
+    }
+  }
+
+  bool scanString() {
+    if (i >= n || s.codeUnitAt(i) != 0x22) return false;
+    i++;
+    while (i < n) {
+      final c = s.codeUnitAt(i++);
+      if (c == 0x22) return true;
+      if (c < 0x20) return false;
+      if (c == 0x5C) {
+        if (i >= n) return false;
+        final esc = s.codeUnitAt(i++);
+        switch (esc) {
+          case 0x22:
+          case 0x5C:
+          case 0x2F:
+          case 0x62:
+          case 0x66:
+          case 0x6E:
+          case 0x72:
+          case 0x74:
+            continue;
+          case 0x75:
+            if (i + 4 > n) return false;
+            if (!_isJsonHexDigit(s.codeUnitAt(i)) ||
+                !_isJsonHexDigit(s.codeUnitAt(i + 1)) ||
+                !_isJsonHexDigit(s.codeUnitAt(i + 2)) ||
+                !_isJsonHexDigit(s.codeUnitAt(i + 3))) {
+              return false;
+            }
+            i += 4;
+            continue;
+          default:
+            return false;
+        }
+      }
+    }
+    return false;
+  }
+
+  bool scanNumber() {
+    if (i < n && s.codeUnitAt(i) == 0x2D) i++;
+    if (i >= n) return false;
+    final first = s.codeUnitAt(i);
+    if (first == 0x30) {
+      i++;
+    } else if (first >= 0x31 && first <= 0x39) {
+      i++;
+      while (i < n) {
+        final d = s.codeUnitAt(i);
+        if (d >= 0x30 && d <= 0x39) {
+          i++;
+        } else {
+          break;
+        }
+      }
+    } else {
+      return false;
+    }
+    if (i < n && s.codeUnitAt(i) == 0x2E) {
+      i++;
+      if (i >= n) return false;
+      final d0 = s.codeUnitAt(i);
+      if (d0 < 0x30 || d0 > 0x39) return false;
+      i++;
+      while (i < n) {
+        final d = s.codeUnitAt(i);
+        if (d >= 0x30 && d <= 0x39) {
+          i++;
+        } else {
+          break;
+        }
+      }
+    }
+    if (i < n) {
+      final e = s.codeUnitAt(i);
+      if (e == 0x65 || e == 0x45) {
+        i++;
+        if (i < n) {
+          final sign = s.codeUnitAt(i);
+          if (sign == 0x2B || sign == 0x2D) i++;
+        }
+        if (i >= n) return false;
+        final d0 = s.codeUnitAt(i);
+        if (d0 < 0x30 || d0 > 0x39) return false;
+        i++;
+        while (i < n) {
+          final d = s.codeUnitAt(i);
+          if (d >= 0x30 && d <= 0x39) {
+            i++;
+          } else {
+            break;
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  bool scanLiteral(String lit) {
+    final len = lit.length;
+    if (i + len > n) return false;
+    for (var j = 0; j < len; j++) {
+      if (s.codeUnitAt(i + j) != lit.codeUnitAt(j)) return false;
+    }
+    i += len;
+    return true;
+  }
+
+  skipWs();
+  if (i >= n || s.codeUnitAt(i) != 0x7B) return false;
+  i++;
+
+  final stack = <int>[_kJsonContainerObject];
+  var expect = _kJsonExpectObjKeyOrEnd;
+
+  while (true) {
+    skipWs();
+    if (expect == _kJsonExpectAfterValue) {
+      if (stack.isEmpty) break;
+      if (i >= n) return false;
+      final c = s.codeUnitAt(i);
+      final top = stack.last;
+      if (top == _kJsonContainerObject) {
+        if (c == 0x2C) {
+          i++;
+          expect = _kJsonExpectObjKey;
+        } else if (c == 0x7D) {
+          i++;
+          stack.removeLast();
+        } else {
+          return false;
+        }
+      } else {
+        if (c == 0x2C) {
+          i++;
+          expect = _kJsonExpectValue;
+        } else if (c == 0x5D) {
+          i++;
+          stack.removeLast();
+        } else {
+          return false;
+        }
+      }
+      continue;
+    }
+
+    if (i >= n) return false;
+    final c = s.codeUnitAt(i);
+
+    if (expect == _kJsonExpectObjKeyOrEnd) {
+      if (c == 0x7D) {
+        i++;
+        stack.removeLast();
+        expect = _kJsonExpectAfterValue;
+        continue;
+      }
+      if (!scanString()) return false;
+      skipWs();
+      if (i >= n || s.codeUnitAt(i) != 0x3A) return false;
+      i++;
+      expect = _kJsonExpectValue;
+      continue;
+    }
+
+    if (expect == _kJsonExpectObjKey) {
+      if (!scanString()) return false;
+      skipWs();
+      if (i >= n || s.codeUnitAt(i) != 0x3A) return false;
+      i++;
+      expect = _kJsonExpectValue;
+      continue;
+    }
+
+    if (expect == _kJsonExpectArrValOrEnd && c == 0x5D) {
+      i++;
+      stack.removeLast();
+      expect = _kJsonExpectAfterValue;
+      continue;
+    }
+
+    // Expect a JSON value.
+    if (c == 0x7B) {
+      i++;
+      stack.add(_kJsonContainerObject);
+      expect = _kJsonExpectObjKeyOrEnd;
+    } else if (c == 0x5B) {
+      i++;
+      stack.add(_kJsonContainerArray);
+      expect = _kJsonExpectArrValOrEnd;
+    } else if (c == 0x22) {
+      if (!scanString()) return false;
+      expect = _kJsonExpectAfterValue;
+    } else if (c == 0x74) {
+      if (!scanLiteral('true')) return false;
+      expect = _kJsonExpectAfterValue;
+    } else if (c == 0x66) {
+      if (!scanLiteral('false')) return false;
+      expect = _kJsonExpectAfterValue;
+    } else if (c == 0x6E) {
+      if (!scanLiteral('null')) return false;
+      expect = _kJsonExpectAfterValue;
+    } else {
+      if (!scanNumber()) return false;
+      expect = _kJsonExpectAfterValue;
+    }
+  }
+
+  skipWs();
+  return i == n;
 }

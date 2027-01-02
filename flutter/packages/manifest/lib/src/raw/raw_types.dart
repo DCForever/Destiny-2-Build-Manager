@@ -1,5 +1,8 @@
 // Minimal structural views over raw Bungie JSON maps.
 
+Map<String, dynamic> _asStringMap(Map<Object?, Object?> raw) =>
+    raw is Map<String, dynamic> ? raw : Map<String, dynamic>.from(raw);
+
 class RawDisplayProperties {
   RawDisplayProperties(this.name, this.description, this.icon);
 
@@ -9,11 +12,10 @@ class RawDisplayProperties {
 
   static RawDisplayProperties? from(Object? raw) {
     if (raw is! Map) return null;
-    final m = Map<String, dynamic>.from(raw);
     return RawDisplayProperties(
-      m['name'] as String? ?? '',
-      m['description'] as String? ?? '',
-      m['icon'] as String?,
+      raw['name'] as String? ?? '',
+      raw['description'] as String? ?? '',
+      raw['icon'] as String?,
     );
   }
 }
@@ -38,12 +40,11 @@ class RawSocketEntry {
 
   static RawSocketEntry? from(Object? raw) {
     if (raw is! Map) return null;
-    final m = Map<String, dynamic>.from(raw);
     return RawSocketEntry(
-      socketTypeHash: (m['socketTypeHash'] as num?)?.toInt(),
-      singleInitialItemHash: (m['singleInitialItemHash'] as num?)?.toInt(),
-      reusablePlugSetHash: (m['reusablePlugSetHash'] as num?)?.toInt(),
-      randomizedPlugSetHash: (m['randomizedPlugSetHash'] as num?)?.toInt(),
+      socketTypeHash: (raw['socketTypeHash'] as num?)?.toInt(),
+      singleInitialItemHash: (raw['singleInitialItemHash'] as num?)?.toInt(),
+      reusablePlugSetHash: (raw['reusablePlugSetHash'] as num?)?.toInt(),
+      randomizedPlugSetHash: (raw['randomizedPlugSetHash'] as num?)?.toInt(),
     );
   }
 }
@@ -56,12 +57,11 @@ class RawSocketCategory {
 
   static RawSocketCategory? from(Object? raw) {
     if (raw is! Map) return null;
-    final m = Map<String, dynamic>.from(raw);
-    final indexes = (m['socketIndexes'] as List? ?? const [])
+    final indexes = (raw['socketIndexes'] as List? ?? const [])
         .map((e) => (e as num).toInt())
         .toList();
     return RawSocketCategory(
-      (m['socketCategoryHash'] as num?)?.toInt() ?? 0,
+      (raw['socketCategoryHash'] as num?)?.toInt() ?? 0,
       indexes,
     );
   }
@@ -80,11 +80,10 @@ class RawInvestmentStat {
 
   static RawInvestmentStat? from(Object? raw) {
     if (raw is! Map) return null;
-    final m = Map<String, dynamic>.from(raw);
     return RawInvestmentStat(
-      statTypeHash: (m['statTypeHash'] as num?)?.toInt() ?? 0,
-      value: (m['value'] as num?)?.toInt() ?? 0,
-      isConditionallyActive: m['isConditionallyActive'] as bool? ?? false,
+      statTypeHash: (raw['statTypeHash'] as num?)?.toInt() ?? 0,
+      value: (raw['value'] as num?)?.toInt() ?? 0,
+      isConditionallyActive: raw['isConditionallyActive'] as bool? ?? false,
     );
   }
 }
@@ -110,22 +109,22 @@ class RawInventoryItem {
 
   Map<String, dynamic>? get inventory {
     final v = raw['inventory'];
-    return v is Map ? Map<String, dynamic>.from(v) : null;
+    return v is Map ? _asStringMap(v) : null;
   }
 
   Map<String, dynamic>? get equippingBlock {
     final v = raw['equippingBlock'];
-    return v is Map ? Map<String, dynamic>.from(v) : null;
+    return v is Map ? _asStringMap(v) : null;
   }
 
   Map<String, dynamic>? get plug {
     final v = raw['plug'];
-    return v is Map ? Map<String, dynamic>.from(v) : null;
+    return v is Map ? _asStringMap(v) : null;
   }
 
   Map<String, dynamic>? get sockets {
     final v = raw['sockets'];
-    return v is Map ? Map<String, dynamic>.from(v) : null;
+    return v is Map ? _asStringMap(v) : null;
   }
 
   List<RawInvestmentStat> get investmentStats {
@@ -142,7 +141,7 @@ class RawInventoryItem {
     if (list is! List) return const [];
     final out = <Map<String, dynamic>>[];
     for (final e in list) {
-      if (e is Map) out.add(Map<String, dynamic>.from(e));
+      if (e is Map) out.add(_asStringMap(e));
     }
     return out;
   }
@@ -152,7 +151,7 @@ class RawInventoryItem {
     if (list is! List) return const [];
     final out = <Map<String, dynamic>>[];
     for (final e in list) {
-      if (e is Map) out.add(Map<String, dynamic>.from(e));
+      if (e is Map) out.add(_asStringMap(e));
     }
     return out;
   }
@@ -176,10 +175,9 @@ class RawInventoryItem {
 
   static RawInventoryItem? tryParse(Object? raw) {
     if (raw is! Map) return null;
-    final m = Map<String, dynamic>.from(raw);
-    if (m['hash'] is! num) return null;
-    if (m['displayProperties'] is! Map) return null;
-    return RawInventoryItem(m);
+    if (raw['hash'] is! num) return null;
+    if (raw['displayProperties'] is! Map) return null;
+    return RawInventoryItem(_asStringMap(raw));
   }
 }
 
@@ -189,8 +187,7 @@ class RawPlugSet {
 
   static RawPlugSet? tryParse(Object? raw) {
     if (raw is! Map) return null;
-    final m = Map<String, dynamic>.from(raw);
-    final list = m['reusablePlugItems'];
+    final list = raw['reusablePlugItems'];
     final items = <RawPlugEntry>[];
     if (list is List) {
       for (final e in list) {
@@ -210,10 +207,9 @@ class RawSandboxPerk {
 
   static RawSandboxPerk? tryParse(Object? raw) {
     if (raw is! Map) return null;
-    final m = Map<String, dynamic>.from(raw);
-    final dp = RawDisplayProperties.from(m['displayProperties']);
+    final dp = RawDisplayProperties.from(raw['displayProperties']);
     if (dp == null) return null;
-    return RawSandboxPerk((m['hash'] as num?)?.toInt() ?? 0, dp);
+    return RawSandboxPerk((raw['hash'] as num?)?.toInt() ?? 0, dp);
   }
 }
 
@@ -224,10 +220,9 @@ class RawDamageType {
 
   static RawDamageType? tryParse(Object? raw) {
     if (raw is! Map) return null;
-    final m = Map<String, dynamic>.from(raw);
-    final dp = RawDisplayProperties.from(m['displayProperties']);
+    final dp = RawDisplayProperties.from(raw['displayProperties']);
     if (dp == null) return null;
-    return RawDamageType((m['hash'] as num?)?.toInt() ?? 0, dp);
+    return RawDamageType((raw['hash'] as num?)?.toInt() ?? 0, dp);
   }
 }
 
@@ -238,10 +233,9 @@ class RawEquipmentSlot {
 
   static RawEquipmentSlot? tryParse(Object? raw) {
     if (raw is! Map) return null;
-    final m = Map<String, dynamic>.from(raw);
-    final dp = RawDisplayProperties.from(m['displayProperties']);
+    final dp = RawDisplayProperties.from(raw['displayProperties']);
     if (dp == null) return null;
-    return RawEquipmentSlot((m['hash'] as num?)?.toInt() ?? 0, dp);
+    return RawEquipmentSlot((raw['hash'] as num?)?.toInt() ?? 0, dp);
   }
 }
 
@@ -252,9 +246,8 @@ class RawStatDef {
 
   static RawStatDef? tryParse(Object? raw) {
     if (raw is! Map) return null;
-    final m = Map<String, dynamic>.from(raw);
-    final dp = RawDisplayProperties.from(m['displayProperties']);
+    final dp = RawDisplayProperties.from(raw['displayProperties']);
     if (dp == null) return null;
-    return RawStatDef((m['hash'] as num?)?.toInt() ?? 0, dp);
+    return RawStatDef((raw['hash'] as num?)?.toInt() ?? 0, dp);
   }
 }

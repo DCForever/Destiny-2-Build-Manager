@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:destiny2_manifest/destiny2_manifest.dart';
+import 'package:destiny2_manifest/src/raw/raw_types.dart';
 import 'package:destiny2_storage/destiny2_storage.dart';
 import 'package:test/test.dart';
 
@@ -325,6 +326,105 @@ void main() {
       expect(computeIsStale('v1', null), isFalse);
       expect(computeIsStale('v1', 'v1'), isFalse);
       expect(computeIsStale('v1', 'v2'), isTrue);
+    });
+  });
+
+  group('AUDIT-20261231-BUG-08 manifest memory amplification', () {
+    test('downloadTable writes raw body verbatim without jsonEncode re-serialization', () async {
+      const prettyBody = '{\n  "123" : { "hash" : 123, "ok" : true }\n}';
+      final table = downloadRawTables.first;
+      final service = BungieManifestService(
+        storageRoot: root,
+        apiKey: 'k',
+        tablesToDownload: [table],
+        httpGet: (Uri uri, {Map<String, String>? headers}) async {
+          if (uri.toString().contains('/Platform/Destiny2/Manifest')) {
+            return ManifestHttpResponse(
+              statusCode: 200,
+              body: jsonEncode(buildManifestResponse(testVersion, tables: [table])),
+            );
+          }
+          return const ManifestHttpResponse(statusCode: 200, body: prettyBody);
+        },
+      );
+
+      await service.ensureCurrent();
+      final saved = await File(root.rawTablePath(testVersion, table)).readAsString();
+      expect(
+        saved,
+        prettyBody,
+        reason: 'downloadTable must write response.body directly instead of jsonEncode(parsed)',
+      );
+    });
+
+    test('downloadTable still rejects non-object and malformed JSON payloads', () async {
+      final table = downloadRawTables.first;
+      for (final bad in const ['[]', '"str"', '123', '{truncated', '{"a": 1,}', '{"a": 1} extra']) {
+        final service = BungieManifestService(
+          storageRoot: root,
+          apiKey: 'k',
+          tablesToDownload: [table],
+          httpGet: (Uri uri, {Map<String, String>? headers}) async {
+            if (uri.toString().contains('/Platform/Destiny2/Manifest')) {
+              return ManifestHttpResponse(
+                statusCode: 200,
+                body: jsonEncode(buildManifestResponse(testVersion, tables: [table])),
+              );
+            }
+            return ManifestHttpResponse(statusCode: 200, body: bad);
+          },
+        );
+
+        await expectLater(
+          service.ensureCurrent(forceFullDownload: true),
+          throwsA(isA<ManifestServiceException>()),
+          reason: 'payload "$bad" must be rejected',
+        );
+      }
+    });
+
+    test('RawInventoryItem reuses Map<String, dynamic> sub-maps without cloning', () {
+      final invMap = <String, dynamic>{'tierType': 6};
+      final equipMap = <String, dynamic>{'equipmentSlotTypeHash': 1};
+      final plugMap = <String, dynamic>{'plugCategoryIdentifier': 'intrinsics'};
+      final socketsMap = <String, dynamic>{'socketEntries': <dynamic>[], 'socketCategories': <dynamic>[]};
+      final perkMap = <String, dynamic>{'perkHash': 10};
+      final tipMap = <String, dynamic>{'displayString': 'tip'};
+      final rawMap = <String, dynamic>{
+        'hash': 42,
+        'displayProperties': <String, dynamic>{'name': 'Test', 'description': ''},
+        'inventory': invMap,
+        'equippingBlock': equipMap,
+        'plug': plugMap,
+        'sockets': socketsMap,
+        'perks': <dynamic>[perkMap],
+        'tooltipNotifications': <dynamic>[tipMap],
+      };
+
+      final item = RawInventoryItem.tryParse(rawMap)!;
+      expect(identical(item.raw, rawMap), isTrue);
+      expect(identical(item.inventory, invMap), isTrue);
+      expect(identical(item.equippingBlock, equipMap), isTrue);
+      expect(identical(item.plug, plugMap), isTrue);
+      expect(identical(item.sockets, socketsMap), isTrue);
+      expect(identical(item.perks.single, perkMap), isTrue);
+      expect(identical(item.tooltipNotifications.single, tipMap), isTrue);
+    });
+
+    test('isolate_rebuild_io and http_client_io avoid unconditional full-table copies', () {
+      final isolateSrc =
+          File('lib/src/isolate_rebuild_io.dart').readAsStringSync();
+      expect(
+        isolateSrc,
+        contains('if (parsed is Map<String, dynamic>) return parsed;'),
+        reason: 'isolate_rebuild_io must avoid Map.from copy on Map<String, dynamic>',
+      );
+      final httpSrc = File('lib/src/http_client_io.dart').readAsStringSync();
+      expect(
+        httpSrc,
+        isNot(contains('Uint8List.fromList(builder.takeBytes())')),
+        reason: 'http_client_io must not duplicate builder.takeBytes() Uint8List',
+      );
     });
   });
 }

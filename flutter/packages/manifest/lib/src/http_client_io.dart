@@ -17,7 +17,7 @@ ManifestHttpGet createUtf8ManifestHttpGet({Object? client}) {
     await for (final chunk in response) {
       builder.add(chunk);
     }
-    final bytes = Uint8List.fromList(builder.takeBytes());
+    final bytes = builder.takeBytes();
     return ManifestHttpResponse(
       statusCode: response.statusCode,
       body: utf8.decode(bytes),
