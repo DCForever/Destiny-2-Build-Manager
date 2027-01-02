@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 /** Seeded-failure fixtures for scripts/ci/check-orphan-goldens*.mjs */
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +8,7 @@ import {
   collectGoldenRefsFromSource,
   findOrphanGoldenPngs,
   findOrphanGoldens,
+  listGoldenPngsFromGit,
 } from "../../scripts/ci/check-orphan-goldens-lib.mjs";
 import { runOrphanGoldens } from "../../scripts/ci/check-orphan-goldens.mjs";
 
@@ -129,4 +131,36 @@ ok("unreadable test file fails closed", () => {
     }
   }
   if (!threw) throw new Error("unreadable test file must fail closed");
+});
+
+ok("AUDIT-20261231-BUG-03: listGoldenPngsFromGit handles shell metacharacters in rootDir without shell", () => {
+  const base = mkdtempSync(join(tmpdir(), "orphan-meta-"));
+  const dir = join(base, "repo & $(echo pwned)");
+  const runGit = (args) =>
+    execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+  try {
+    mkdirSync(
+      join(dir, "flutter/apps/windows_host/test/goldens/new_ui"),
+      { recursive: true },
+    );
+    writeFileSync(
+      join(dir, "flutter/apps/windows_host/test/goldens/new_ui/sample.png"),
+      "png",
+    );
+    runGit(["init"]);
+    runGit(["config", "user.email", "ci@test.local"]);
+    runGit(["config", "user.name", "ci-test"]);
+    runGit(["add", "-A"]);
+    runGit(["commit", "-m", "add golden"]);
+    const pngs = listGoldenPngsFromGit(dir);
+    if (
+      !pngs.includes(
+        "flutter/apps/windows_host/test/goldens/new_ui/sample.png",
+      )
+    ) {
+      throw new Error(`expected tracked golden PNG, got ${JSON.stringify(pngs)}`);
+    }
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
 });

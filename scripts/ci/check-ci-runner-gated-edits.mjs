@@ -4,7 +4,7 @@
  * Allowlist detail via base/head blob compare (-U-independent).
  * Self-tests: test/ci/check-ci-runner-gated-edits.self-test.mjs
  */
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
@@ -30,19 +30,19 @@ function parseAllPaths(nameStatus) {
   return [...new Set(allPaths)];
 }
 
-function blobAllowlistAdds(base, allPaths, sh) {
+function blobAllowlistAdds(base, allPaths, runGit) {
   const findings = [];
   for (const path of allPaths) {
     if (!isScriptsCiPath(path)) continue;
     let baseSrc = "";
     let headSrc = "";
     try {
-      baseSrc = sh(`git show ${base}:${path} 2>/dev/null`);
+      baseSrc = runGit(["show", `${base}:${path}`], { quietStderr: true });
     } catch {
       baseSrc = "";
     }
     try {
-      headSrc = sh(`git show HEAD:${path} 2>/dev/null`);
+      headSrc = runGit(["show", `HEAD:${path}`], { quietStderr: true });
     } catch {
       continue;
     }
@@ -54,21 +54,17 @@ function blobAllowlistAdds(base, allPaths, sh) {
 export function main(opts = {}) {
   const preferred =
     opts.preferredBase || process.argv[2] || process.env.BASE_REF || "origin/main";
-  const sh =
-    opts.sh ||
-    ((c) =>
-      execSync(c, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim());
-  // Prefer injected git; else adapt opts.sh (self-tests); else real git.
-  const git =
-    opts.git ||
-    ((args) => {
-      const cmdline = `git ${args.join(" ")}`;
-      if (opts.sh) return opts.sh(cmdline);
-      return execSync(
-        `git ${args.map((a) => JSON.stringify(a)).join(" ")}`,
-        { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
-      ).trim();
-    });
+  // Prefer injected git; else adapt opts.sh (self-tests); else direct argv git (no shell).
+  const runGit = (args, { quietStderr = false } = {}) => {
+    if (opts.git) return opts.git(args);
+    if (opts.sh) return opts.sh(`git ${args.join(" ")}`);
+    return execFileSync("git", args, {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      stdio: quietStderr ? ["ignore", "pipe", "ignore"] : ["ignore", "pipe", "pipe"],
+    }).trim();
+  };
+  const git = (args) => runGit(args);
   // Same fail-closed merge-base rule as measure-size-risk / weakened-tests.
   const resolved = resolveSizeRiskBase(git, preferred, "HEAD");
   if (!resolved.ok) {
@@ -82,21 +78,17 @@ export function main(opts = {}) {
     process.exit(1);
   }
   const base = resolved.base;
-  const nameStatus = sh(`git diff --name-status ${base}...HEAD`);
+  const nameStatus = runGit(["diff", "--name-status", `${base}...HEAD`]);
   const allPaths = parseAllPaths(nameStatus);
   const flags = allPaths.some((p) => isCiGatePath(p)) ? ["ci-runner"] : [];
   // Large context for any remaining hunk-based callers; blob compare is source of truth.
   const scriptPaths = allPaths.filter((p) => isScriptsCiPath(p));
   const patch = scriptPaths.length
-    ? sh(
-        `git diff -U100000 ${base}...HEAD -- ${scriptPaths
-          .map((p) => JSON.stringify(p))
-          .join(" ")}`,
-      )
+    ? runGit(["diff", "-U100000", `${base}...HEAD`, "--", ...scriptPaths])
     : "";
   const allowlistAdds =
-    opts.allowlistAdds || blobAllowlistAdds(base, allPaths, sh);
-  const labels = opts.labels || resolvePrLabels({ sh });
+    opts.allowlistAdds || blobAllowlistAdds(base, allPaths, runGit);
+  const labels = opts.labels || resolvePrLabels();
   const result = analyzeCiRunnerGatedEdits({
     flags: opts.flags || flags,
     allPaths,

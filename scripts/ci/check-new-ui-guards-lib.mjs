@@ -20,7 +20,7 @@
  * - The exemptions control file path itself is skipped from /credential/i
  *   (exact path only — not a prefix; docs must not rely on that skip).
  */
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -322,10 +322,6 @@ export function isFlutterProductionPath(path) {
 export function resolvePrLabels(opts = {}) {
   const env = opts.env || process.env;
   const readFile = opts.readFile || readFileSync;
-  const sh =
-    opts.sh ||
-    ((c) =>
-      execSync(c, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim());
   const labels = new Set();
   if (env.PR_LABELS) {
     for (const s of env.PR_LABELS.split(",")) {
@@ -346,9 +342,17 @@ export function resolvePrLabels(opts = {}) {
     }
   }
   try {
-    const raw = sh(
-      `gh pr view --json labels -q '.labels[].name' 2>/dev/null || true`,
-    );
+    const raw = opts.sh
+      ? opts.sh(`gh pr view --json labels -q '.labels[].name'`)
+      : execFileSync(
+          "gh",
+          ["pr", "view", "--json", "labels", "-q", ".labels[].name"],
+          {
+            encoding: "utf8",
+            maxBuffer: 64 * 1024 * 1024,
+            stdio: ["ignore", "pipe", "ignore"],
+          },
+        ).trim();
     for (const line of raw.split("\n")) {
       const t = line.trim();
       if (t) labels.add(t);
@@ -358,7 +362,13 @@ export function resolvePrLabels(opts = {}) {
   }
   // `[new-ui]` subject marker bootstraps boundary only — never golden-change.
   try {
-    const log = sh("git log --format=%s origin/main..HEAD");
+    const log = opts.sh
+      ? opts.sh("git log --format=%s origin/main..HEAD")
+      : execFileSync("git", ["log", "--format=%s", "origin/main..HEAD"], {
+          encoding: "utf8",
+          maxBuffer: 64 * 1024 * 1024,
+          stdio: ["ignore", "pipe", "ignore"],
+        }).trim();
     if (/\[new-ui\]/i.test(log)) labels.add("new-ui");
   } catch {
     // offline / shallow
@@ -402,16 +412,24 @@ export function parseNameStatus(nameStatus) {
 
 export function resolveChangedPaths({
   preferredBase = process.env.BASE_REF || "origin/main",
-  sh = (c) =>
-    execSync(c, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim(),
+  sh,
+  git,
 } = {}) {
+  const runGit = (args) => {
+    if (git) return git(args);
+    if (sh) return sh(`git ${args.join(" ")}`);
+    return execFileSync("git", args, {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    }).trim();
+  };
   let base;
   try {
-    base = sh(`git merge-base HEAD ${preferredBase}`);
+    base = runGit(["merge-base", "HEAD", preferredBase]);
   } catch {
     base = preferredBase;
   }
-  const nameStatus = sh(`git diff --name-status ${base}...HEAD`);
+  const nameStatus = runGit(["diff", "--name-status", `${base}...HEAD`]);
   const entries = parseNameStatus(nameStatus);
   return {
     base,
@@ -461,8 +479,9 @@ export function findNewUiOnlyViolations(opts = {}) {
   const listFiles =
     opts.listFiles ||
     (() => {
-      const out = execSync(
-        `git -C ${shellQuote(rootDir)} ls-files ${shellQuote(WINDOWS_HOST_LIB_PREFIX)}`,
+      const out = execFileSync(
+        "git",
+        ["-C", rootDir, "ls-files", WINDOWS_HOST_LIB_PREFIX],
         { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
       );
       return out
@@ -532,10 +551,14 @@ export function findGoldenLockViolations(entries, labels) {
  * }} [opts]
  */
 export function findCredentialBanViolations(paths, opts = {}) {
-  const sh =
-    opts.sh ||
-    ((c) =>
-      execSync(c, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim());
+  const runGit = (args) => {
+    if (opts.git) return opts.git(args);
+    if (opts.sh) return opts.sh(`git ${args.join(" ")}`);
+    return execFileSync("git", args, {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    }).trim();
+  };
   const entries = opts.entries || [];
   /** @type {Map<string, { status: string, renameSide?: string }>} */
   const metaByPath = new Map();
@@ -587,7 +610,7 @@ export function findCredentialBanViolations(paths, opts = {}) {
     let headBlob = opts.blobByPath?.[n];
     if (headBlob === undefined) {
       try {
-        headBlob = sh(`git rev-parse ${shellQuote(`HEAD:${n}`)}`);
+        headBlob = runGit(["rev-parse", `HEAD:${n}`]);
       } catch {
         violations.push(n);
         continue;
@@ -607,9 +630,7 @@ export function findCredentialBanViolations(paths, opts = {}) {
         continue;
       }
       try {
-        const patch = sh(
-          `git diff ${shellQuote(base)}...HEAD -- ${shellQuote(n)}`,
-        );
+        const patch = runGit(["diff", `${base}...HEAD`, "--", n]);
         diffText = extractCredentialBanDiffText(patch);
       } catch {
         violations.push(n);

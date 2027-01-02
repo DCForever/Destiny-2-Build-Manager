@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /** Fail-closed fixtures for scripts/ci/check-dim-link-raw-keys.mjs */
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -471,6 +472,102 @@ ok("nonDim shrink: growth fails", () => {
     },
   });
   if (r.ok) throw new Error("expected nonDim growth fail");
+});
+
+ok("AUDIT-20261231-BUG-03: real git shrink gates fail on growth (no 2>/dev/null bypass)", () => {
+  const root = mkdtempSync(join(tmpdir(), "dim-realgit-"));
+  const runGit = (args) =>
+    execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+  try {
+    runGit(["init"]);
+    runGit(["config", "user.email", "ci@test.local"]);
+    runGit(["config", "user.name", "ci-test"]);
+    mkdirSync(join(root, "scripts/ci"), { recursive: true });
+    writeFileSync(
+      join(root, "scripts/ci/dim-link-raw-keys-allowlist.json"),
+      JSON.stringify([
+        {
+          consumer: "a",
+          path: "flutter/a.dart",
+          keys: ["items"],
+          symbol: "aFn",
+          fixPr: "issue-pending",
+        },
+      ]),
+    );
+    writeFileSync(
+      join(root, "scripts/ci/dim-link-non-dim-raw-sources.json"),
+      JSON.stringify([{ path: "flutter/a.dart", reason: "a" }]),
+    );
+    runGit(["add", "-A"]);
+    runGit(["commit", "-m", "base"]);
+
+    // Grow both files on disk vs HEAD.
+    writeFileSync(
+      join(root, "scripts/ci/dim-link-raw-keys-allowlist.json"),
+      JSON.stringify([
+        {
+          consumer: "a",
+          path: "flutter/a.dart",
+          keys: ["items"],
+          symbol: "aFn",
+          fixPr: "issue-pending",
+        },
+        {
+          consumer: "b",
+          path: "flutter/b.dart",
+          keys: ["mods"],
+          symbol: "bFn",
+          fixPr: "issue-pending",
+        },
+      ]),
+    );
+    writeFileSync(
+      join(root, "scripts/ci/dim-link-non-dim-raw-sources.json"),
+      JSON.stringify([
+        { path: "flutter/a.dart", reason: "a" },
+        { path: "flutter/b.dart", reason: "b" },
+      ]),
+    );
+
+    const allow = checkAllowlistOnlyShrinks({
+      repoRoot: root,
+      preferredBase: "HEAD",
+    });
+    if (allow.ok) {
+      throw new Error(
+        `expected allowlist growth to fail against real git HEAD, got ok (${allow.reason})`,
+      );
+    }
+    const nonDim = checkNonDimOnlyShrinks({
+      repoRoot: root,
+      preferredBase: "HEAD",
+    });
+    if (nonDim.ok) {
+      throw new Error(
+        `expected nonDim growth to fail against real git HEAD, got ok (${nonDim.reason})`,
+      );
+    }
+
+    // Shell metacharacters in preferredBase must never execute commands.
+    const sentinel = join(root, "pwned.txt");
+    const payload =
+      process.platform === "win32"
+        ? `HEAD & echo PWNED > "${sentinel}"`
+        : `HEAD; touch "${sentinel}"`;
+    const inj = checkAllowlistOnlyShrinks({
+      repoRoot: root,
+      preferredBase: payload,
+    });
+    if (existsSync(sentinel)) {
+      throw new Error("shell command injection executed via preferredBase");
+    }
+    if (inj.ok) {
+      throw new Error("expected invalid injected preferredBase to fail closed");
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 console.log("check-dim-link-raw-keys.self-test: ok");

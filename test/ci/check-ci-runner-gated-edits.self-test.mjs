@@ -6,9 +6,10 @@
  * Labels: event / PR_LABELS only (no curl/gh drop).
  * Merge-base == HEAD with non-empty diff refuses (same as measure-size-risk).
  */
-import { writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   analyzeCiRunnerGatedEdits,
   buildLongAllowlistAppendDiffOutsideContext,
@@ -276,6 +277,26 @@ ok("ci-runner main refuses merge-base == HEAD with non-empty diff", () => {
     !message.includes("merge-base")
   ) {
     throw new Error(`expected merge-base refuse, got: ${message}`);
+  }
+});
+
+ok("AUDIT-20261231-BUG-03: hardened CI scripts do not invoke execSync or 2>/dev/null", () => {
+  const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "../..");
+  const files = [
+    "scripts/ci/check-ci-runner-gated-edits.mjs",
+    "scripts/ci/measure-size-risk.mjs",
+    "scripts/ci/check-new-ui-guards-lib.mjs",
+    "scripts/ci/check-dim-link-raw-keys.mjs",
+    "scripts/ci/check-orphan-goldens-lib.mjs",
+  ];
+  for (const rel of files) {
+    const src = readFileSync(join(repoRoot, rel), "utf8");
+    if (/\bexecSync\b/.test(src)) {
+      throw new Error(`${rel} still references execSync (shell injection risk)`);
+    }
+    if (src.includes("2>/dev/null")) {
+      throw new Error(`${rel} still contains POSIX-only 2>/dev/null`);
+    }
   }
 });
 

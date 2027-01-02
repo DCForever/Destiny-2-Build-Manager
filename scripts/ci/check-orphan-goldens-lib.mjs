@@ -2,7 +2,7 @@
  * Fail when a committed windows_host golden PNG is not referenced by any
  * matchesGoldenFile / expectGolden call in tests.
  */
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -86,8 +86,9 @@ export function listGoldenPngsFromDisk(rootDir = REPO_ROOT) {
 }
 
 export function listGoldenPngsFromGit(rootDir = REPO_ROOT) {
-  const raw = execSync(
-    `git -C ${JSON.stringify(rootDir)} ls-files ${JSON.stringify(GOLDENS_PREFIX)}`,
+  const raw = execFileSync(
+    "git",
+    ["-C", rootDir, "ls-files", GOLDENS_PREFIX],
     { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
   );
   return raw

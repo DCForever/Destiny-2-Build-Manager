@@ -10,7 +10,7 @@
  * Non-DIM sources: scripts/ci/dim-link-non-dim-raw-sources.json (shrink-only;
  *   must never reference CachedDimLoadout / dimLoadout)
  */
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -416,19 +416,21 @@ export function checkAllowlistOnlyShrinks(opts = {}) {
   const repoRoot = opts.repoRoot;
   const preferredBase =
     opts.preferredBase || process.env.BASE_REF || "origin/main";
-  const sh =
-    opts.sh ||
-    ((c) =>
-      execSync(c, {
-        cwd: repoRoot,
-        encoding: "utf8",
-        maxBuffer: 64 * 1024 * 1024,
-      }).trim());
+  const runGit = (args, { quietStderr = false } = {}) => {
+    if (opts.git) return opts.git(args);
+    if (opts.sh) return opts.sh(`git ${args.join(" ")}`);
+    return execFileSync("git", args, {
+      cwd: repoRoot,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      stdio: quietStderr ? ["ignore", "pipe", "ignore"] : ["ignore", "pipe", "pipe"],
+    }).trim();
+  };
   const headPath = join(repoRoot, ALLOWLIST_REL);
   const head = loadAllowlistFile(headPath);
 
   try {
-    sh(`git rev-parse --verify ${preferredBase}`);
+    runGit(["rev-parse", "--verify", preferredBase], { quietStderr: true });
   } catch {
     return {
       ok: false,
@@ -440,7 +442,9 @@ export function checkAllowlistOnlyShrinks(opts = {}) {
 
   let baseText = "";
   try {
-    baseText = sh(`git show ${preferredBase}:${ALLOWLIST_REL} 2>/dev/null`);
+    baseText = runGit(["show", `${preferredBase}:${ALLOWLIST_REL}`], {
+      quietStderr: true,
+    });
   } catch {
     return {
       ok: true,
@@ -515,18 +519,20 @@ export function checkNonDimOnlyShrinks(opts = {}) {
   const repoRoot = opts.repoRoot;
   const preferredBase =
     opts.preferredBase || process.env.BASE_REF || "origin/main";
-  const sh =
-    opts.sh ||
-    ((c) =>
-      execSync(c, {
-        cwd: repoRoot,
-        encoding: "utf8",
-        maxBuffer: 64 * 1024 * 1024,
-      }).trim());
+  const runGit = (args, { quietStderr = false } = {}) => {
+    if (opts.git) return opts.git(args);
+    if (opts.sh) return opts.sh(`git ${args.join(" ")}`);
+    return execFileSync("git", args, {
+      cwd: repoRoot,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      stdio: quietStderr ? ["ignore", "pipe", "ignore"] : ["ignore", "pipe", "pipe"],
+    }).trim();
+  };
   const head = loadNonDimSourcesFile(join(repoRoot, NON_DIM_REL));
 
   try {
-    sh(`git rev-parse --verify ${preferredBase}`);
+    runGit(["rev-parse", "--verify", preferredBase], { quietStderr: true });
   } catch {
     return {
       ok: false,
@@ -538,7 +544,9 @@ export function checkNonDimOnlyShrinks(opts = {}) {
 
   let baseText = "";
   try {
-    baseText = sh(`git show ${preferredBase}:${NON_DIM_REL} 2>/dev/null`);
+    baseText = runGit(["show", `${preferredBase}:${NON_DIM_REL}`], {
+      quietStderr: true,
+    });
   } catch {
     return {
       ok: true,

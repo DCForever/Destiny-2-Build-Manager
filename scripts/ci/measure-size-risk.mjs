@@ -4,7 +4,7 @@
  * Base: always merge-base(preferred, HEAD) via sizeRiskResolve (fail closed).
  * LOC is informational only; Large is never assigned from LOC/flag count.
  */
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,12 +24,10 @@ import { main as checkOrphanGoldens } from "./check-orphan-goldens.mjs";
 const preferred = process.argv[2] || process.env.BASE_REF || "origin/main";
 // Bundled synergy CSV/JSON diffs exceed Node's default 1 MiB maxBuffer.
 const git = (args) =>
-  execSync(`git ${args.map((a) => JSON.stringify(a)).join(" ")}`, {
+  execFileSync("git", args, {
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
   }).trim();
-const sh = (c) =>
-  execSync(c, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim();
 
 const resolved = resolveSizeRiskBase(git, preferred, "HEAD");
 if (!resolved.ok) {
@@ -48,8 +46,8 @@ if (!resolved.ok) {
 }
 
 const base = resolved.base;
-const nameStatus = sh(`git diff --name-status ${base}...HEAD`);
-const numstat = sh(`git diff --numstat ${base}...HEAD`);
+const nameStatus = git(["diff", "--name-status", `${base}...HEAD`]);
+const numstat = git(["diff", "--numstat", `${base}...HEAD`]);
 const allPaths = [];
 for (const line of nameStatus.split("\n")) {
   if (!line.trim()) continue;
@@ -72,10 +70,10 @@ const contentPaths = [
 ];
 const testPaths = uniquePaths.filter((p) => isTestPath(p));
 const prodPatch = contentPaths.length
-  ? sh(`git diff ${base}...HEAD -- ${contentPaths.map((p) => JSON.stringify(p)).join(" ")}`)
+  ? git(["diff", `${base}...HEAD`, "--", ...contentPaths])
   : "";
 const testPatch = testPaths.length
-  ? sh(`git diff ${base}...HEAD -- ${testPaths.map((p) => JSON.stringify(p)).join(" ")}`)
+  ? git(["diff", `${base}...HEAD`, "--", ...testPaths])
   : "";
 const prLabels = String(process.env.PR_LABELS || "")
   .split(",")
@@ -151,7 +149,7 @@ checkBenchmarkOutWriters();
 // Piggyback (no .github edit): new-UI boundary / golden lock / credential ban.
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 if (!process.env.SKIP_NEW_UI_GUARD_SELF_TEST) {
-  execSync("node test/ci/check-new-ui-guards.self-test.mjs", {
+  execFileSync(process.execPath, ["test/ci/check-new-ui-guards.self-test.mjs"], {
     cwd: repoRoot,
     stdio: "inherit",
   });
@@ -160,7 +158,7 @@ checkNewUiGuards();
 
 // Piggyback (no .github edit): committed golden PNGs must be referenced.
 if (!process.env.SKIP_ORPHAN_GOLDEN_SELF_TEST) {
-  execSync("node test/ci/check-orphan-goldens.self-test.mjs", {
+  execFileSync(process.execPath, ["test/ci/check-orphan-goldens.self-test.mjs"], {
     cwd: repoRoot,
     stdio: "inherit",
   });
