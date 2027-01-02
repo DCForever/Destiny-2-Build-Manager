@@ -1522,11 +1522,71 @@ List<ApplyPlugStep> _planArmorMods({
   // double-assign a socket or exceed capacity across the plan.
   final usedSocketsByPiece = <String, Set<int>>{};
   final energyUsedByPiece = <String, int>{};
+  // Pre-reserve sockets already holding wanted armor mods so earlier inserts
+  // or energy clears cannot overwrite/wipe them and stacked duplicates each
+  // claim at most one already-equipped socket.
+  final reservedSocketByTargetIndex =
+      <int, ({String instanceId, int socketIndex})>{};
+  final reservedGeneralHashes = <int>{};
+  for (var idx = 0; idx < targets.length; idx++) {
+    final plug = targets[idx];
+    final r = _resolvePlugHash(plug, manifest);
+    if (r.skip != null || r.hash == null) continue;
+    final def = manifest.plugDef(r.hash!);
+    if (def == null) continue;
+    if (_freeKindFromCategory(def.plugCategoryIdentifier) != null) continue;
+    if (_kindFromPlugCategory(def.plugCategoryIdentifier) !=
+        ApplyPlugKind.armorMod) {
+      continue;
+    }
+    final modSlot = armorSlotFromPlugCategory(def.plugCategoryIdentifier);
+    if (modSlot == null || def.energyCost == null) continue;
+    final anyPiece = modSlot == ApplyArmorSlot.general;
+    if (anyPiece && reservedGeneralHashes.contains(r.hash!)) continue;
+    for (final armor in equippedArmor) {
+      final live = _instanceById(instances, armor.instanceId);
+      if (live == null) continue;
+      final pieceSlot = resolveArmorSlot(
+        wireSlot: armor.slot,
+        bucketHash: live.bucketHash,
+      );
+      if (!anyPiece && (pieceSlot == null || pieceSlot != modSlot)) continue;
+      final itemDef = manifest.itemDef(armor.itemHash);
+      if (itemDef == null) continue;
+      if (live.ownedPlugHashes.isNotEmpty &&
+          !live.ownedPlugHashes.contains(r.hash!)) {
+        break;
+      }
+      final usedSockets =
+          usedSocketsByPiece.putIfAbsent(armor.instanceId, () => <int>{});
+      final modIndexes =
+          _indexesForCategories(itemDef, kApplyArmorModSocketCategoryHashes);
+      int? matchSocket;
+      for (final sIdx in modIndexes) {
+        if (usedSockets.contains(sIdx)) continue;
+        if (live.equippedPlugBySocket[sIdx] == r.hash!) {
+          matchSocket = sIdx;
+          break;
+        }
+      }
+      if (matchSocket != null) {
+        usedSockets.add(matchSocket);
+        reservedSocketByTargetIndex[idx] = (
+          instanceId: armor.instanceId,
+          socketIndex: matchSocket,
+        );
+        if (anyPiece) reservedGeneralHashes.add(r.hash!);
+        break;
+      }
+      if (!anyPiece) break;
+    }
+  }
   // Shaders may appear once per armor in DIM lists — plan each hash once.
   final plannedShaderHashes = <int>{};
   var n = 0;
 
-  for (final plug in targets) {
+  for (var targetIdx = 0; targetIdx < targets.length; targetIdx++) {
+    final plug = targets[targetIdx];
     n += 1;
     final r = _resolvePlugHash(plug, manifest);
     final name = plug.name.trim();
@@ -1626,6 +1686,25 @@ List<ApplyPlugStep> _planArmorMods({
     // General: exactly one piece (first that accepts the plug).
     if (modSlot == ApplyArmorSlot.general) {
       if (generalAssigned.contains(r.hash!)) continue;
+      final reserved = reservedSocketByTargetIndex[targetIdx];
+      if (reserved != null) {
+        generalAssigned.add(r.hash!);
+        steps.add(
+          ApplyPlugStep(
+            id: 'armor-mod:$n',
+            label: formatApplyPlugOutcomeLabel(
+              ApplyPlugKind.armorMod,
+              displayName,
+            ),
+            kind: ApplyPlugKind.armorMod,
+            itemInstanceId: reserved.instanceId,
+            socketIndex: reserved.socketIndex,
+            plugItemHash: r.hash!,
+            currentPlugHash: r.hash!,
+          ),
+        );
+        continue;
+      }
       final placed = _planOneArmorModOnMatchingPiece(
         idPrefix: 'armor-mod:$n',
         plugHash: r.hash!,
@@ -1643,6 +1722,25 @@ List<ApplyPlugStep> _planArmorMods({
         generalAssigned.add(r.hash!);
         steps.addAll(placed);
       }
+      continue;
+    }
+
+    final reserved = reservedSocketByTargetIndex[targetIdx];
+    if (reserved != null) {
+      steps.add(
+        ApplyPlugStep(
+          id: 'armor-mod:$n',
+          label: formatApplyPlugOutcomeLabel(
+            ApplyPlugKind.armorMod,
+            displayName,
+          ),
+          kind: ApplyPlugKind.armorMod,
+          itemInstanceId: reserved.instanceId,
+          socketIndex: reserved.socketIndex,
+          plugItemHash: r.hash!,
+          currentPlugHash: r.hash!,
+        ),
+      );
       continue;
     }
 
@@ -1954,6 +2052,7 @@ List<ApplyPlugStep>? _planOneArmorModOnMatchingPiece({
         _indexesForCategories(def, kApplyArmorModSocketCategoryHashes);
     int? socketIndex;
     for (final idx in modIndexes) {
+      if (usedSockets.contains(idx)) continue;
       if (live.equippedPlugBySocket[idx] == plugHash) {
         socketIndex = idx;
         break;

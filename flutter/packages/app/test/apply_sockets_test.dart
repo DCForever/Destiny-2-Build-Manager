@@ -4894,4 +4894,279 @@ void main() {
       },
     );
   });
+
+  group('AUDIT-20261231-BUG-01 armor mod reservation and stacked duplicates', () {
+    const legBucket = 20886954;
+    const armorHash = 9200;
+    const modA = 9301;
+    const modB = 9302;
+    const oldMod = 9399;
+    const emptyPlug = 9300;
+
+    ApplySocketManifestLookup buildManifest({
+      int modACost = 3,
+      int modBCost = 3,
+      int oldModCost = 4,
+    }) =>
+        ApplySocketManifestLookup(
+          itemDef: (h) => h == armorHash
+              ? const ApplyManifestItemDef(
+                  hash: armorHash,
+                  name: 'Greaves',
+                  socketCategories: [
+                    ApplyManifestSocketCategory(
+                      socketCategoryHash: 590099826,
+                      socketIndexes: [0, 1, 2],
+                    ),
+                  ],
+                  allowedPlugHashesBySocket: {
+                    0: {modA, modB, oldMod, emptyPlug},
+                    1: {modA, modB, oldMod, emptyPlug},
+                    2: {modA, modB, oldMod, emptyPlug},
+                  },
+                  emptyPlugHashBySocket: {
+                    0: emptyPlug,
+                    1: emptyPlug,
+                    2: emptyPlug,
+                  },
+                )
+              : null,
+          plugDef: (h) {
+            switch (h) {
+              case modA:
+                return ApplyManifestPlugDef(
+                  hash: modA,
+                  name: 'Solar Weapon Surge',
+                  plugCategoryIdentifier: 'enhancements.v2_legs',
+                  energyCost: modACost,
+                );
+              case modB:
+                return ApplyManifestPlugDef(
+                  hash: modB,
+                  name: 'Recuperation',
+                  plugCategoryIdentifier: 'enhancements.v2_legs',
+                  energyCost: modBCost,
+                );
+              case oldMod:
+                return ApplyManifestPlugDef(
+                  hash: oldMod,
+                  name: 'Old Unwanted Mod',
+                  plugCategoryIdentifier: 'enhancements.v2_legs',
+                  energyCost: oldModCost,
+                );
+              case emptyPlug:
+                return const ApplyManifestPlugDef(
+                  hash: emptyPlug,
+                  name: 'Empty Mod Socket',
+                  plugCategoryIdentifier: 'enhancements.v2_legs',
+                  energyCost: 0,
+                );
+              default:
+                return null;
+            }
+          },
+          resolveUniquePlugHashByName: (_) => null,
+        );
+
+    test('does not overwrite a wanted already-equipped mod on another socket', () {
+      final plan = planApplySockets(
+        characterId: target,
+        build: const ApplyBuildSocketInputs(
+          armorMods: [
+            ApplyNamedPlug(name: 'Solar Weapon Surge', hash: modA),
+            ApplyNamedPlug(name: 'Recuperation', hash: modB),
+          ],
+        ),
+        manifest: buildManifest(),
+        instances: const [
+          ApplyInstanceSocketState(
+            instanceId: 'legs-1',
+            itemHash: armorHash,
+            bucketHash: legBucket,
+            characterId: target,
+            location: 'equipped',
+            energyCapacity: 10,
+            energyUsed: 7,
+            equippedPlugBySocket: {
+              0: modB, // wanted by target #2
+              1: oldMod, // unwanted
+              2: emptyPlug,
+            },
+            ownedPlugHashes: {modA, modB},
+            armorModDataKnown: true,
+            allowedPlugHashesBySocket: {
+              0: {modA, modB, oldMod, emptyPlug},
+              1: {modA, modB, oldMod, emptyPlug},
+              2: {modA, modB, oldMod, emptyPlug},
+            },
+            emptyPlugHashBySocket: {
+              0: emptyPlug,
+              1: emptyPlug,
+              2: emptyPlug,
+            },
+            socketDataKnown: true,
+          ),
+        ],
+        equippedArmor: const [
+          ApplyArmorPin(
+            id: 'legs',
+            label: 'Greaves',
+            itemHash: armorHash,
+            instanceId: 'legs-1',
+            slot: 'legs',
+          ),
+        ],
+      );
+
+      final modAStep = plan.armorMods.singleWhere(
+        (s) => s.kind == ApplyPlugKind.armorMod && s.plugItemHash == modA,
+      );
+      final modBStep = plan.armorMods.singleWhere(
+        (s) => s.kind == ApplyPlugKind.armorMod && s.plugItemHash == modB,
+      );
+
+      expect(modBStep.socketIndex, 0);
+      expect(modBStep.shouldCall, isFalse);
+      expect(
+        modAStep.socketIndex,
+        isNot(0),
+        reason: 'Mod A must not overwrite socket 0 holding wanted Mod B',
+      );
+      expect(modAStep.shouldCall, isTrue);
+    });
+
+    test('does not clear a wanted already-equipped mod to free energy', () {
+      final plan = planApplySockets(
+        characterId: target,
+        build: const ApplyBuildSocketInputs(
+          armorMods: [
+            ApplyNamedPlug(name: 'Solar Weapon Surge', hash: modA),
+            ApplyNamedPlug(name: 'Recuperation', hash: modB),
+          ],
+        ),
+        manifest: buildManifest(modACost: 6, modBCost: 3, oldModCost: 4),
+        instances: const [
+          ApplyInstanceSocketState(
+            instanceId: 'legs-1',
+            itemHash: armorHash,
+            bucketHash: legBucket,
+            characterId: target,
+            location: 'equipped',
+            energyCapacity: 10,
+            energyUsed: 7,
+            equippedPlugBySocket: {
+              0: emptyPlug, // Mod A picks empty socket 0 (0 cost)
+              1: modB, // wanted by target #2 (cost 3)
+              2: oldMod, // unwanted (cost 4) — should be cleared instead
+            },
+            ownedPlugHashes: {modA, modB},
+            armorModDataKnown: true,
+            allowedPlugHashesBySocket: {
+              0: {modA, modB, oldMod, emptyPlug},
+              1: {modA, modB, oldMod, emptyPlug},
+              2: {modA, modB, oldMod, emptyPlug},
+            },
+            emptyPlugHashBySocket: {
+              0: emptyPlug,
+              1: emptyPlug,
+              2: emptyPlug,
+            },
+            socketDataKnown: true,
+          ),
+        ],
+        equippedArmor: const [
+          ApplyArmorPin(
+            id: 'legs',
+            label: 'Greaves',
+            itemHash: armorHash,
+            instanceId: 'legs-1',
+            slot: 'legs',
+          ),
+        ],
+      );
+
+      final clears = plan.armorMods
+          .where((s) => s.kind == ApplyPlugKind.armorModClear)
+          .toList();
+      expect(
+        clears.map((c) => c.socketIndex),
+        isNot(contains(1)),
+        reason: 'must never clear socket 1 holding wanted Mod B',
+      );
+      expect(clears.map((c) => c.socketIndex), contains(2));
+      final modBStep = plan.armorMods.singleWhere(
+        (s) => s.kind == ApplyPlugKind.armorMod && s.plugItemHash == modB,
+      );
+      expect(modBStep.socketIndex, 1);
+      expect(modBStep.shouldCall, isFalse);
+    });
+
+    test('plans second copy of stacked duplicate mod when one copy is equipped', () {
+      final plan = planApplySockets(
+        characterId: target,
+        build: const ApplyBuildSocketInputs(
+          armorMods: [
+            ApplyNamedPlug(name: 'Solar Weapon Surge', hash: modA),
+            ApplyNamedPlug(name: 'Solar Weapon Surge', hash: modA),
+          ],
+        ),
+        manifest: buildManifest(modACost: 3),
+        instances: const [
+          ApplyInstanceSocketState(
+            instanceId: 'legs-1',
+            itemHash: armorHash,
+            bucketHash: legBucket,
+            characterId: target,
+            location: 'equipped',
+            energyCapacity: 10,
+            energyUsed: 3,
+            equippedPlugBySocket: {
+              0: modA,
+              1: emptyPlug,
+              2: emptyPlug,
+            },
+            ownedPlugHashes: {modA},
+            armorModDataKnown: true,
+            allowedPlugHashesBySocket: {
+              0: {modA, emptyPlug},
+              1: {modA, emptyPlug},
+              2: {modA, emptyPlug},
+            },
+            emptyPlugHashBySocket: {
+              0: emptyPlug,
+              1: emptyPlug,
+              2: emptyPlug,
+            },
+            socketDataKnown: true,
+          ),
+        ],
+        equippedArmor: const [
+          ApplyArmorPin(
+            id: 'legs',
+            label: 'Greaves',
+            itemHash: armorHash,
+            instanceId: 'legs-1',
+            slot: 'legs',
+          ),
+        ],
+      );
+
+      final surgeSteps = plan.armorMods
+          .where((s) => s.kind == ApplyPlugKind.armorMod && s.plugItemHash == modA)
+          .toList();
+      expect(surgeSteps, hasLength(2));
+      expect(surgeSteps[0].socketIndex, 0);
+      expect(surgeSteps[0].shouldCall, isFalse);
+      expect(
+        surgeSteps[1].socketIndex,
+        1,
+        reason: 'second stacked copy must be assigned to a distinct socket',
+      );
+      expect(
+        surgeSteps[1].shouldCall,
+        isTrue,
+        reason: 'second stacked copy must be inserted, not skipped as Already set',
+      );
+    });
+  });
 }
