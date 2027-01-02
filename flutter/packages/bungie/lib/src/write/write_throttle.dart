@@ -32,6 +32,7 @@ Future<T> runWriteWithThrottleBackoff<T>(
       final wait = throttleWaitDuration(
         throttleSeconds: e.throttleSeconds > 0 ? e.throttleSeconds : null,
         signal: e.rateLimitSignal,
+        httpStatus: e.statusCode,
       );
       if (wait == null || attempt >= maxAttempts) rethrow;
       await delay(wait);
@@ -58,12 +59,14 @@ Duration? throttleWaitDuration({
   int? seconds;
   if (throttleSeconds != null && throttleSeconds > 0) {
     seconds = throttleSeconds;
-  } else if (signal != null) {
+  }
+  if (seconds == null && signal != null) {
     final suggested = suggestedDelay(signal);
     if (suggested != null) {
       seconds = suggested.inSeconds;
     }
-  } else if (httpStatus == 429) {
+  }
+  if (seconds == null && (httpStatus == 429 || signal?.httpStatus == 429)) {
     seconds = 1;
   }
   if (seconds == null || seconds <= 0) return null;

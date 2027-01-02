@@ -35,6 +35,19 @@ void main() {
       );
     },
   );
+
+  test(
+    'AUDIT-20261231-BUG-25 browser_http_transport forwards Retry-After response header',
+    () {
+      final flutterRoot = _findFlutterRoot();
+      final file = File(
+        '${flutterRoot.path}/apps/web_host/lib/auth/browser_http_transport.dart',
+      );
+      final source = file.readAsStringSync();
+      expect(source, contains("response.headers.get('retry-after')"));
+      expect(source, contains("headerMap['retry-after']"));
+    },
+  );
 }
 
 Directory _findFlutterRoot() {

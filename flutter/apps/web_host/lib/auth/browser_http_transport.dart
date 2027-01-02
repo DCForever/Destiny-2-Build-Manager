@@ -29,10 +29,14 @@ BungieHttpTransport createBrowserBungieHttpTransport() {
     // response.text().toDart is JSString; BungieHttpResponse.body needs String.
     final jsText = await response.text().toDart;
     final headerMap = <String, String>{};
-    // Headers iteration is limited; Content-Type is enough for OAuth JSON.
+    // Headers iteration is limited; forward Content-Type and Retry-After.
     final contentType = response.headers.get('content-type');
     if (contentType != null) {
       headerMap['content-type'] = contentType;
+    }
+    final retryAfter = response.headers.get('retry-after');
+    if (retryAfter != null) {
+      headerMap['retry-after'] = retryAfter;
     }
     return BungieHttpResponse(
       statusCode: response.status,

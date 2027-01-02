@@ -119,6 +119,9 @@ class BungieHttpClient {
           pathLabel: pathLabel,
           envelope: envelope,
           httpStatus: raw.statusCode,
+          retryAfterSeconds: raw.statusCode == 429
+              ? _parseRetryAfterSeconds(raw.headers)
+              : null,
         );
       }
 
@@ -192,7 +195,13 @@ class BungieHttpClient {
     required String pathLabel,
     required BungieEnvelope envelope,
     required int httpStatus,
+    int? retryAfterSeconds,
   }) {
+    final effectiveThrottle = envelope.throttleSeconds > 0
+        ? envelope.throttleSeconds
+        : (retryAfterSeconds != null && retryAfterSeconds > 0
+            ? retryAfterSeconds
+            : null);
     final isThrottle = envelope.throttleSeconds > 0 ||
         envelope.errorCode == kBungieThrottleErrorCode;
     RateLimitSignal? signal;
@@ -200,8 +209,7 @@ class BungieHttpClient {
       signal = RateLimitSignal(
         path: pathLabel,
         source: RateLimitSource.envelope,
-        throttleSeconds:
-            envelope.throttleSeconds > 0 ? envelope.throttleSeconds : null,
+        throttleSeconds: effectiveThrottle,
         errorCode: envelope.errorCode,
         httpStatus: httpStatus,
       );
@@ -210,8 +218,7 @@ class BungieHttpClient {
       signal = RateLimitSignal(
         path: pathLabel,
         source: RateLimitSource.http,
-        throttleSeconds:
-            envelope.throttleSeconds > 0 ? envelope.throttleSeconds : null,
+        throttleSeconds: effectiveThrottle,
         errorCode: envelope.errorCode,
         httpStatus: 429,
       );
@@ -222,7 +229,7 @@ class BungieHttpClient {
     throw BungiePlatformException(
       'Bungie API error: $msg',
       errorCode: envelope.errorCode,
-      throttleSeconds: envelope.throttleSeconds,
+      throttleSeconds: effectiveThrottle ?? envelope.throttleSeconds,
       errorStatus: envelope.errorStatus,
       rateLimitSignal: signal,
       statusCode: httpStatus,
