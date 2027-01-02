@@ -73,13 +73,19 @@ abstract final class AbilityKindMarker {
 }
 
 bool _abilityKindMatch(CatalogItem item, String kind) {
-  if (!_isStore(item, MvpStoreName.abilities.fileStem) &&
-      (item.sourceStore ?? '').isNotEmpty) {
-    // Still allow if itemTypeName/slot encode kind without store stem (tests).
+  final store = (item.sourceStore ?? '').trim();
+  if (store.isNotEmpty && !_isStore(item, MvpStoreName.abilities.fileStem)) {
+    return false;
+  }
+  if ((item.ammo ?? '').trim().isNotEmpty) {
+    return false;
   }
   final type = (item.itemTypeName ?? '').toLowerCase();
   final slot = (item.slot ?? '').toLowerCase();
   final k = kind.toLowerCase();
+  if (k == AbilityKindMarker.grenade && type.contains('launcher')) {
+    return false;
+  }
   return type == k ||
       type.contains(k) ||
       slot == k ||

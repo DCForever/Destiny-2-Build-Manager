@@ -88,4 +88,49 @@ void main() {
       'Spark of Beacons',
     );
   });
+
+  test('AUDIT-20261231-BUG-30 grenade picker excludes Grenade Launcher weapons',
+      () {
+    const grenadeAndLaunchers = [
+      CatalogItem(
+        hash: 600,
+        name: 'Vortex Grenade',
+        isExotic: false,
+        slot: 'grenade',
+        itemTypeName: 'Grenade',
+        sourceStore: 'abilities',
+      ),
+      CatalogItem(
+        hash: 601,
+        name: 'Witherhoard',
+        isExotic: true,
+        slot: 'Kinetic',
+        ammo: 'Special',
+        itemTypeName: 'Grenade Launcher',
+        sourceStore: 'exotic-weapons',
+      ),
+      CatalogItem(
+        hash: 602,
+        name: 'Edge Transit',
+        isExotic: false,
+        slot: 'Power',
+        ammo: 'Heavy',
+        itemTypeName: 'Grenade Launcher',
+        sourceStore: 'weapons',
+      ),
+      CatalogItem(
+        hash: 603,
+        name: 'Storeless Launcher',
+        isExotic: false,
+        itemTypeName: 'Grenade Launcher',
+      ),
+    ];
+
+    final picks = searchManifestPicks(
+      items: grenadeAndLaunchers,
+      kind: ManifestPickKind.grenade,
+      classType: 'Warlock',
+    );
+    expect(picks.map((p) => p.name).toList(), ['Vortex Grenade']);
+  });
 }
