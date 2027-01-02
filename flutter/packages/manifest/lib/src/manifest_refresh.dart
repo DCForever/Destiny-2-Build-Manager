@@ -42,6 +42,8 @@ class WindowsManifestRefresh implements ManifestRefreshApi {
   final StorageRoot storageRoot;
   final BungieManifestService service;
 
+  Future<ManifestStatus>? _inFlightRefresh;
+
   @override
   Future<ManifestStatus> status() => service.getStatus();
 
@@ -52,6 +54,26 @@ class WindowsManifestRefresh implements ManifestRefreshApi {
   Future<ManifestStatus> refresh({
     bool forceFullDownload = false,
     bool rebuildInIsolate = true,
+  }) {
+    final existing = _inFlightRefresh;
+    if (existing != null) return existing;
+
+    late final Future<ManifestStatus> tracked;
+    tracked = _runRefresh(
+      forceFullDownload: forceFullDownload,
+      rebuildInIsolate: rebuildInIsolate,
+    ).whenComplete(() {
+      if (identical(_inFlightRefresh, tracked)) {
+        _inFlightRefresh = null;
+      }
+    });
+    _inFlightRefresh = tracked;
+    return tracked;
+  }
+
+  Future<ManifestStatus> _runRefresh({
+    required bool forceFullDownload,
+    required bool rebuildInIsolate,
   }) async {
     await storageRoot.ensureLayout();
     final version = await service.ensureCurrent(

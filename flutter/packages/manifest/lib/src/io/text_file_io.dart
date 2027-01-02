@@ -16,19 +16,22 @@ Future<String?> readTextFile(String path) async {
 Future<void> writeTextFile(
   String path,
   String contents, {
+  Future<void> Function()? beforeFlush,
   Future<void> Function()? beforeRename,
 }) async {
   final file = File(path);
   await file.parent.create(recursive: true);
   final tmp = File('$path.tmp');
-  final handle = await tmp.open(mode: FileMode.write);
   try {
-    await handle.writeString(contents);
-    await handle.flush();
-  } finally {
-    await handle.close();
-  }
-  try {
+    final handle = await tmp.open(mode: FileMode.write);
+    try {
+      await handle.writeString(contents);
+      final flushHook = beforeFlush;
+      if (flushHook != null) await flushHook();
+      await handle.flush();
+    } finally {
+      await handle.close();
+    }
     final hook = beforeRename;
     if (hook != null) await hook();
     await tmp.rename(path);

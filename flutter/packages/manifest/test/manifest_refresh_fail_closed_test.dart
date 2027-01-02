@@ -111,6 +111,27 @@ void main() {
     expect(await File('$path.tmp').exists(), isFalse);
   });
 
+  test('AUDIT-20261231-BUG-32 writeTextFile removes .tmp if write/flush fails',
+      () async {
+    final path = '${tmp.path}/write-fail-target.json';
+    const oldContent = '{"keep":true}';
+    await File(path).writeAsString(oldContent, flush: true);
+
+    await expectLater(
+      text_file.writeTextFile(
+        path,
+        '{"corrupt":true}',
+        beforeFlush: () async {
+          throw StateError('simulated disk error during write/flush');
+        },
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    expect(await File(path).readAsString(), oldContent);
+    expect(await File('$path.tmp').exists(), isFalse);
+  });
+
   test('rebuild failure leaves the old version', () async {
     await File(root.currentVersionPath).writeAsString(
       jsonEncode({'version': _oldVersion}),

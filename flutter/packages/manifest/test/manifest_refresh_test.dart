@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:destiny2_manifest/destiny2_manifest.dart';
+import 'package:destiny2_manifest/src/http_client_io.dart' as http_io;
 import 'package:destiny2_storage/destiny2_storage.dart';
 import 'package:test/test.dart';
 
@@ -142,5 +144,56 @@ void main() {
       expect(meta.builtAt, '2026-07-24T12:00:00.000Z');
       expect(meta.counts['exotic-armor'], 1);
     });
+
+    test(
+      'AUDIT-20261231-BUG-32 concurrent refresh() calls coalesce via single-flight guard',
+      () async {
+        final gate = Completer<void>();
+        var manifestCalls = 0;
+        final baseHttp = fixtureAwareHttpGet(refreshVersion);
+
+        final api = WindowsManifestRefresh(
+          storageRoot: root,
+          apiKey: 'test-key',
+          httpGet: (uri, {headers}) async {
+            if (uri.toString().contains('/Platform/Destiny2/Manifest')) {
+              manifestCalls += 1;
+              await gate.future;
+            }
+            return baseHttp(uri, headers: headers);
+          },
+        );
+
+        final first = api.refresh(rebuildInIsolate: false);
+        final second = api.refresh(rebuildInIsolate: false);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        gate.complete();
+
+        final results = await Future.wait([first, second]);
+        expect(results[0].cachedVersion, refreshVersion);
+        expect(results[1].cachedVersion, refreshVersion);
+        // Only 1 ensureCurrent + 1 post-refresh getStatus = 2 metadata calls (not 4).
+        expect(manifestCalls, 2);
+      },
+    );
+
+    test(
+      'AUDIT-20261231-BUG-32 createUtf8ManifestHttpGet enforces read timeout instead of hanging',
+      () async {
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(() => server.close(force: true));
+        server.listen((req) {
+          // Intentionally stall without responding.
+        });
+
+        final httpGet = http_io.createUtf8ManifestHttpGet(
+          requestTimeout: const Duration(milliseconds: 100),
+        );
+        await expectLater(
+          httpGet(Uri.parse('http://127.0.0.1:${server.port}/slow')),
+          throwsA(isA<TimeoutException>()),
+        );
+      },
+    );
   });
 }

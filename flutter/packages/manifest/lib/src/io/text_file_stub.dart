@@ -6,6 +6,7 @@ Future<String?> readTextFile(String path) async => null;
 Future<void> writeTextFile(
   String path,
   String contents, {
+  Future<void> Function()? beforeFlush,
   Future<void> Function()? beforeRename,
 }) async {
   throw UnsupportedError(
