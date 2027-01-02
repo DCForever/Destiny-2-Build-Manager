@@ -15,24 +15,36 @@ class NewUiBuildsWorkspace extends StatelessWidget {
     super.key,
     required this.railBuilder,
     required this.detail,
+    this.railListenable,
   });
 
   /// Builds the filter rail. [expandToParent] is true in the narrow sheet.
   final Widget Function({required bool expandToParent}) railBuilder;
   final Widget detail;
 
+  /// Optional controller listened to inside the narrow Filters bottom sheet so
+  /// interactions repaint the modal route immediately.
+  final Listenable? railListenable;
+
   Future<void> _openFiltersSheet(BuildContext context) async {
     final tokens = NewUiTokens.of(context);
+    final listenable = railListenable;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: tokens.panel,
       builder: (sheetContext) {
         final height = MediaQuery.sizeOf(sheetContext).height * 0.72;
+        final child = listenable == null
+            ? railBuilder(expandToParent: true)
+            : ListenableBuilder(
+                listenable: listenable,
+                builder: (_, __) => railBuilder(expandToParent: true),
+              );
         return SizedBox(
           key: const Key('new_ui_builds_filters_sheet'),
           height: height,
-          child: railBuilder(expandToParent: true),
+          child: child,
         );
       },
     );

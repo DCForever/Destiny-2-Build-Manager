@@ -572,4 +572,56 @@ void main() {
     );
     expect(apply.onPressed, isNotNull);
   });
+
+  testWidgets(
+    'AUDIT-20261231-BUG-49 narrow-viewport Filters bottom sheet repaints on chip interaction',
+    (tester) async {
+      final controller = BuildsMockController();
+      addTearDown(controller.dispose);
+
+      // Narrow width below drawerReplaceWidth so Filters collapses to bottom sheet.
+      await tester.binding.setSurfaceSize(const Size(540, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildFlapTheme(brightness: Brightness.light),
+          home: BuildsMockPage(controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('new_ui_builds_filters_open')));
+      await tester.pumpAndSettle();
+
+      final sheet = find.byKey(const Key('new_ui_builds_filters_sheet'));
+      expect(sheet, findsOneWidget);
+
+      final countFinder = find.descendant(
+        of: sheet,
+        matching: find.byKey(const Key('new_ui_builds_count')),
+      );
+      final beforeText = tester.widget<Text>(countFinder).data;
+
+      // Tap Solar chip inside the bottom sheet.
+      final solarChip = find.descendant(
+        of: sheet,
+        matching: find.text('Solar'),
+      );
+      await tester.tap(solarChip);
+      await tester.pump();
+
+      expect(controller.filterSubclass, 'Solar');
+      final afterText = tester.widget<Text>(countFinder).data;
+      expect(
+        afterText,
+        isNot(equals(beforeText)),
+        reason: 'Filters bottom sheet count must visually repaint after tapping a chip',
+      );
+      expect(
+        afterText,
+        equals('${controller.visibleBuildCount} of ${controller.totalBuildCount}'),
+      );
+    },
+  );
 }
