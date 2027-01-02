@@ -4894,4 +4894,190 @@ void main() {
       },
     );
   });
+
+  group('AUDIT-20261231-BUG-14 cleared armor sockets remain reusable', () {
+    const armorHash = 8200;
+    const mod1 = 8301; // cost 5
+    const mod2 = 8302; // cost 3
+    const mod3 = 8303; // cost 2
+    const mod2Expensive = 8304; // cost 4 (5+4+2 = 11 > 10)
+    const oldA = 8391; // cost 4
+    const oldB = 8392; // cost 3
+    const oldC = 8393; // cost 3
+    const emptyPlug = 8300;
+
+    final manifest = ApplySocketManifestLookup(
+      itemDef: (h) => h == armorHash
+          ? const ApplyManifestItemDef(
+              hash: armorHash,
+              name: 'Helmet',
+              socketCategories: [
+                ApplyManifestSocketCategory(
+                  socketCategoryHash: 590099826,
+                  socketIndexes: [0, 1, 2],
+                ),
+              ],
+              allowedPlugHashesBySocket: {
+                0: {mod1, mod2, mod3, mod2Expensive, oldA, oldB, oldC, emptyPlug},
+                1: {mod1, mod2, mod3, mod2Expensive, oldA, oldB, oldC, emptyPlug},
+                2: {mod1, mod2, mod3, mod2Expensive, oldA, oldB, oldC, emptyPlug},
+              },
+              emptyPlugHashBySocket: {
+                0: emptyPlug,
+                1: emptyPlug,
+                2: emptyPlug,
+              },
+            )
+          : null,
+      plugDef: (h) {
+        switch (h) {
+          case mod1:
+            return const ApplyManifestPlugDef(
+              hash: mod1,
+              name: 'Mod One',
+              plugCategoryIdentifier: 'enhancements.v2_head',
+              energyCost: 5,
+            );
+          case mod2:
+            return const ApplyManifestPlugDef(
+              hash: mod2,
+              name: 'Mod Two',
+              plugCategoryIdentifier: 'enhancements.v2_head',
+              energyCost: 3,
+            );
+          case mod3:
+            return const ApplyManifestPlugDef(
+              hash: mod3,
+              name: 'Mod Three',
+              plugCategoryIdentifier: 'enhancements.v2_head',
+              energyCost: 2,
+            );
+          case mod2Expensive:
+            return const ApplyManifestPlugDef(
+              hash: mod2Expensive,
+              name: 'Mod Two Heavy',
+              plugCategoryIdentifier: 'enhancements.v2_head',
+              energyCost: 4,
+            );
+          case oldA:
+            return const ApplyManifestPlugDef(
+              hash: oldA,
+              name: 'Old A',
+              plugCategoryIdentifier: 'enhancements.v2_head',
+              energyCost: 4,
+            );
+          case oldB:
+            return const ApplyManifestPlugDef(
+              hash: oldB,
+              name: 'Old B',
+              plugCategoryIdentifier: 'enhancements.v2_head',
+              energyCost: 3,
+            );
+          case oldC:
+            return const ApplyManifestPlugDef(
+              hash: oldC,
+              name: 'Old C',
+              plugCategoryIdentifier: 'enhancements.v2_head',
+              energyCost: 3,
+            );
+          case emptyPlug:
+            return const ApplyManifestPlugDef(
+              hash: emptyPlug,
+              name: 'Empty',
+              plugCategoryIdentifier: 'enhancements.v2_head',
+              energyCost: 0,
+            );
+          default:
+            return null;
+        }
+      },
+      resolveUniquePlugHashByName: (_) => null,
+    );
+
+    ApplyInstanceSocketState liveHelm() => const ApplyInstanceSocketState(
+          instanceId: 'helm-1',
+          itemHash: armorHash,
+          bucketHash: helmetBucket,
+          characterId: target,
+          location: 'equipped',
+          energyCapacity: 10,
+          energyUsed: 10,
+          equippedPlugBySocket: {
+            0: oldA,
+            1: oldB,
+            2: oldC,
+          },
+          ownedPlugHashes: {mod1, mod2, mod3, mod2Expensive},
+          armorModDataKnown: true,
+          allowedPlugHashesBySocket: {
+            0: {mod1, mod2, mod3, mod2Expensive, oldA, oldB, oldC, emptyPlug},
+            1: {mod1, mod2, mod3, mod2Expensive, oldA, oldB, oldC, emptyPlug},
+            2: {mod1, mod2, mod3, mod2Expensive, oldA, oldB, oldC, emptyPlug},
+          },
+          emptyPlugHashBySocket: {
+            0: emptyPlug,
+            1: emptyPlug,
+            2: emptyPlug,
+          },
+          socketDataKnown: true,
+        );
+
+    const helmPin = [
+      ApplyArmorPin(
+        id: 'helmet',
+        label: 'Helmet',
+        itemHash: armorHash,
+        instanceId: 'helm-1',
+        slot: 'helmet',
+      ),
+    ];
+
+    test('legal 3-mod kit (5+3+2 = 10) fits after tentative energy clear', () {
+      final plan = planApplySockets(
+        characterId: target,
+        build: const ApplyBuildSocketInputs(
+          armorMods: [
+            ApplyNamedPlug(name: 'Mod One', hash: mod1),
+            ApplyNamedPlug(name: 'Mod Two', hash: mod2),
+            ApplyNamedPlug(name: 'Mod Three', hash: mod3),
+          ],
+        ),
+        manifest: manifest,
+        instances: [liveHelm()],
+        equippedArmor: helmPin,
+      );
+
+      final modSteps = plan.armorMods
+          .where((s) => s.kind == ApplyPlugKind.armorMod)
+          .toList();
+      expect(modSteps, hasLength(3));
+      expect(
+        modSteps.where((s) => s.skipReason != null),
+        isEmpty,
+        reason: 'cleared sockets must remain usable for later mods on the same piece',
+      );
+      expect(modSteps.map((s) => s.socketIndex).toSet(), {0, 1, 2});
+    });
+
+    test('over-budget 3-mod kit (5+4+2 = 11 > 10) still rejects Mod Three without double-freeing cleared cost', () {
+      final plan = planApplySockets(
+        characterId: target,
+        build: const ApplyBuildSocketInputs(
+          armorMods: [
+            ApplyNamedPlug(name: 'Mod One', hash: mod1),
+            ApplyNamedPlug(name: 'Mod Two Heavy', hash: mod2Expensive),
+            ApplyNamedPlug(name: 'Mod Three', hash: mod3),
+          ],
+        ),
+        manifest: manifest,
+        instances: [liveHelm()],
+        equippedArmor: helmPin,
+      );
+
+      final mod3Step = plan.armorMods.singleWhere(
+        (s) => s.kind == ApplyPlugKind.armorMod && s.plugItemHash == mod3,
+      );
+      expect(mod3Step.skipReason, notEnoughArmorEnergyMessage('Mod Three'));
+    });
+  });
 }

@@ -1518,9 +1518,11 @@ List<ApplyPlugStep> _planArmorMods({
 
   final steps = <ApplyPlugStep>[];
   final generalAssigned = <int>{};
-  // Per-piece used sockets + running energy so two mods on one piece never
-  // double-assign a socket or exceed capacity across the plan.
+  // Per-piece used sockets + cleared sockets + running energy so two mods on
+  // one piece never double-assign a socket, cleared sockets remain reusable
+  // with 0 outgoing cost, and total energy stays within capacity.
   final usedSocketsByPiece = <String, Set<int>>{};
+  final clearedSocketsByPiece = <String, Map<int, int>>{};
   final energyUsedByPiece = <String, int>{};
   // Shaders may appear once per armor in DIM lists — plan each hash once.
   final plannedShaderHashes = <int>{};
@@ -1637,6 +1639,7 @@ List<ApplyPlugStep> _planArmorMods({
         instances: instances,
         manifest: manifest,
         usedSocketsByPiece: usedSocketsByPiece,
+        clearedSocketsByPiece: clearedSocketsByPiece,
         energyUsedByPiece: energyUsedByPiece,
       );
       if (placed != null) {
@@ -1657,6 +1660,7 @@ List<ApplyPlugStep> _planArmorMods({
       instances: instances,
       manifest: manifest,
       usedSocketsByPiece: usedSocketsByPiece,
+      clearedSocketsByPiece: clearedSocketsByPiece,
       energyUsedByPiece: energyUsedByPiece,
     );
     if (placed != null) steps.addAll(placed);
@@ -1918,6 +1922,7 @@ List<ApplyPlugStep>? _planOneArmorModOnMatchingPiece({
   required List<ApplyInstanceSocketState> instances,
   required ApplySocketManifestLookup manifest,
   required Map<String, Set<int>> usedSocketsByPiece,
+  required Map<String, Map<int, int>> clearedSocketsByPiece,
   required Map<String, int> energyUsedByPiece,
 }) {
   for (final armor in equippedArmor) {
@@ -1950,11 +1955,17 @@ List<ApplyPlugStep>? _planOneArmorModOnMatchingPiece({
 
     final usedSockets =
         usedSocketsByPiece.putIfAbsent(armor.instanceId, () => <int>{});
+    final clearedSockets =
+        clearedSocketsByPiece.putIfAbsent(armor.instanceId, () => <int, int>{});
+    int? effectivePlug(int idx) =>
+        clearedSockets.containsKey(idx)
+            ? clearedSockets[idx]
+            : live.equippedPlugBySocket[idx];
     final modIndexes =
         _indexesForCategories(def, kApplyArmorModSocketCategoryHashes);
     int? socketIndex;
     for (final idx in modIndexes) {
-      if (live.equippedPlugBySocket[idx] == plugHash) {
+      if (effectivePlug(idx) == plugHash) {
         socketIndex = idx;
         break;
       }
@@ -1990,7 +2001,7 @@ List<ApplyPlugStep>? _planOneArmorModOnMatchingPiece({
       ];
     }
 
-    final current = live.equippedPlugBySocket[socketIndex];
+    final current = effectivePlug(socketIndex);
     if (current == plugHash) {
       usedSockets.add(socketIndex);
       return [
@@ -2074,10 +2085,12 @@ List<ApplyPlugStep>? _planOneArmorModOnMatchingPiece({
         for (final idx in modIndexes) {
           if (idx == socketIndex) continue;
           if (usedSockets.contains(idx)) continue;
-          final equipped = live.equippedPlugBySocket[idx];
+          if (clearedSockets.containsKey(idx)) continue;
+          final equipped = effectivePlug(idx);
           if (equipped == null || equipped == 0) continue;
           final empty = emptyBySocket[idx];
           if (empty == null || empty == 0) continue;
+          if (equipped == empty) continue;
           final eqCost = manifest.plugDef(equipped)?.energyCost;
           // Unknown cost on an equipped mod ⇒ cannot safely clear for energy.
           if (eqCost == null) {
@@ -2146,8 +2159,10 @@ List<ApplyPlugStep>? _planOneArmorModOnMatchingPiece({
         clearSteps.addAll(tentative);
         restoreTargets.addAll(tentativeRestores);
         clearIds.addAll(tentativeClearIds);
+        // Mark cleared sockets as empty rather than permanently used so later
+        // mods on this piece can reuse them with 0 outgoing energy cost.
         for (final clear in tentative) {
-          usedSockets.add(clear.socketIndex);
+          clearedSockets[clear.socketIndex] = clear.plugItemHash;
         }
         energyUsed = tentativeEnergy;
       }
