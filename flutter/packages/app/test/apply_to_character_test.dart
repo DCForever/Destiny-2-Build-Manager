@@ -2057,6 +2057,263 @@ void main() {
     expect(evictedIds, isNot(contains('pm')));
     expect(evictedIds.first, 'fill-0');
   });
+
+  group('AUDIT-20261231-BUG-15 applyToCharacter four equip defects', () {
+    test('dequips conflicting target-character exotic before equipping new exotic in another slot', () async {
+      final calls = <String>[];
+      final client = createMockWriteClient(
+        equipItem: (c, a) async {
+          calls.add('equipItem:${a.characterId}:${a.instanceId}');
+        },
+        equipItems: (c, a) async {
+          calls.add('equipItems:${a.characterId}:${a.itemIds.join(",")}');
+          return [
+            for (final id in a.itemIds)
+              EquipItemResultEntry(
+                instanceId: id,
+                equipStatus: kPlatformErrorSuccess,
+              ),
+          ];
+        },
+      );
+
+      final result = await applyToCharacter(
+        writeClient: client,
+        ctx: ctx,
+        characterId: target,
+        items: const [
+          ApplyToCharacterItem(
+            id: 'arms',
+            label: 'Sunbracers',
+            itemHash: 20,
+            instanceId: 'exotic-arms',
+            slot: 'arms',
+            isExotic: true,
+          ),
+        ],
+        inventory: const [
+          ApplyInventoryItem(
+            instanceId: 'old-exotic-helm',
+            itemHash: 10,
+            location: 'equipped',
+            bucketHash: helmetBucket,
+            characterId: target,
+            isExotic: true,
+          ),
+          ApplyInventoryItem(
+            instanceId: 'leg-helm',
+            itemHash: 11,
+            location: 'character',
+            bucketHash: helmetBucket,
+            characterId: target,
+            isExotic: false,
+            name: 'Legendary Helm',
+          ),
+          ApplyInventoryItem(
+            instanceId: 'exotic-arms',
+            itemHash: 20,
+            location: 'character',
+            bucketHash: armsBucket,
+            characterId: target,
+            isExotic: true,
+          ),
+        ],
+      );
+
+      expect(result.failedCount, 0);
+      expect(
+        calls,
+        [
+          'equipItem:$target:leg-helm',
+          'equipItems:$target:exotic-arms',
+        ],
+        reason: 'old exotic helmet must be replaced with legendary before equipping exotic arms',
+      );
+    });
+
+    test('raw socketPlan is filtered to equipped instances and skips failed/vault items', () async {
+      final plugCalls = <String>[];
+      final client = createMockWriteClient(
+        equipItems: (c, a) async => [
+          for (final id in a.itemIds)
+            EquipItemResultEntry(
+              instanceId: id,
+              equipStatus: kPlatformErrorSuccess,
+            ),
+        ],
+        insertSocketPlugFree: (c, a) async {
+          plugCalls.add(a.itemId);
+        },
+      );
+
+      final result = await applyToCharacter(
+        writeClient: client,
+        ctx: ctx,
+        characterId: target,
+        items: const [
+          ApplyToCharacterItem(
+            id: 'helmet',
+            label: 'Helmet',
+            itemHash: 1,
+            instanceId: 'i1',
+          ),
+        ],
+        inventory: const [
+          ApplyInventoryItem(
+            instanceId: 'i1',
+            itemHash: 1,
+            location: 'character',
+            bucketHash: helmetBucket,
+            characterId: target,
+          ),
+          ApplyInventoryItem(
+            instanceId: 'vault-piece',
+            itemHash: 2,
+            location: 'vault',
+            bucketHash: armsBucket,
+          ),
+        ],
+        socketPlan: const ApplySocketPlan(
+          armorMods: [
+            ApplyPlugStep(
+              id: 'mod-ok',
+              label: 'Mod: Equipped',
+              kind: ApplyPlugKind.armorMod,
+              itemInstanceId: 'i1',
+              socketIndex: 0,
+              plugItemHash: 301,
+              currentPlugHash: 0,
+            ),
+            ApplyPlugStep(
+              id: 'mod-vault',
+              label: 'Mod: Vault',
+              kind: ApplyPlugKind.armorMod,
+              itemInstanceId: 'vault-piece',
+              socketIndex: 0,
+              plugItemHash: 302,
+              currentPlugHash: 0,
+            ),
+          ],
+        ),
+      );
+
+      expect(plugCalls, ['i1']);
+      expect(
+        result.items.firstWhere((r) => r.id == 'mod-vault').reason,
+        'Item not equipped',
+      );
+    });
+
+    test('batch EquipItems 1640 on one item keeps succeeded items done and runs their sockets', () async {
+      final plugCalls = <String>[];
+      final client = createMockWriteClient(
+        equipItems: (c, a) async => [
+          const EquipItemResultEntry(
+            instanceId: 'a',
+            equipStatus: kDestinyItemUnequippable,
+            errorStatus: 'DestinyItemUnequippable',
+          ),
+          const EquipItemResultEntry(
+            instanceId: 'b',
+            equipStatus: kPlatformErrorSuccess,
+          ),
+        ],
+        insertSocketPlugFree: (c, a) async {
+          plugCalls.add(a.itemId);
+        },
+      );
+
+      final result = await applyToCharacter(
+        writeClient: client,
+        ctx: ctx,
+        characterId: target,
+        items: const [
+          ApplyToCharacterItem(id: 'a', label: 'A', itemHash: 1, instanceId: 'a'),
+          ApplyToCharacterItem(id: 'b', label: 'B', itemHash: 2, instanceId: 'b'),
+        ],
+        inventory: onTarget(const [
+          ApplyToCharacterItem(id: 'a', label: 'A', itemHash: 1, instanceId: 'a'),
+          ApplyToCharacterItem(id: 'b', label: 'B', itemHash: 2, instanceId: 'b'),
+        ]),
+        socketPlan: const ApplySocketPlan(
+          armorMods: [
+            ApplyPlugStep(
+              id: 'mod-b',
+              label: 'Mod: On B',
+              kind: ApplyPlugKind.armorMod,
+              itemInstanceId: 'b',
+              socketIndex: 0,
+              plugItemHash: 301,
+              currentPlugHash: 0,
+            ),
+          ],
+        ),
+      );
+
+      expect(result.items[0].state, ApplyItemState.failed);
+      expect(
+        result.items[1].state,
+        ApplyItemState.done,
+        reason: 'item b succeeded in EquipItems batch and must not be marked failed',
+      );
+      expect(
+        plugCalls,
+        ['b'],
+        reason: 'sockets on succeeded item b must still run after per-item 1640 on a',
+      );
+    });
+
+    test('two sequential other-character hops succeed with 1 free vault slot (1299/1300)', () async {
+      final client = createMockWriteClient(
+        transferItem: (c, a) async {},
+        equipItems: (c, a) async => [
+          for (final id in a.itemIds)
+            EquipItemResultEntry(
+              instanceId: id,
+              equipStatus: kPlatformErrorSuccess,
+            ),
+        ],
+      );
+
+      final inventory = <ApplyInventoryItem>[
+        const ApplyInventoryItem(
+          instanceId: 'other-helm',
+          itemHash: 1,
+          location: 'character',
+          bucketHash: helmetBucket,
+          characterId: 'char-other',
+        ),
+        const ApplyInventoryItem(
+          instanceId: 'other-arms',
+          itemHash: 2,
+          location: 'character',
+          bucketHash: armsBucket,
+          characterId: 'char-other',
+        ),
+        for (var i = 0; i < kApplyVaultCapacity - 1; i++)
+          ApplyInventoryItem(
+            instanceId: 'vault-fill-$i',
+            itemHash: 5000 + i,
+            location: 'vault',
+            bucketHash: 14239492,
+          ),
+      ];
+
+      final result = await applyToCharacter(
+        writeClient: client,
+        ctx: ctx,
+        characterId: target,
+        items: const [
+          ApplyToCharacterItem(id: 'h', label: 'H', itemHash: 1, instanceId: 'other-helm'),
+          ApplyToCharacterItem(id: 'a', label: 'A', itemHash: 2, instanceId: 'other-arms'),
+        ],
+        inventory: inventory,
+      );
+
+      expect(result.failedCount, 0);
+      expect(result.appliedCount, 2);
+    });
+  });
 }
 
 /// Fake write client that also exposes dismantle/delete counters for the

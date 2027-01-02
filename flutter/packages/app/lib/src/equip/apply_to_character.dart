@@ -227,15 +227,9 @@ Future<ApplyToCharacterProgress> applyToCharacter({
     onProgress?.call(snap);
   }
 
-  ApplySocketPlan? resolveSockets(
-    List<ApplyToCharacterItem> equipped,
-  ) {
-    if (socketPlanBuilder != null) return socketPlanBuilder(equipped);
-    return socketPlan;
-  }
-
   if (items.isEmpty) {
-    final earlySockets = resolveSockets(const []);
+    final earlySockets =
+        socketPlanBuilder != null ? socketPlanBuilder(const []) : socketPlan;
     if (earlySockets == null || !earlySockets.hasWork) {
       const empty = ApplyToCharacterProgress(
         items: [],
@@ -276,6 +270,27 @@ Future<ApplyToCharacterProgress> applyToCharacter({
         reservedEvicteeIds: reservedEvicteeIds,
       ),
   ];
+
+  ApplySocketPlan? resolveSockets(
+    List<ApplyToCharacterItem> equipped,
+  ) {
+    if (socketPlanBuilder != null) return socketPlanBuilder(equipped);
+    if (socketPlan == null) return null;
+    if (items.isEmpty) return socketPlan;
+    final failedItemIds = <String>{
+      for (final p in plan)
+        if (rows[p.rowIndex].state == ApplyItemState.failed) p.instanceId,
+    };
+    final allowedIds = <String>{
+      for (final e in equipped) e.instanceId,
+      for (final row in inventory)
+        if (row.characterId == characterId &&
+            row.location == 'equipped' &&
+            !failedItemIds.contains(row.instanceId))
+          row.instanceId,
+    };
+    return filterApplySocketPlanToEquipped(socketPlan, allowedIds);
+  }
 
   final sleeper = delay ?? defaultWriteDelay;
   var stopEquips = false;
@@ -399,6 +414,9 @@ Future<ApplyToCharacterProgress> applyToCharacter({
         onReachedVault: () => reachedVault = true,
       );
       if (transferResult != null) {
+        if (reachedVault) {
+          _markInventoryMovedToVault(workingInventory, p.instanceId);
+        }
         // After a successful hop onto the vault, always tell Daniel the item
         // is stranded there (PR55) — do not replace with generic still-full.
         final reason = reachedVault
@@ -411,7 +429,11 @@ Future<ApplyToCharacterProgress> applyToCharacter({
         emit(index: index, running: true);
         continue;
       }
+      _markInventoryMovedToCharacter(workingInventory, p.instanceId, characterId);
     } catch (error) {
+      if (reachedVault) {
+        _markInventoryMovedToVault(workingInventory, p.instanceId);
+      }
       final mapped = _mapWriteError(error);
       final reason = reachedVault
           ? kMovedToVaultStuckMessage
@@ -481,6 +503,102 @@ Future<ApplyToCharacterProgress> applyToCharacter({
     return ax.compareTo(bx);
   });
 
+  // Before EquipItems, dequip any currently-equipped exotic on the target
+  // character in the same category (weapon vs armor) whose slot is NOT already
+  // being replaced by a legendary in this batch — otherwise Bungie rejects the
+  // new exotic with 1641 (DestinyItemUniqueEquipRestricted).
+  final nonExoticEquipBuckets = {
+    for (final p in equipable)
+      if (!p.isExotic) p.bucketHash,
+  };
+  for (final p in equipable) {
+    if (!p.isExotic) continue;
+    final categoryBuckets = _exoticCategoryBucketsFor(p.bucketHash);
+    if (categoryBuckets == null) continue;
+    ApplyInventoryItem? conflicting;
+    for (final row in workingInventory) {
+      if (row.characterId != characterId || row.location != 'equipped') {
+        continue;
+      }
+      if (!row.isExotic || row.instanceId == p.instanceId) continue;
+      if (!categoryBuckets.contains(row.bucketHash)) continue;
+      if (row.bucketHash == p.bucketHash) continue;
+      if (nonExoticEquipBuckets.contains(row.bucketHash)) continue;
+      conflicting = row;
+      break;
+    }
+    if (conflicting == null) continue;
+    final replacement = _findDequipReplacement(
+      inventory: workingInventory,
+      sourceCharacterId: characterId,
+      bucketHash: conflicting.bucketHash,
+      excludeIds: plannedIds,
+      sourceClassType: characterClassById[characterId],
+    );
+    if (replacement == null) continue;
+    try {
+      if (replacement.location == 'vault') {
+        if (_bucketCount(workingInventory, characterId, conflicting.bucketHash) >=
+            kApplyCharacterBucketCapacity) {
+          continue;
+        }
+        await runWriteWithThrottleBackoff(
+          () => writeClient.transferItem(
+            ctx,
+            TransferItemArgs(
+              itemHash: replacement.itemHash,
+              instanceId: replacement.instanceId,
+              characterId: characterId,
+              transferToVault: false,
+            ),
+          ),
+          delay: sleeper,
+        );
+        _markInventoryMovedToCharacter(
+          workingInventory,
+          replacement.instanceId,
+          characterId,
+        );
+      }
+      await runWriteWithThrottleBackoff(
+        () => writeClient.equipItem(
+          ctx,
+          EquipItemArgs(
+            itemHash: replacement.itemHash,
+            instanceId: replacement.instanceId,
+            characterId: characterId,
+          ),
+        ),
+        delay: sleeper,
+      );
+      _markInventoryMovedToCharacter(
+        workingInventory,
+        conflicting.instanceId,
+        characterId,
+      );
+      _markInventoryEquippedOnCharacter(
+        workingInventory,
+        replacement.instanceId,
+        characterId,
+      );
+    } catch (error) {
+      final mapped = _mapWriteError(error);
+      if (mapped.stopFurtherEquips) {
+        final reason =
+            mapped.isInActivity ? kInActivityEquipMessage : mapped.statusText;
+        for (final ep in equipable) {
+          if (rows[ep.rowIndex].state == ApplyItemState.applying) {
+            rows[ep.rowIndex] = rows[ep.rowIndex].copyWith(
+              state: ApplyItemState.failed,
+              reason: reason,
+            );
+          }
+        }
+        return _finish(rows, onProgress);
+      }
+    }
+  }
+
   final itemIds = [for (final p in equipable) p.instanceId];
   var stopSockets = false;
   try {
@@ -518,7 +636,10 @@ Future<ApplyToCharacterProgress> applyToCharacter({
         state: ApplyItemState.failed,
         reason: reason,
       );
-      if (isEquipNotPossibleErrorCode(result.equipStatus)) {
+      // Only activity-wide location lock (1671) aborts remaining batch results
+      // and sockets; per-item 1640 (DestinyItemUnequippable) must not discard
+      // already-succeeded sibling equips or their sockets.
+      if (result.equipStatus == kDestinyCannotPerformActionAtThisLocation) {
         stopReason = reason;
         stopSockets = true;
         final remaining = equipable.skipWhile((e) => e != p).skip(1);
@@ -862,7 +983,8 @@ _ApplyItemPlan _planItem({
         transferToVault: false,
       ),
     );
-    reserveVault();
+    // Transient vault hop completes sequentially before the next item starts,
+    // so it does not permanently consume a vault slot.
     characterReserved[live.bucketHash] =
         (characterReserved[live.bucketHash] ?? 0) + 1;
   } else if (inVault) {
@@ -1149,6 +1271,51 @@ void _markInventoryMovedToCharacter(
     );
     return;
   }
+}
+
+void _markInventoryEquippedOnCharacter(
+  List<ApplyInventoryItem> inventory,
+  String instanceId,
+  String characterId,
+) {
+  for (var i = 0; i < inventory.length; i++) {
+    final row = inventory[i];
+    if (row.instanceId != instanceId) continue;
+    inventory[i] = ApplyInventoryItem(
+      instanceId: row.instanceId,
+      itemHash: row.itemHash,
+      location: 'equipped',
+      bucketHash: row.bucketHash,
+      characterId: characterId,
+      isExotic: row.isExotic,
+      power: row.power,
+      name: row.name,
+      isLocked: row.isLocked,
+      isTransferable: row.isTransferable,
+      classType: row.classType,
+    );
+    return;
+  }
+}
+
+const Set<int> _kWeaponExoticBuckets = {
+  1498876634, // Kinetic
+  2465295065, // Energy
+  953998645, // Power
+};
+
+const Set<int> _kArmorExoticBuckets = {
+  3448274439, // Helmet
+  3551918588, // Gauntlets
+  14239492, // Chest
+  20886954, // Leg
+  1585787867, // Class Item
+};
+
+Set<int>? _exoticCategoryBucketsFor(int bucketHash) {
+  if (_kWeaponExoticBuckets.contains(bucketHash)) return _kWeaponExoticBuckets;
+  if (_kArmorExoticBuckets.contains(bucketHash)) return _kArmorExoticBuckets;
+  return null;
 }
 
 int _bucketCount(
