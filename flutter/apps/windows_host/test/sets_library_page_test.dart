@@ -1,13 +1,16 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:destiny2_bungie/destiny2_bungie.dart';
 import 'package:destiny2_db/destiny2_db.dart';
+import 'package:destiny2_domain/destiny2_domain.dart';
 import 'package:destiny2_manifest/destiny2_manifest.dart';
 import 'package:destiny2_storage/destiny2_storage.dart';
 import 'package:destiny2_windows_host/app.dart';
 import 'package:destiny2_windows_host/auth/browser_launcher.dart';
 import 'package:destiny2_windows_host/auth/token_store.dart';
 import 'package:destiny2_windows_host/host_bootstrap.dart';
+import 'package:destiny2_windows_host/optimizer/optimizer_controller.dart';
 import 'package:destiny2_windows_host/sets/sets_library_page.dart';
 import 'package:destiny2_windows_host/theme/flap_theme.dart';
 import 'package:flutter/material.dart';
@@ -357,4 +360,90 @@ void main() {
       isTrue,
     );
   });
+
+  testWidgets(
+    'AUDIT-20261231-BUG-47 closing Sets Optimize dialog mid-rerun does not call setState after dispose',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1400, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      var runCount = 0;
+      final secondRunCompleter = Completer<ArmorOptimizeResponse>();
+      const emptyResponse = ArmorOptimizeResponse(
+        combinations: [],
+        truncated: false,
+        evaluatedCount: 0,
+      );
+
+      final user = await ensureUser(
+        db,
+        bungieMembershipId: 'bug47-user',
+        membershipType: 3,
+        displayName: 'Bug47',
+      );
+      final optimizer = OptimizerController(
+        db: db,
+        resolveUserId: () async => user.id,
+        initialCandidates: const [
+          CandidatePiece(
+            slot: EquipmentSlot.helmet,
+            itemHash: 3001,
+            instanceId: 'inst-h1',
+            itemName: 'Test Helm',
+            isExotic: false,
+            statValues: {ArmorStatName.weapons: 20},
+          ),
+        ],
+        initialHasInventory: true,
+        optimizeRunner: (_) {
+          runCount += 1;
+          if (runCount == 1) {
+            return Future<ArmorOptimizeResponse>.value(emptyResponse);
+          }
+          return secondRunCompleter.future;
+        },
+      );
+      addTearDown(optimizer.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildFlapTheme(),
+          home: SetsLibraryPage(
+            services: services,
+            optimizerController: optimizer,
+          ),
+        ),
+      );
+      await _pumpFrames(tester);
+
+      // Create an Armor set (opens Armor Board modal).
+      await _createArmorSetViaWizard(tester, 'Bug47 Set');
+      expect(find.byKey(const Key('sets_optimize_primary')), findsOneWidget);
+
+      // Open Optimize dialog from Armor Board.
+      await tester.tap(find.byKey(const Key('sets_optimize_primary')));
+      await _pumpFrames(tester);
+      expect(find.byKey(const Key('sets_board_optimize_shell')), findsOneWidget);
+      expect(runCount, 1);
+
+      // Trigger Re-optimize (rerunFindKits) — pauses on secondRunCompleter.
+      await tester.tap(find.byKey(const Key('sets_optimize_rerun')));
+      await tester.pump();
+      expect(runCount, 2);
+
+      // Close Optimize dialog while rerunFindKits is still awaiting, leaving
+      // the parent Armor Board modal (boardContext) mounted underneath.
+      await tester.tap(find.byKey(const Key('sets_lifecycle_modal_close')).last);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('sets_board_optimize_shell')), findsNothing);
+      expect(find.byKey(const Key('sets_armor_board_modal')), findsOneWidget);
+
+      // Complete the in-flight optimizer run after Optimize dialog disposed.
+      secondRunCompleter.complete(emptyResponse);
+      await _pumpFrames(tester);
+
+      expect(tester.takeException(), isNull);
+    },
+    timeout: const Timeout(Duration(seconds: 30)),
+  );
 }

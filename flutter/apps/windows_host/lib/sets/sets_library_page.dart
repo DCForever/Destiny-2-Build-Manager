@@ -1078,6 +1078,7 @@ class _SetsLibraryPageState extends State<SetsLibraryPage> {
     }
 
     Future<void> rerunFindKits({
+      required BuildContext optCtx,
       required String exoticFilter,
       Map<String, int> statMin = const {},
       required void Function(void Function()) setOpt,
@@ -1086,18 +1087,20 @@ class _SetsLibraryPageState extends State<SetsLibraryPage> {
       _optimizer.setSetBonusGoals(liveGoals);
       // Engine-side floors + priorities (not post-filter only).
       _optimizer.applyStatMins(statMin);
+      if (!optCtx.mounted) return;
       setOpt(() {
         kits = [];
         selectedKitId = null;
       });
       await _runFindKitsForBoard(exoticFilter: exoticFilter);
-      if (!boardContext.mounted) return;
+      if (!optCtx.mounted) return;
       kits = _kitsFromOptimizerCombinations();
       selectedKitId = kits.isNotEmpty ? kits.first.id : null;
       setOpt(() {});
     }
 
     Future<void> applyBonusGoals(
+      BuildContext optCtx,
       List<SetsBonusGoalData> next,
       void Function(void Function()) setOpt,
     ) async {
@@ -1119,15 +1122,15 @@ class _SetsLibraryPageState extends State<SetsLibraryPage> {
           ArmorSetOptimizerConstraints.empty();
       final merged = cur.copyWith(setBonusGoals: liveGoals);
       final err = await _controller.updateSelectedConstraints(merged);
-      if (!boardContext.mounted) return;
-      if (err != null) {
+      if (mounted && err != null) {
         setState(() => _statusMessage = err);
       }
+      if (!optCtx.mounted) return;
       await rerunFindKits(
+        optCtx: optCtx,
         exoticFilter: engineExoticFilter,
         setOpt: setOpt,
       );
-      if (!boardContext.mounted) return;
     }
 
     if (!boardContext.mounted) return;
@@ -1240,7 +1243,7 @@ class _SetsLibraryPageState extends State<SetsLibraryPage> {
                     ]),
                     onBonusGoalsChanged: (next) {
                       if (_optimizer.running) return;
-                      unawaited(applyBonusGoals(next, setOpt));
+                      unawaited(applyBonusGoals(optCtx, next, setOpt));
                     },
                     emptyMessage: emptyMsg,
                     engineKitCount: kits.length,
@@ -1248,7 +1251,9 @@ class _SetsLibraryPageState extends State<SetsLibraryPage> {
                     exoticOptions: exoticOptions,
                     initialExoticFilter: initialExotic,
                     initialIncludeCurrent: sel.activeItems.isNotEmpty,
-                    onSelectKit: (id) => setOpt(() => selectedKitId = id),
+                    onSelectKit: (id) {
+                      if (optCtx.mounted) setOpt(() => selectedKitId = id);
+                    },
                     onBack: () {
                       _optimizer.cancelPending();
                       Navigator.of(optCtx).pop();
@@ -1269,6 +1274,7 @@ class _SetsLibraryPageState extends State<SetsLibraryPage> {
                       if (_optimizer.running) return;
                       unawaited(
                         rerunFindKits(
+                          optCtx: optCtx,
                           exoticFilter: exoticFilter,
                           statMin: {
                             for (final e in statMin.entries)
@@ -1286,6 +1292,7 @@ class _SetsLibraryPageState extends State<SetsLibraryPage> {
                             required statMax,
                           }) async {
                             await rerunFindKits(
+                              optCtx: optCtx,
                               exoticFilter: exoticFilter,
                               statMin: statMin,
                               setOpt: setOpt,
