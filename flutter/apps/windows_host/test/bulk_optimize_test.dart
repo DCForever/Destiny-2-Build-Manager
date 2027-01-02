@@ -214,6 +214,60 @@ void main() {
     }
   });
 
+  testWidgets(
+      'AUDIT-20261231-BUG-51 bulk Optimize dialog scrolls 100 rows without FittedBox scale-down',
+      (tester) async {
+    final base = loadBuildsMockFixture();
+    final template = base.builds.first;
+    final manyBuilds = [
+      for (var i = 0; i < 100; i++)
+        template.copyWith(id: 'many_$i', name: 'Warlock Build $i'),
+    ];
+    final controller = BuildsMockController(
+      fixture: BuildsMockFixture(
+        sets: base.sets,
+        builds: manyBuilds,
+        held: base.held,
+        swaps: base.swaps,
+      ),
+    );
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: testMaterialTheme(),
+        home: BuildsMockPage(controller: controller),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('builds_mock_bulk_optimize')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final dialog = find.byKey(const Key('bulk_optimize_dialog'));
+    expect(dialog, findsOneWidget);
+    final rowsFinder = find.byKey(const Key('bulk_optimize_rows'));
+    expect(rowsFinder, findsOneWidget);
+
+    // Must NOT scale down rows inside a FittedBox.
+    expect(
+      find.ancestor(of: rowsFinder, matching: find.byType(FittedBox)),
+      findsNothing,
+    );
+    // Must be inside a Scrollable so all 100 rows stay readable.
+    expect(
+      find.ancestor(of: rowsFinder, matching: find.byType(Scrollable)),
+      findsOneWidget,
+    );
+    // First row keeps full unscaled legible height (not squashed to ~2 px).
+    final firstRowSize = tester.getSize(
+      find.byKey(const Key('bulk_optimize_row_many_0')),
+    );
+    expect(firstRowSize.height, greaterThanOrEqualTo(14.0));
+  });
+
   group('bulk Optimize dry-run / Apply / Undo (Daniel 2:50 PM ET)', () {
     late Directory tempDir;
     late StorageRoot root;

@@ -55,6 +55,7 @@ class _BulkOptimizeDialogState extends State<BulkOptimizeDialog> {
   String? _error;
   BulkOptimizeDryRun? _dryRun;
   final _cancel = BulkOptimizeCancelToken();
+  final _rowsScrollController = ScrollController();
   var _completed = 0;
   var _applyTotal = 0;
   String? _progressDetail;
@@ -68,6 +69,12 @@ class _BulkOptimizeDialogState extends State<BulkOptimizeDialog> {
       optimizeController: widget.optimizeController,
     );
     _runDryRun();
+  }
+
+  @override
+  void dispose() {
+    _rowsScrollController.dispose();
+    super.dispose();
   }
 
   MockBuild? _liveBuild(String buildId) {
@@ -300,14 +307,14 @@ class _BulkOptimizeDialogState extends State<BulkOptimizeDialog> {
           ],
         ),
         const SizedBox(height: 8),
-        // Compact non-scrolling column so every row stays on-stage inside the
-        // dialog (find.byKey skips offstage scroll children by default).
+        // Scrollable column keeps rows legible at full size for 50-100+ builds
+        // while keeping every row built in the tree.
         Expanded(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.topLeft,
-            child: SizedBox(
-              width: 560,
+          child: Scrollbar(
+            controller: _rowsScrollController,
+            thumbVisibility: true,
+            child: SingleChildScrollView(
+              controller: _rowsScrollController,
               child: Column(
                 key: const Key('bulk_optimize_rows'),
                 crossAxisAlignment: CrossAxisAlignment.stretch,
