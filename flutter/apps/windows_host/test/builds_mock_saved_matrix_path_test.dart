@@ -90,10 +90,151 @@ void main() {
     expect(find.byKey(const Key('builds_mock_matrix_error')), findsOneWidget);
     expect(find.textContaining('No matrix file path'), findsOneWidget);
   });
+
+  group('AUDIT-20261231-BUG-45', () {
+    late Directory tempDir;
+    late StorageRoot root;
+
+    setUp(() async {
+      tempDir = await Directory.systemTemp.createTemp('builds_bug45_');
+      root = StorageRoot(basePath: tempDir.path);
+      await root.ensureLayout();
+    });
+
+    tearDown(() async {
+      if (tempDir.existsSync()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    testWidgets(
+      're-applies optimize_by_build.json overlays after matrix loads past startup gate',
+      (tester) async {
+        await tester.runAsync(() async {
+          await OptimizeBuildStore(root: root).saveBuildRecord(
+            const OptimizedBuildRecord(
+              buildId: 'matrix_0',
+              isOptimized: true,
+              resultIndexOneBased: 1,
+              slots: [
+                OptimizedArmorSlot(
+                  slotWire: 'helmet',
+                  setId: 'audit_opt',
+                  pieceName: 'Audit Opt Helm',
+                  isExotic: false,
+                  statTotal: 68,
+                ),
+              ],
+              stats: [OptimizedStatTotal(idWire: 'weapons', value: 180)],
+              setBonuses: [
+                OptimizedSetBonus(
+                  setId: 'audit_opt',
+                  setName: 'AuditOptBonus',
+                  pieces: 4,
+                  tier: '4pc',
+                  text: 'Audit persisted bonus',
+                ),
+              ],
+              updatedAt: '2026-12-31T00:00:00.000Z',
+            ),
+          );
+        });
+
+        final fixturePath = _fixturePath();
+        final harnessKey = GlobalKey<_StartupMatrixPathHarnessState>();
+        await tester.binding.setSurfaceSize(const Size(1400, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildFlapTheme(brightness: Brightness.light),
+            home: Scaffold(
+              body: _StartupMatrixPathHarness(
+                key: harnessKey,
+                storageRoot: root,
+              ),
+            ),
+          ),
+        );
+        // Let _loadOptimizeOverlays(root) finish while matrix is still held empty.
+        for (var i = 0; i < 10; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 15)),
+          );
+          await tester.pump();
+        }
+        expect(find.byKey(const Key('builds_mock_matrix_loading')), findsOneWidget);
+
+        // Now resolve the matrix path after overlays already loaded.
+        harnessKey.currentState!.resolveSavedSetting(fixturePath);
+        await tester.pump();
+
+        for (var i = 0; i < 40; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump(const Duration(milliseconds: 20));
+          if (find.byKey(const Key('new_ui_builds_grid_3')).evaluate().isNotEmpty) {
+            break;
+          }
+        }
+        expect(find.byKey(const Key('new_ui_builds_grid_3')), findsOneWidget);
+        expect(find.textContaining('AuditOptBonus'), findsWidgets);
+      },
+      timeout: const Timeout(Duration(seconds: 30)),
+    );
+
+    testWidgets(
+      'surfaces corrupt optimize_by_build.json and missing_by_build.json errors',
+      (tester) async {
+        await tester.runAsync(() async {
+          await File(root.optimizeByBuildPath).writeAsString('{corrupt');
+          await File(root.fillInMissingByBuildPath).writeAsString('{corrupt');
+        });
+
+        final fixturePath = _fixturePath();
+        await tester.binding.setSurfaceSize(const Size(1400, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildFlapTheme(brightness: Brightness.light),
+            home: Scaffold(
+              body: BuildsMockPage(
+                storageRoot: root,
+                warlockMatrixPath: fixturePath,
+                matrixPathSettingResolved: true,
+              ),
+            ),
+          ),
+        );
+
+        for (var i = 0; i < 40; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump(const Duration(milliseconds: 20));
+          if (find.byKey(const Key('new_ui_builds_grid_3')).evaluate().isNotEmpty) {
+            break;
+          }
+        }
+        expect(find.byKey(const Key('new_ui_builds_grid_3')), findsOneWidget);
+        expect(
+          find.byKey(const Key('builds_mock_optimize_store_error')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('builds_mock_fill_in_store_error')),
+          findsOneWidget,
+        );
+      },
+      timeout: const Timeout(Duration(seconds: 30)),
+    );
+  });
 }
 
 class _StartupMatrixPathHarness extends StatefulWidget {
-  const _StartupMatrixPathHarness({super.key});
+  const _StartupMatrixPathHarness({super.key, this.storageRoot});
+
+  final StorageRoot? storageRoot;
 
   @override
   State<_StartupMatrixPathHarness> createState() =>
@@ -119,6 +260,7 @@ class _StartupMatrixPathHarnessState extends State<_StartupMatrixPathHarness> {
   @override
   Widget build(BuildContext context) {
     return BuildsMockPage(
+      storageRoot: widget.storageRoot,
       warlockMatrixPath: _matrixPath,
       matrixPathSettingResolved: _savedMatrixPathResolved,
     );

@@ -17,13 +17,7 @@ extension _BuildsMockDetail on _BuildsMockPageState {
       bulkFillInAction: widget.bulkFillInEnabled
           ? _bulkFillInAction(context)
           : null,
-      cleanupBanner: _showAutoBackupCleanupBanner
-          ? NewUiAutoBackupCleanupBanner(
-              untouchedCount: _untouchedAutoBackupCount,
-              onReview: _openAutoBackupCleanup,
-              onNotNow: _dismissAutoBackupBanner,
-            )
-          : null,
+      cleanupBanner: _browseBanner(context),
       recentApplies: showApplyLog
           ? NewUiRecentAppliesPanel(
               entries: _applyLogEntries,
@@ -37,6 +31,72 @@ extension _BuildsMockDetail on _BuildsMockPageState {
       cardBuilder: (build, {required bool compact}) {
         return _newUiBrowseCardFor(build, compact: compact);
       },
+    );
+  }
+
+  Widget? _browseBanner(BuildContext context) {
+    final optimizeErr = _optimizeStoreError;
+    final fillInErr = _fillInStoreError;
+    final children = <Widget>[
+      if (optimizeErr != null && optimizeErr.isNotEmpty)
+        _storeErrorBanner(
+          context,
+          key: const Key('builds_mock_optimize_store_error'),
+          label: 'Optimize overlay store error: $optimizeErr',
+        ),
+      if (fillInErr != null && fillInErr.isNotEmpty)
+        _storeErrorBanner(
+          context,
+          key: const Key('builds_mock_fill_in_store_error'),
+          label: 'Fill In store error: $fillInErr',
+        ),
+      if (_showAutoBackupCleanupBanner)
+        NewUiAutoBackupCleanupBanner(
+          untouchedCount: _untouchedAutoBackupCount,
+          onReview: _openAutoBackupCleanup,
+          onNotNow: _dismissAutoBackupBanner,
+        ),
+    ];
+    if (children.isEmpty) return null;
+    if (children.length == 1) return children.single;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+  }
+
+  Widget _storeErrorBanner(
+    BuildContext context, {
+    required Key key,
+    required String label,
+  }) {
+    final tokens = NewUiTokens.of(context);
+    final errorColor = Theme.of(context).colorScheme.error;
+    return Material(
+      key: key,
+      color: tokens.panelRaised,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: errorColor.withValues(alpha: 0.45)),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: NewUiTokens.spaceMd,
+            vertical: NewUiTokens.spaceSm,
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: errorColor,
+              fontSize: 12.5,
+              height: 1.3,
+            ),
+          ),
+        ),
+      ),
     );
   }
 

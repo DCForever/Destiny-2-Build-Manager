@@ -203,6 +203,10 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
   String? _optimizeStoreError;
   /// Visible when missing_by_build.json is corrupt (never overwritten).
   String? _fillInStoreError;
+  /// Persisted optimize overlays kept so `_loadMatrix` can re-apply them if
+  /// `_loadOptimizeOverlays` finishes before the matrix populates builds.
+  Map<String, OptimizedBuildRecord> _loadedOptimizeOverlays =
+      const <String, OptimizedBuildRecord>{};
   int _matrixLoadGeneration = 0;
   List<CatalogItem> _catalogItems = const [];
   Map<String, String> _setIconByLowerName = const {};
@@ -660,25 +664,31 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
       final records = await OptimizeBuildStore(root: root).loadAll();
       if (!mounted) return;
       setState(() => _optimizeStoreError = null);
-      if (records.isEmpty) return;
-      for (final entry in records.entries) {
-        if (!entry.value.isOptimized) continue;
-        MockBuild? build;
-        for (final b in _controller.fixture.builds) {
-          if (b.id == entry.key) {
-            build = b;
-            break;
-          }
-        }
-        if (build == null) continue;
-        _controller.replaceBuild(
-          applyOptimizedRecordToBuild(build: build, record: entry.value),
-        );
-      }
+      _loadedOptimizeOverlays = records;
+      _applyLoadedOptimizeOverlays();
     } on OptimizeBuildStoreException catch (e) {
       // Fail closed — leave fixture builds unchanged; never rewrite corrupt file.
       if (!mounted) return;
+      _loadedOptimizeOverlays = const <String, OptimizedBuildRecord>{};
       setState(() => _optimizeStoreError = e.message);
+    }
+  }
+
+  void _applyLoadedOptimizeOverlays() {
+    if (_loadedOptimizeOverlays.isEmpty) return;
+    for (final entry in _loadedOptimizeOverlays.entries) {
+      if (!entry.value.isOptimized) continue;
+      MockBuild? build;
+      for (final b in _controller.fixture.builds) {
+        if (b.id == entry.key) {
+          build = b;
+          break;
+        }
+      }
+      if (build == null) continue;
+      _controller.replaceBuild(
+        applyOptimizedRecordToBuild(build: build, record: entry.value),
+      );
     }
   }
 
@@ -702,6 +712,7 @@ class _BuildsMockPageState extends State<BuildsMockPage> {
     );
     if (!mounted || generation != _matrixLoadGeneration) return;
     _mergeAutoBackupsIntoController();
+    _applyLoadedOptimizeOverlays();
   }
 
   /// Cached routing store after import / userId resolution (New UI + services).
