@@ -310,6 +310,7 @@ CandidatePiece _decodeCandidate(Map<String, Object?> m) {
 Map<String, Object?> _encodeConstraints(KitConstraints c) {
   return {
     'lockedExoticItemHash': c.lockedExoticItemHash,
+    'lockedExoticEquivalentHashes': c.lockedExoticEquivalentHashes?.toList(),
     'requireExotic': c.requireExotic,
     'setBonusGoals': c.setBonusGoals
         ?.map(
@@ -323,6 +324,14 @@ Map<String, Object?> _encodeConstraints(KitConstraints c) {
 }
 
 KitConstraints _decodeConstraints(Map<String, Object?> m) {
+  Set<int>? equivalentHashes;
+  final eq = m['lockedExoticEquivalentHashes'];
+  if (eq is List) {
+    equivalentHashes = {
+      for (final item in eq)
+        if (item is int) item,
+    };
+  }
   List<SetBonusCoverageGoal>? goals;
   final g = m['setBonusGoals'];
   if (g is List) {
@@ -340,6 +349,7 @@ KitConstraints _decodeConstraints(Map<String, Object?> m) {
   }
   return KitConstraints(
     lockedExoticItemHash: m['lockedExoticItemHash'] as int?,
+    lockedExoticEquivalentHashes: equivalentHashes,
     requireExotic: m['requireExotic'] as bool?,
     setBonusGoals: goals,
   );
@@ -379,7 +389,19 @@ Map<String, Object?> _encodeCombination(ArmorCombination c) {
           },
         )
         .toList(),
-    'assumedMods': const <Object?>[],
+    'assumedMods': c.assumedMods
+        .map(
+          (mod) => {
+            'armorSlot': mod.armorSlot.wireName,
+            'itemHash': mod.itemHash,
+            'name': mod.name,
+            'energyCost': mod.energyCost,
+            'statDeltas': {
+              for (final e in mod.statDeltas.entries) e.key.wireName: e.value,
+            },
+          },
+        )
+        .toList(),
     'reusePieceCount': c.reusePieceCount,
     'score': c.score,
     'meetsSoftThresholds': c.meetsSoftThresholds,
@@ -457,12 +479,39 @@ ArmorCombination _decodeCombination(Map<String, Object?> m) {
     }
   }
 
+  final assumedMods = <AssumedMod>[];
+  final am = m['assumedMods'];
+  if (am is List) {
+    for (final item in am) {
+      if (item is! Map) continue;
+      final deltas = <ArmorStatName, int>{};
+      final rawDeltas = item['statDeltas'];
+      if (rawDeltas is Map) {
+        for (final e in rawDeltas.entries) {
+          final name = ArmorStatName.tryParse(e.key.toString());
+          if (name != null && e.value is int) deltas[name] = e.value as int;
+        }
+      }
+      assumedMods.add(
+        AssumedMod(
+          armorSlot:
+              EquipmentSlot.tryParse(item['armorSlot']?.toString() ?? '') ??
+                  EquipmentSlot.helmet,
+          itemHash: (item['itemHash'] as int?) ?? 0,
+          name: item['name'] as String?,
+          energyCost: (item['energyCost'] as int?) ?? 0,
+          statDeltas: deltas,
+        ),
+      );
+    }
+  }
+
   return ArmorCombination(
     pieces: pieces,
     estimatedStats: est,
     incompleteEstimate: m['incompleteEstimate'] == true,
     setBonusSummary: summary,
-    assumedMods: const [],
+    assumedMods: assumedMods,
     reusePieceCount: (m['reusePieceCount'] as int?) ?? 0,
     score: (m['score'] as int?) ?? 0,
     meetsSoftThresholds: m['meetsSoftThresholds'] == true,

@@ -82,4 +82,87 @@ void main() {
       expect(again.classType, 'Warlock');
     });
   });
+
+  group('AUDIT-20261231-BUG-13 isolate serialization preserves equivalent hashes and assumedMods', () {
+    test('optimizeArmorInIsolate honors lockedExoticEquivalentHashes for reissued exotic', () async {
+      const legacyHash = 555;
+      const reissueHash = 777;
+      final request = ArmorOptimizeRequest(
+        candidates: [
+          const CandidatePiece(
+            slot: EquipmentSlot.helmet,
+            itemHash: reissueHash,
+            instanceId: 'reissue-helm',
+            isExotic: true,
+            statValues: {ArmorStatName.melee: 20},
+          ),
+          piece(slot: EquipmentSlot.arms, itemHash: 2, instanceId: 'a1'),
+          piece(slot: EquipmentSlot.chest, itemHash: 3, instanceId: 'c1'),
+          piece(slot: EquipmentSlot.legs, itemHash: 4, instanceId: 'l1'),
+          piece(slot: EquipmentSlot.classItem, itemHash: 5, instanceId: 'ci1'),
+        ],
+        constraints: const KitConstraints(
+          lockedExoticItemHash: legacyHash,
+          lockedExoticEquivalentHashes: {legacyHash, reissueHash},
+        ),
+        maxResults: 10,
+        classType: 'Warlock',
+      );
+
+      final decodedReq = decodeArmorOptimizeRequest(
+        encodeArmorOptimizeRequest(request),
+      );
+      expect(
+        decodedReq.constraints.lockedExoticEquivalentHashes,
+        {legacyHash, reissueHash},
+      );
+
+      final remote = await optimizeArmorInIsolate(request);
+      expect(remote.emptyReason, isNull);
+      expect(remote.combinations, hasLength(1));
+      expect(
+        remote.combinations.single.pieces
+            .any((p) => p.instanceId == 'reissue-helm'),
+        isTrue,
+      );
+    });
+
+    test('response encode/decode preserves assumedMods on ArmorCombination', () {
+      const mod = AssumedMod(
+        armorSlot: EquipmentSlot.helmet,
+        itemHash: 4242,
+        name: 'Discipline Mod',
+        energyCost: 3,
+        statDeltas: {ArmorStatName.grenade: 10},
+      );
+      const response = ArmorOptimizeResponse(
+        combinations: [
+          ArmorCombination(
+            pieces: [],
+            estimatedStats: {ArmorStatName.grenade: 100},
+            incompleteEstimate: false,
+            setBonusSummary: [],
+            assumedMods: [mod],
+            reusePieceCount: 0,
+            score: 100,
+            meetsSoftThresholds: true,
+          ),
+        ],
+        truncated: false,
+        evaluatedCount: 1,
+        seed: ArmorOptimizeSeed(),
+      );
+
+      final roundTripped = decodeArmorOptimizeResponse(
+        encodeArmorOptimizeResponse(response),
+      );
+      expect(roundTripped.combinations.single.assumedMods, hasLength(1));
+      final got = roundTripped.combinations.single.assumedMods.single;
+      expect(got.armorSlot, EquipmentSlot.helmet);
+      expect(got.itemHash, 4242);
+      expect(got.name, 'Discipline Mod');
+      expect(got.energyCost, 3);
+      expect(got.statDeltas, {ArmorStatName.grenade: 10});
+    });
+  });
 }
