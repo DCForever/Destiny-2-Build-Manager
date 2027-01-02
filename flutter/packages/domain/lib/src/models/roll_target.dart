@@ -146,8 +146,9 @@ class RollTargetMatchResult {
   double get preferredRatio =>
       preferredScored == 0 ? 0.0 : preferredMatched / preferredScored;
 
-  double get avoidRatio =>
-      avoidScored == 0 ? 0.0 : avoidHits / avoidScored;
+  double get avoidRatio => avoidScored == 0
+      ? 0.0
+      : (avoidHits / avoidScored).clamp(0.0, 1.0);
 
   /// True when every preferred multi-pick **column** has a hit on this copy.
   ///

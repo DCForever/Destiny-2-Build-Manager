@@ -248,100 +248,86 @@ RollTargetMatchResult scoreInstanceAgainstTarget(
   final preferredByColumn = <String, PreferredColumnState>{};
   final avoidByColumn = <String, AvoidColumnState>{};
 
-  final allPreferred = <int>{
-    for (final c in target.columns) ...c.preferredPlugHashes,
-  };
-  final allAvoid = <int>{
-    for (final c in target.columns) ...c.avoidPlugHashes,
-  };
-  final hasAvoidInTarget = allAvoid.isNotEmpty;
-  final hasPreferredInTarget = allPreferred.isNotEmpty;
+  var hasAvoidInTarget = false;
+  var hasPreferredInTarget = false;
+  var good = 0;
+  var bad = 0;
+  var totalScoredPlugs = 0;
+  var avoidScoredPlugs = 0;
 
-  // Plugs on this copy that sit in scored sockets (preferred and/or avoid set).
-  final scoredPlugs = <int>{};
   for (final col in target.columns) {
     final key = col.columnKey;
     final hasPref = col.preferredPlugHashes.isNotEmpty;
     final hasAv = col.avoidPlugHashes.isNotEmpty;
+    if (hasPref) hasPreferredInTarget = true;
+    if (hasAv) hasAvoidInTarget = true;
     if (!hasPref && !hasAv) {
       preferredByColumn[key] = PreferredColumnState.unscored;
       avoidByColumn[key] = AvoidColumnState.unscored;
       continue;
     }
 
-    var plugs = resolvePlugsForColumnKey(
+    final plugs = resolvePlugsForColumnKey(
       plugsByColumn,
       col.columnKey,
       label: col.label,
     );
-    // Key miss: fall back to whole-copy plugs so we still classify by hash.
-    if (plugs.isEmpty) {
-      plugs = allPlugsOnInstance(plugsByColumn);
+    totalScoredPlugs += plugs.length;
+    if (hasAv) {
+      avoidScoredPlugs += plugs.length;
     }
-    scoredPlugs.addAll(plugs);
 
-    // Per-column state for UI (any ideal/avoid on this socket's plugs).
+    // Per-column state for UI (any ideal/avoid on this socket's plugs) and
+    // per-column classification so an avoid in one column cannot override a
+    // preferred plug in another column.
+    var colPrefHit = false;
+    var colAvoidHit = false;
+    for (final h in plugs) {
+      final isGood = hasPref &&
+          plugMatchesAcceptable(
+            h,
+            col.preferredPlugHashes,
+            familyOf: familyOf,
+          );
+      final isBad = hasAv &&
+          plugMatchesAcceptable(
+            h,
+            col.avoidPlugHashes,
+            familyOf: familyOf,
+          );
+      if (isGood) colPrefHit = true;
+      if (isBad) colAvoidHit = true;
+      // Prefer avoid if a hash somehow appears in both on the same column.
+      if (isBad) {
+        bad++;
+      } else if (isGood) {
+        good++;
+      }
+    }
+
     if (hasPref) {
-      final hit = plugs.any(
-        (h) => plugMatchesAcceptable(
-          h,
-          col.preferredPlugHashes,
-          familyOf: familyOf,
-        ),
-      );
       preferredByColumn[key] =
-          hit ? PreferredColumnState.matched : PreferredColumnState.miss;
+          colPrefHit ? PreferredColumnState.matched : PreferredColumnState.miss;
     } else {
       preferredByColumn[key] = PreferredColumnState.unscored;
     }
     if (hasAv) {
-      final hit = plugs.any(
-        (h) => plugMatchesAcceptable(
-          h,
-          col.avoidPlugHashes,
-          familyOf: familyOf,
-        ),
-      );
       avoidByColumn[key] =
-          hit ? AvoidColumnState.hit : AvoidColumnState.clear;
+          colAvoidHit ? AvoidColumnState.hit : AvoidColumnState.clear;
     } else {
       avoidByColumn[key] = AvoidColumnState.unscored;
-    }
-  }
-
-  // If every scored socket failed to resolve, use full copy as last resort.
-  final plugsToClassify = scoredPlugs.isNotEmpty
-      ? scoredPlugs
-      : allPlugsOnInstance(plugsByColumn);
-
-  var good = 0;
-  var bad = 0;
-  for (final h in plugsToClassify) {
-    final isGood = plugMatchesAcceptable(
-      h,
-      allPreferred,
-      familyOf: familyOf,
-    );
-    final isBad = plugMatchesAcceptable(
-      h,
-      allAvoid,
-      familyOf: familyOf,
-    );
-    // Prefer avoid if a hash somehow appears in both (invalid target).
-    if (isBad) {
-      bad++;
-    } else if (isGood) {
-      good++;
     }
   }
 
   final preferredMatched = good;
   // M = perks on the scored sockets for this copy (varies by instance).
   final preferredScored =
-      hasPreferredInTarget || hasAvoidInTarget ? plugsToClassify.length : 0;
+      hasPreferredInTarget || hasAvoidInTarget ? totalScoredPlugs : 0;
   final avoidHits = bad;
-  // Enable Av segment whenever the target defines avoids (show Av 0 when clean).
-  final avoidScored = hasAvoidInTarget ? 1 : 0;
+  // Denominator is scored plugs on avoid-bearing columns; keep >= 1 whenever
+  // the target defines avoids so the UI still renders "Av 0" when clean.
+  final avoidScored =
+      hasAvoidInTarget ? (avoidScoredPlugs > 0 ? avoidScoredPlugs : 1) : 0;
 
   return RollTargetMatchResult(
     preferredMatched: preferredMatched,

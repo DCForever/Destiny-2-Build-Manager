@@ -106,7 +106,8 @@ void main() {
       expect(m.preferredMatched, 3);
       expect(m.preferredScored, 6);
       expect(m.avoidHits, 3);
-      expect(m.avoidScored, 1); // segment enabled
+      expect(m.avoidScored, 6); // 6 plugs across avoid-scored columns (segment enabled)
+      expect(m.avoidRatio, closeTo(0.5, 0.001));
       expect(m.preferredRatio, closeTo(0.5, 0.001));
       // Both preferred sockets hit → perfect green tint even though N!=M.
       expect(m.isPerfectPreferred, isTrue);
@@ -362,6 +363,121 @@ void main() {
 
     test('empty owned → empty list', () {
       expect(rankOwnedAgainstTarget(target, const []), isEmpty);
+    });
+  });
+
+  group('AUDIT-20261231-BUG-41', () {
+    test('missing scored column does not pull barrels/mags/shaders into denominator',
+        () {
+      const target = WeaponRollTarget(
+        id: 't-missing-col',
+        userId: 'u',
+        weaponKey: '100',
+        name: 'PvE',
+        columns: [
+          RollTargetColumn(
+            columnKey: 'socket_3',
+            label: 'Trait 1',
+            preferredPlugHashes: {301},
+          ),
+          RollTargetColumn(
+            columnKey: 'socket_4',
+            label: 'Trait 2',
+            preferredPlugHashes: {401},
+          ),
+        ],
+      );
+
+      // Copy has barrel/mag/shader + Trait 1, but is missing Trait 2 (socket_4).
+      final m = scoreInstanceAgainstTarget(target, {
+        'socket_1': {101, 102}, // Barrel
+        'socket_2': {201, 202}, // Magazine
+        'socket_3': {301}, // Trait 1 (preferred hit)
+        'socket_8': {801}, // Shader
+      });
+
+      expect(m.preferredMatched, 1);
+      expect(m.preferredScored, 1);
+      expect(m.preferredByColumn['socket_3'], PreferredColumnState.matched);
+      expect(m.preferredByColumn['socket_4'], PreferredColumnState.miss);
+      expect(m.isPerfectPreferred, isFalse);
+    });
+
+    test('avoid in column 4 does not override preferred in column 3', () {
+      const sharedPerkHash = 5001;
+      const target = WeaponRollTarget(
+        id: 't-cross-col',
+        userId: 'u',
+        weaponKey: '100',
+        name: 'PvE',
+        columns: [
+          RollTargetColumn(
+            columnKey: 'socket_3',
+            label: 'Trait 1',
+            preferredPlugHashes: {sharedPerkHash},
+          ),
+          RollTargetColumn(
+            columnKey: 'socket_4',
+            label: 'Trait 2',
+            preferredPlugHashes: {6001},
+            avoidPlugHashes: {sharedPerkHash},
+          ),
+        ],
+      );
+
+      // Copy rolled sharedPerkHash in Column 3 (where it is preferred) and
+      // preferred 6001 in Column 4.
+      final m = scoreInstanceAgainstTarget(target, {
+        'socket_3': {sharedPerkHash},
+        'socket_4': {6001},
+      });
+
+      expect(m.preferredMatched, 2);
+      expect(m.preferredScored, 2);
+      expect(m.avoidHits, 0);
+      expect(m.isPerfectPreferred, isTrue);
+      expect(m.isCleanAvoid, isTrue);
+    });
+
+    test('avoidScored reflects avoid-column plugs and avoidRatio stays <= 1.0',
+        () {
+      const target = WeaponRollTarget(
+        id: 't-avoid-ratio',
+        userId: 'u',
+        weaponKey: '100',
+        name: 'PvE',
+        columns: [
+          RollTargetColumn(
+            columnKey: 'socket_1',
+            preferredPlugHashes: {10, 11},
+            avoidPlugHashes: {19},
+          ),
+          RollTargetColumn(
+            columnKey: 'socket_2',
+            preferredPlugHashes: {30},
+            avoidPlugHashes: {28, 49},
+          ),
+        ],
+      );
+
+      final m = scoreInstanceAgainstTarget(target, {
+        'socket_1': {10, 19, 11}, // 1 avoid of 3
+        'socket_2': {30, 28, 49}, // 2 avoids of 3
+      });
+
+      expect(m.avoidHits, 3);
+      expect(m.avoidScored, 6);
+      expect(m.avoidRatio, closeTo(0.5, 0.001));
+      expect(m.avoidRatio, lessThanOrEqualTo(1.0));
+
+      // Hand-constructed mismatch still never exceeds 1.0.
+      const manual = RollTargetMatchResult(
+        preferredMatched: 0,
+        preferredScored: 0,
+        avoidHits: 3,
+        avoidScored: 1,
+      );
+      expect(manual.avoidRatio, lessThanOrEqualTo(1.0));
     });
   });
 }
