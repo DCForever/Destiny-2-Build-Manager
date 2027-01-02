@@ -197,14 +197,25 @@ Future<bool> _runPlugSteps({
   // Clears whose original plug has not yet been restored (or consumed by a
   // successful insert). Restored on insert failure or in-activity.
   final pendingRestoreClears = <String, ApplyPlugStep>{};
+  final siblingClearIds = <String, Set<String>>{};
+  for (final step in steps) {
+    final req = step.clearStepIdsRequired;
+    if (req.length <= 1) continue;
+    for (final id in req) {
+      siblingClearIds.putIfAbsent(id, () => <String>{}).addAll(req);
+    }
+  }
 
   for (var i = 0; i < steps.length; i++) {
     final step = steps[i];
     final rowIndex = rows.length;
 
-    // Any failed clear in the chain stops its matching insert.
-    final requiredClears = step.clearStepIdsRequired;
-    if (requiredClears.any(failedClearIds.contains)) {
+    // If an earlier clear in the same multi-clear chain already failed, skip
+    // remaining clears in that chain instead of wiping additional sockets.
+    if (step.kind == ApplyPlugKind.armorModClear &&
+        (siblingClearIds[step.id] ?? const <String>{})
+            .any(failedClearIds.contains)) {
+      failedClearIds.add(step.id);
       rows.add(
         ApplyItemProgress(
           id: step.id,
@@ -217,7 +228,60 @@ Future<bool> _runPlugSteps({
       continue;
     }
 
+    // Any failed clear in the chain stops its matching insert and restores any
+    // sibling clears that already executed.
+    final requiredClears = step.clearStepIdsRequired;
+    if (requiredClears.any(failedClearIds.contains)) {
+      var reason = kApplySocketClearFailedMessage;
+      final toRestore = <ApplySocketRestore>[
+        for (final clearId in requiredClears)
+          if (pendingRestoreClears[clearId]?.currentPlugHash != null)
+            ApplySocketRestore(
+              clearStepId: clearId,
+              itemInstanceId: pendingRestoreClears[clearId]!.itemInstanceId,
+              socketIndex: pendingRestoreClears[clearId]!.socketIndex,
+              plugItemHash: pendingRestoreClears[clearId]!.currentPlugHash!,
+            ),
+      ];
+      if (toRestore.isNotEmpty) {
+        final restoreResult = await _restoreSocketTargets(
+          writeClient: writeClient,
+          ctx: ctx,
+          characterId: characterId,
+          targets: toRestore,
+          sleeper: sleeper,
+        );
+        for (final t in toRestore) {
+          pendingRestoreClears.remove(t.clearStepId);
+        }
+        if (restoreResult.attempted) {
+          reason = restoreResult.allOk
+              ? kApplySocketRestoredMessage
+              : kApplySocketRestoreFailedMessage;
+          if (!restoreResult.allOk) {
+            _markClearRowsRestoreFailed(
+              rows,
+              toRestore.map((t) => t.clearStepId),
+            );
+          }
+        }
+      }
+      rows.add(
+        ApplyItemProgress(
+          id: step.id,
+          label: step.label,
+          state: ApplyItemState.failed,
+          reason: reason,
+        ),
+      );
+      emit(index: rowIndex, running: true);
+      continue;
+    }
+
     if (step.skipReason != null) {
+      if (step.kind == ApplyPlugKind.armorModClear) {
+        failedClearIds.add(step.id);
+      }
       rows.add(
         ApplyItemProgress(
           id: step.id,
@@ -366,6 +430,21 @@ Future<bool> _runPlugSteps({
         reason: reason,
       );
       emit(index: rowIndex, running: true);
+    }
+  }
+  if (pendingRestoreClears.isNotEmpty) {
+    final pendingSnapshot =
+        Map<String, ApplyPlugStep>.from(pendingRestoreClears);
+    final restored = await _restorePendingClears(
+      writeClient: writeClient,
+      ctx: ctx,
+      characterId: characterId,
+      pending: pendingRestoreClears,
+      sleeper: sleeper,
+    );
+    pendingRestoreClears.clear();
+    if (restored.attempted && !restored.allOk) {
+      _markClearRowsRestoreFailed(rows, pendingSnapshot.keys);
     }
   }
   return false;

@@ -4894,4 +4894,221 @@ void main() {
       },
     );
   });
+
+  group('AUDIT-20261231-BUG-02 multi-clear partial failure rollback', () {
+    test(
+      'first clear failure does not execute second clear or leave socket wiped',
+      () async {
+        final plugCalls = <String>[];
+        final client = createMockWriteClient(
+          equipItems: (c, a) async => [
+            for (final id in a.itemIds)
+              EquipItemResultEntry(
+                instanceId: id,
+                equipStatus: kPlatformErrorSuccess,
+              ),
+          ],
+          insertSocketPlugFree: (c, a) async {
+            plugCalls.add('${a.itemId}:${a.socketIndex}:${a.plugItemHash}');
+            if (a.socketIndex == 1 && a.plugItemHash == 999) {
+              throw const BungiePlatformException(
+                'clear-1 failed',
+                errorCode: 1665,
+                errorStatus: 'DestinySocketNotAvailable',
+              );
+            }
+          },
+        );
+
+        final result = await applyToCharacter(
+          writeClient: client,
+          ctx: ctx,
+          characterId: target,
+          items: const [
+            ApplyToCharacterItem(
+              id: 'helmet',
+              label: 'Helmet A',
+              itemHash: 1,
+              instanceId: 'i1',
+            ),
+          ],
+          inventory: const [
+            ApplyInventoryItem(
+              instanceId: 'i1',
+              itemHash: 1,
+              location: 'character',
+              bucketHash: helmetBucket,
+              characterId: target,
+            ),
+          ],
+          socketPlan: const ApplySocketPlan(
+            armorMods: [
+              ApplyPlugStep(
+                id: 'clear-1',
+                label: 'Clear mod: A',
+                kind: ApplyPlugKind.armorModClear,
+                itemInstanceId: 'i1',
+                socketIndex: 1,
+                plugItemHash: 999,
+                currentPlugHash: 302,
+              ),
+              ApplyPlugStep(
+                id: 'clear-2',
+                label: 'Clear mod: B',
+                kind: ApplyPlugKind.armorModClear,
+                itemInstanceId: 'i1',
+                socketIndex: 2,
+                plugItemHash: 998,
+                currentPlugHash: 303,
+              ),
+              ApplyPlugStep(
+                id: 'insert-1',
+                label: 'Mod: Heavy Handed',
+                kind: ApplyPlugKind.armorMod,
+                itemInstanceId: 'i1',
+                socketIndex: 0,
+                plugItemHash: 301,
+                currentPlugHash: 0,
+                requiresClearStepIds: ['clear-1', 'clear-2'],
+                restores: [
+                  ApplySocketRestore(
+                    clearStepId: 'clear-1',
+                    itemInstanceId: 'i1',
+                    socketIndex: 1,
+                    plugItemHash: 302,
+                  ),
+                  ApplySocketRestore(
+                    clearStepId: 'clear-2',
+                    itemInstanceId: 'i1',
+                    socketIndex: 2,
+                    plugItemHash: 303,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+
+        // Either clear-2 was never executed at all (preferred), or if executed
+        // it must have been restored back to 303.
+        final clearedSocket2 = plugCalls.contains('i1:2:998');
+        final restoredSocket2 = plugCalls.contains('i1:2:303');
+        expect(
+          !clearedSocket2 || restoredSocket2,
+          isTrue,
+          reason:
+              'socket 2 must not be left wiped after clear-1 fails; calls=$plugCalls',
+        );
+        expect(
+          plugCalls,
+          ['i1:1:999'],
+          reason: 'clear-2 and insert-1 must not run once clear-1 fails',
+        );
+        expect(
+          result.items.firstWhere((i) => i.id == 'insert-1').state,
+          ApplyItemState.failed,
+        );
+      },
+    );
+
+    test(
+      'skipped second clear restores already-completed first clear',
+      () async {
+        final plugCalls = <String>[];
+        final client = createMockWriteClient(
+          equipItems: (c, a) async => [
+            for (final id in a.itemIds)
+              EquipItemResultEntry(
+                instanceId: id,
+                equipStatus: kPlatformErrorSuccess,
+              ),
+          ],
+          insertSocketPlugFree: (c, a) async {
+            plugCalls.add('${a.itemId}:${a.socketIndex}:${a.plugItemHash}');
+          },
+        );
+
+        final result = await applyToCharacter(
+          writeClient: client,
+          ctx: ctx,
+          characterId: target,
+          items: const [
+            ApplyToCharacterItem(
+              id: 'helmet',
+              label: 'Helmet A',
+              itemHash: 1,
+              instanceId: 'i1',
+            ),
+          ],
+          inventory: const [
+            ApplyInventoryItem(
+              instanceId: 'i1',
+              itemHash: 1,
+              location: 'character',
+              bucketHash: helmetBucket,
+              characterId: target,
+            ),
+          ],
+          socketPlan: const ApplySocketPlan(
+            armorMods: [
+              ApplyPlugStep(
+                id: 'clear-1',
+                label: 'Clear mod: A',
+                kind: ApplyPlugKind.armorModClear,
+                itemInstanceId: 'i1',
+                socketIndex: 1,
+                plugItemHash: 999,
+                currentPlugHash: 302,
+              ),
+              ApplyPlugStep(
+                id: 'clear-2',
+                label: 'Clear mod: B',
+                kind: ApplyPlugKind.armorModClear,
+                itemInstanceId: 'i1',
+                socketIndex: 2,
+                plugItemHash: 998,
+                currentPlugHash: 303,
+                skipReason: 'Socket unavailable',
+              ),
+              ApplyPlugStep(
+                id: 'insert-1',
+                label: 'Mod: Heavy Handed',
+                kind: ApplyPlugKind.armorMod,
+                itemInstanceId: 'i1',
+                socketIndex: 0,
+                plugItemHash: 301,
+                currentPlugHash: 0,
+                requiresClearStepIds: ['clear-1', 'clear-2'],
+                restores: [
+                  ApplySocketRestore(
+                    clearStepId: 'clear-1',
+                    itemInstanceId: 'i1',
+                    socketIndex: 1,
+                    plugItemHash: 302,
+                  ),
+                  ApplySocketRestore(
+                    clearStepId: 'clear-2',
+                    itemInstanceId: 'i1',
+                    socketIndex: 2,
+                    plugItemHash: 303,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+
+        expect(
+          plugCalls,
+          ['i1:1:999', 'i1:1:302'],
+          reason:
+              'completed clear-1 must be restored when clear-2 is skipped and insert-1 cannot run',
+        );
+        expect(
+          result.items.firstWhere((i) => i.id == 'insert-1').reason,
+          kApplySocketRestoredMessage,
+        );
+      },
+    );
+  });
 }
