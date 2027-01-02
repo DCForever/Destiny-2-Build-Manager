@@ -252,20 +252,31 @@ List<BuildGap> _exoticGaps(BuildGapAnalysisInput input) {
   ];
 }
 
+EquipmentSlot? _lockedExoticOccupiedSlot(BuildGapAnalysisInput input) {
+  final locked = input.constraints.effectiveLockedExoticHashes;
+  if (locked.isEmpty) return null;
+  final slots = <EquipmentSlot>{
+    for (final c in input.candidates)
+      if (locked.contains(c.itemHash)) c.slot,
+  };
+  return slots.length == 1 ? slots.single : null;
+}
+
 List<BuildGap> _setGaps(BuildGapAnalysisInput input) {
   final goals = input.constraints.setBonusGoals;
   if (goals == null || goals.isEmpty) return const [];
+  final blockedSlot = _lockedExoticOccupiedSlot(input);
   final gaps = <BuildGap>[];
   for (final goal in goals) {
     final owned = ownedSetSlots(
       candidates: input.candidates,
       setBonusKey: goal.setBonusKey,
-    );
+    )..remove(blockedSlot);
     if (owned.length >= goal.minPieces) continue;
     final need = goal.minPieces - owned.length;
     final missing = [
       for (final s in EquipmentSlot.armorSlots)
-        if (!owned.contains(s)) s,
+        if (s != blockedSlot && !owned.contains(s)) s,
     ];
     final haveLabel = _slotsCsv(owned);
     final missLabel = _slotsCsv(missing);
@@ -326,30 +337,67 @@ BuildGapBestOwned _bestOwned({
       setGaps.isEmpty &&
       input.optimizeResponse != null &&
       input.optimizeResponse!.combinations.isNotEmpty;
-  final response = canReuse
-      ? input.optimizeResponse!
-      : optimizeArmorCore(
-          ArmorOptimizeRequest(
-            candidates: input.candidates,
-            constraints: soft,
-            statPriorities: input.statPriorities,
-            statThresholds: input.statTargets,
-            requireThresholds: false,
-            maxResults: input.maxResults,
-            classType: input.classType,
-            hasInventory: input.candidates.isNotEmpty,
-          ),
-        );
-
-  if (response.combinations.isEmpty) {
-    return BuildGapBestOwned(
-      note: response.emptyReason?.message ??
-          'No complete kit from owned inventory.',
-    );
-  }
-  final top = response.combinations.first;
-  final shortfalls = <ArmorStatName, int>{};
   final targets = input.statTargets ?? const <ArmorStatName, int>{};
+  ArmorCombination? top;
+  String? emptyNote;
+
+  // When thresholds are required, prefer a kit that meets all targets before
+  // falling back to threshold-free ranking (prevents false statShortfall gaps).
+  if (input.requireThresholds && targets.isNotEmpty) {
+    if (canReuse) {
+      for (final c in input.optimizeResponse!.combinations) {
+        if (c.meetsSoftThresholds) {
+          top = c;
+          break;
+        }
+      }
+    }
+    if (top == null) {
+      final meeting = optimizeArmorCore(
+        ArmorOptimizeRequest(
+          candidates: input.candidates,
+          constraints: soft,
+          statPriorities: input.statPriorities,
+          statThresholds: input.statTargets,
+          requireThresholds: true,
+          maxResults: 1,
+          classType: input.classType,
+          hasInventory: input.candidates.isNotEmpty,
+        ),
+      );
+      if (meeting.combinations.isNotEmpty) {
+        top = meeting.combinations.first;
+      }
+    }
+  }
+
+  if (top == null) {
+    final response = canReuse
+        ? input.optimizeResponse!
+        : optimizeArmorCore(
+            ArmorOptimizeRequest(
+              candidates: input.candidates,
+              constraints: soft,
+              statPriorities: input.statPriorities,
+              statThresholds: input.statTargets,
+              requireThresholds: false,
+              maxResults: input.maxResults,
+              classType: input.classType,
+              hasInventory: input.candidates.isNotEmpty,
+            ),
+          );
+
+    if (response.combinations.isEmpty) {
+      return BuildGapBestOwned(
+        note: response.emptyReason?.message ??
+            emptyNote ??
+            'No complete kit from owned inventory.',
+      );
+    }
+    top = response.combinations.first;
+  }
+
+  final shortfalls = <ArmorStatName, int>{};
   for (final e in targets.entries) {
     final best = top.estimatedStats[e.key] ?? 0;
     if (best < e.value) shortfalls[e.key] = e.value - best;

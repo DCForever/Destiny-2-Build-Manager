@@ -305,5 +305,137 @@ void main() {
         'Named helmet',
       );
     });
+
+    test(
+      'AUDIT-20261231-BUG-34 does not emit false statShortfall when another valid kit meets all thresholds',
+      () {
+        // Two helmet choices:
+        // - h-high-weapons: total {weapons: 180, grenade: 80} (outranks on weapons priority)
+        // - h-balanced:     total {weapons: 155, grenade: 105} (meets both 150 and 100!)
+        final candidates = <CandidatePiece>[
+          _piece(
+            slot: EquipmentSlot.helmet,
+            itemHash: 101,
+            instanceId: 'h-high-weapons',
+            stats: const {
+              ArmorStatName.weapons: 100,
+              ArmorStatName.grenade: 0,
+            },
+          ),
+          _piece(
+            slot: EquipmentSlot.helmet,
+            itemHash: 102,
+            instanceId: 'h-balanced',
+            stats: const {
+              ArmorStatName.weapons: 75,
+              ArmorStatName.grenade: 25,
+            },
+          ),
+          for (final slot in const [
+            EquipmentSlot.arms,
+            EquipmentSlot.chest,
+            EquipmentSlot.legs,
+            EquipmentSlot.classItem,
+          ])
+            _piece(
+              slot: slot,
+              itemHash: 200 + slot.index,
+              instanceId: 'base-${slot.wireName}',
+              stats: const {
+                ArmorStatName.weapons: 20,
+                ArmorStatName.grenade: 20,
+              },
+            ),
+        ];
+
+        final report = analyzeBuildGaps(
+          BuildGapAnalysisInput(
+            candidates: candidates,
+            statPriorities: const [ArmorStatName.weapons],
+            statTargets: const {
+              ArmorStatName.weapons: 150,
+              ArmorStatName.grenade: 100,
+            },
+            requireThresholds: true,
+          ),
+        );
+
+        expect(report.gaps, isEmpty);
+        expect(report.hasGaps, isFalse);
+        expect(report.bestOwned, isNull);
+      },
+    );
+
+    test(
+      'AUDIT-20261231-BUG-34 detects exotic-vs-set slot conflict for 4pc + locked exotic',
+      () {
+        // Locked exotic is a Helmet; Techsec is owned on Helmet, Arms, Chest, Legs
+        // (only 3 non-exotic slots available -> 4pc Techsec is impossible!).
+        final candidates = <CandidatePiece>[
+          _piece(
+            slot: EquipmentSlot.helmet,
+            itemHash: 9001,
+            instanceId: 'exo-helm',
+            isExotic: true,
+          ),
+          _piece(
+            slot: EquipmentSlot.helmet,
+            itemHash: 1,
+            instanceId: 'leg-helm',
+            setBonusKey: 'Techsec',
+          ),
+          _piece(
+            slot: EquipmentSlot.arms,
+            itemHash: 2,
+            instanceId: 'leg-arms',
+            setBonusKey: 'Techsec',
+          ),
+          _piece(
+            slot: EquipmentSlot.chest,
+            itemHash: 3,
+            instanceId: 'leg-chest',
+            setBonusKey: 'Techsec',
+          ),
+          _piece(
+            slot: EquipmentSlot.legs,
+            itemHash: 4,
+            instanceId: 'leg-legs',
+            setBonusKey: 'Techsec',
+          ),
+          _piece(
+            slot: EquipmentSlot.classItem,
+            itemHash: 5,
+            instanceId: 'leg-ci',
+            setBonusKey: 'Other',
+          ),
+        ];
+
+        final report = analyzeBuildGaps(
+          BuildGapAnalysisInput(
+            candidates: candidates,
+            constraints: const KitConstraints(
+              lockedExoticItemHash: 9001,
+              setBonusGoals: [
+                SetBonusCoverageGoal(setBonusKey: 'Techsec', minPieces: 4),
+              ],
+            ),
+            lockedExoticName: 'Crown of Tempests',
+          ),
+        );
+
+        expect(report.hasGaps, isTrue);
+        expect(
+          report.gaps.map((g) => g.kind).toList(),
+          [BuildGapKind.missingSetPieces],
+        );
+        final gap = report.gaps.single;
+        expect(gap.ownedSlots, [
+          EquipmentSlot.arms,
+          EquipmentSlot.chest,
+          EquipmentSlot.legs,
+        ]);
+        expect(gap.missingSlots, [EquipmentSlot.classItem]);
+      },
+    );
   });
 }
