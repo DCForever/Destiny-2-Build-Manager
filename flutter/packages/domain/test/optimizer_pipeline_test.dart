@@ -248,4 +248,173 @@ void main() {
       expect(reason.code, ArmorOptimizeEmptyReasonCode.exoticUnavailable);
     });
   });
+
+  group('AUDIT-20261231-BUG-05 DFS budget starvation and branch-and-bound', () {
+    test('4pc set-bonus pieces are not starved behind 16 high-stat non-set pieces per slot', () {
+      final candidates = <CandidatePiece>[];
+      for (final slot in armorOptimizerSlots) {
+        // 16 high-stat non-set pieces per slot (16^5 = 1,048,576 > 250,000).
+        for (var i = 0; i < 16; i++) {
+          candidates.add(
+            piece(
+              slot: slot,
+              itemHash: 1000 + slot.index * 100 + i,
+              instanceId: 'hi-${slot.wireName}-$i',
+              stats: const {
+                ArmorStatName.health: 20,
+                ArmorStatName.melee: 20,
+                ArmorStatName.grenade: 20,
+                ArmorStatName.superStat: 10,
+                ArmorStatName.classStat: 10,
+                ArmorStatName.weapons: 10,
+              },
+            ),
+          );
+        }
+        // 2 lower-stat TechSec set pieces on Helmet/Arms/Chest/Legs only
+        // (none on Class Item, so a 4pc TechSec kit MUST use a TechSec Helmet,
+        // which prune appends at index 16 behind 16 non-set helmets).
+        if (slot != EquipmentSlot.classItem) {
+          for (var j = 0; j < 2; j++) {
+            candidates.add(
+              piece(
+                slot: slot,
+                itemHash: 2000 + slot.index * 100 + j,
+                instanceId: 'tech-${slot.wireName}-$j',
+                setBonusKey: 'TechSec',
+                stats: const {
+                  ArmorStatName.health: 10,
+                  ArmorStatName.melee: 10,
+                  ArmorStatName.grenade: 10,
+                  ArmorStatName.superStat: 10,
+                  ArmorStatName.classStat: 10,
+                  ArmorStatName.weapons: 10,
+                },
+              ),
+            );
+          }
+        }
+      }
+
+      final result = optimizeArmorCore(
+        ArmorOptimizeRequest(
+          candidates: candidates,
+          constraints: const KitConstraints(
+            setBonusGoals: [
+              SetBonusCoverageGoal(setBonusKey: 'TechSec', minPieces: 4),
+            ],
+          ),
+        ),
+      );
+
+      expect(result.emptyReason, isNull);
+      expect(
+        result.combinations,
+        isNotEmpty,
+        reason: '4pc TechSec kits exist in inventory and must not starve under 250k budget',
+      );
+      expect(
+        result.combinations.first.setBonusSummary
+            .any((s) => s.setBonusKey == 'TechSec' && s.pieceCount >= 4),
+        isTrue,
+      );
+    });
+
+    test('threshold-matching pieces are not starved behind 16^5 > 250k non-matching pieces', () {
+      final candidates = <CandidatePiece>[];
+      for (final slot in armorOptimizerSlots) {
+        // 16 high-total pieces with 0 Melee (total 120 each).
+        for (var i = 0; i < 16; i++) {
+          candidates.add(
+            piece(
+              slot: slot,
+              itemHash: 3000 + slot.index * 100 + i,
+              instanceId: 'zero-melee-${slot.wireName}-$i',
+              stats: const {
+                ArmorStatName.health: 30,
+                ArmorStatName.melee: 0,
+                ArmorStatName.grenade: 30,
+                ArmorStatName.superStat: 20,
+                ArmorStatName.classStat: 20,
+                ArmorStatName.weapons: 20,
+              },
+            ),
+          );
+        }
+        // 1 lower-total piece with 20 Melee (5 × 20 = 100 Melee threshold).
+        candidates.add(
+          piece(
+            slot: slot,
+            itemHash: 4000 + slot.index,
+            instanceId: 'melee-target-${slot.wireName}',
+            stats: const {
+              ArmorStatName.health: 5,
+              ArmorStatName.melee: 20,
+              ArmorStatName.grenade: 5,
+              ArmorStatName.superStat: 5,
+              ArmorStatName.classStat: 5,
+              ArmorStatName.weapons: 5,
+            },
+          ),
+        );
+      }
+
+      final result = optimizeArmorCore(
+        ArmorOptimizeRequest(
+          candidates: candidates,
+          statThresholds: const {ArmorStatName.melee: 100},
+          requireThresholds: true,
+        ),
+      );
+
+      expect(result.emptyReason, isNull);
+      expect(
+        result.combinations,
+        isNotEmpty,
+        reason: 'valid threshold-satisfying kit must be found within 250k budget',
+      );
+      expect(result.combinations.first.meetsSoftThresholds, isTrue);
+    });
+
+    test('requireExotic prunes non-exotic subtrees instead of burning budget', () {
+      final candidates = <CandidatePiece>[];
+      for (final slot in armorOptimizerSlots) {
+        for (var i = 0; i < 10; i++) {
+          candidates.add(
+            piece(
+              slot: slot,
+              itemHash: 5000 + slot.index * 100 + i,
+              instanceId: 'leg-${slot.wireName}-$i',
+            ),
+          );
+        }
+      }
+      // Single exotic at the end of helmet slot.
+      candidates.add(
+        piece(
+          slot: EquipmentSlot.helmet,
+          itemHash: 9999,
+          instanceId: 'exotic-helm',
+          isExotic: true,
+        ),
+      );
+
+      // Without branch-and-bound, 10 non-exotic helmets × 10^4 = 100,000
+      // non-exotic leaves burn maxCombinations: 50 before ever visiting
+      // helmet[10] (the only exotic).
+      final result = enumerateKits(
+        groupBySlot(candidates),
+        const EnumerateOptions(
+          constraints: KitConstraints(requireExotic: true),
+          maxCombinations: 50,
+        ),
+      );
+
+      expect(
+        result.kits,
+        isNotEmpty,
+        reason: 'requireExotic branch-and-bound must skip non-exotic dead ends',
+      );
+    });
+  });
 }

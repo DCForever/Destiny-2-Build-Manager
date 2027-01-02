@@ -59,11 +59,28 @@ List<CandidatePiece> prunePiecesForSlot(
 
   void retain(List<CandidatePiece> list) {
     for (final piece in list) {
-      kept[piece.instanceId] = piece;
+      kept.putIfAbsent(piece.instanceId, () => piece);
     }
   }
 
-  retain(_topK(pieces, options.priorities, k));
+  // Prioritize locked-exotic, set-bonus goal, and threshold-closest pieces
+  // ahead of general top-K fill so DFS explores them before hitting the
+  // evaluation budget.
+  final locked = options.effectiveLockedExoticHashes;
+  if (locked.isNotEmpty) {
+    final lockedCopies = pieces.where((p) => locked.contains(p.itemHash)).toList();
+    retain(_topK(lockedCopies, options.priorities, lockedCopies.length));
+  }
+
+  for (final goal in options.setBonusGoals ?? const <SetBonusCoverageGoal>[]) {
+    final want = goal.setBonusKey.trim().toLowerCase();
+    final family = pieces.where((p) {
+      if (p.isExotic) return false;
+      final key = p.setBonusKey?.trim().toLowerCase();
+      return key != null && key.isNotEmpty && key == want;
+    }).toList();
+    retain(_topK(family, options.priorities, k));
+  }
 
   final thresholds = options.statThresholds;
   if (thresholds != null) {
@@ -73,19 +90,7 @@ List<CandidatePiece> prunePiecesForSlot(
     }
   }
 
-  final locked = options.effectiveLockedExoticHashes;
-  if (locked.isNotEmpty) {
-    retain(pieces.where((p) => locked.contains(p.itemHash)).toList());
-  }
-
-  for (final goal in options.setBonusGoals ?? const <SetBonusCoverageGoal>[]) {
-    final want = goal.setBonusKey.trim().toLowerCase();
-    final family = pieces.where((p) {
-      final key = p.setBonusKey?.trim().toLowerCase();
-      return key != null && key.isNotEmpty && key == want;
-    }).toList();
-    retain(_topK(family, options.priorities, k));
-  }
+  retain(_topK(pieces, options.priorities, k));
 
   return kept.values.toList();
 }
