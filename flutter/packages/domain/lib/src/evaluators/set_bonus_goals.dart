@@ -103,12 +103,15 @@ SetBonusGoalComboResult validateSetBonusGoalCombo(
 Map<String, int> contributingSetBonusCounts(
   Iterable<SetBonusPieceInput> pieces,
 ) {
+  final canonicalByLower = <String, String>{};
   final counts = <String, int>{};
   for (final p in pieces) {
     if (p.isExotic) continue;
     final key = p.setBonusKey?.trim();
     if (key == null || key.isEmpty) continue;
-    counts[key] = (counts[key] ?? 0) + 1;
+    final lower = key.toLowerCase();
+    final display = canonicalByLower.putIfAbsent(lower, () => key);
+    counts[display] = (counts[display] ?? 0) + 1;
   }
   return counts;
 }
@@ -134,9 +137,12 @@ bool satisfiesHardSetBonusGoals({
   if (goals.isEmpty) return true;
   if (!isLegalSetBonusGoalCombo(goals)) return false;
   final counts = contributingSetBonusCounts(pieces);
+  final countsByLower = <String, int>{
+    for (final e in counts.entries) e.key.toLowerCase(): e.value,
+  };
   for (final g in goals) {
-    final key = g.setBonusKey.trim();
-    if ((counts[key] ?? 0) < g.minPieces) return false;
+    final key = g.setBonusKey.trim().toLowerCase();
+    if ((countsByLower[key] ?? 0) < g.minPieces) return false;
   }
   return true;
 }

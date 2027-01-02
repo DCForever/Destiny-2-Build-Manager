@@ -242,4 +242,30 @@ void main() {
       );
     });
   });
+
+  group('AUDIT-20261231-BUG-37 case-insensitive set-bonus matching', () {
+    test('counts, hard satisfaction, and soft detection match mixed-case keys',
+        () {
+      const pieces = [
+        SetBonusPieceInput(setBonusKey: 'TechSec'),
+        SetBonusPieceInput(setBonusKey: 'techsec'),
+      ];
+      final counts = contributingSetBonusCounts(pieces);
+      expect(counts.length, 1);
+      expect(counts.values.single, 2);
+
+      expect(
+        satisfiesHardSetBonusGoals(
+          goals: const [
+            SetBonusCoverageGoal(setBonusKey: 'TECHSEC', minPieces: 2),
+          ],
+          pieces: pieces,
+        ),
+        isTrue,
+      );
+
+      final soft = detectSoftSetBonusCoverage(pieces);
+      expect(soft.twoPieceFamilies, ['TechSec']);
+    });
+  });
 }
