@@ -357,4 +357,158 @@ void main() {
       isTrue,
     );
   });
+
+  group('AUDIT-20261231-BUG-43', () {
+    late Directory bug43TempDir;
+    late AppDatabase bug43Db;
+    late AppServices bug43Services;
+
+    setUp(() async {
+      bug43TempDir = await Directory.systemTemp.createTemp('sets_bug43_');
+      final root = StorageRoot(basePath: bug43TempDir.path);
+      await root.ensureLayout();
+      bug43Db = AppDatabase.memory();
+      final tokenStore = MemoryTokenStore();
+      await seedSignedIn(tokenStore, membershipId: 'bungie-sets-bug43');
+      final nowIso = DateTime.now().toUtc().toIso8601String();
+
+      bug43Services = await HostBootstrap.open(
+        storageRoot: root,
+        database: bug43Db,
+        manifestRefresh: _FakeRefresh(),
+        offlineCatalog: OfflineCatalog.preloaded(
+          storageRoot: root,
+          version: 'fixture-sets-bug43',
+          items: const [
+            CatalogItem(
+              hash: 2001,
+              name: 'Techsec Titan Helm',
+              slot: 'Helmet',
+              classType: 'Titan',
+              isExotic: false,
+              sourceStore: 'armor',
+            ),
+            CatalogItem(
+              hash: 2002,
+              name: 'Techsec Warlock Helm',
+              slot: 'Helmet',
+              classType: 'Warlock',
+              isExotic: false,
+              sourceStore: 'armor',
+            ),
+            CatalogItem(
+              hash: 2003,
+              name: 'Techsec Titan Arms',
+              slot: 'Gauntlets',
+              classType: 'Titan',
+              isExotic: false,
+              sourceStore: 'armor',
+            ),
+          ],
+        ),
+        clientId: 'test-client',
+        tokenStore: tokenStore,
+        browserLauncher: FakeBrowserLauncher(),
+        profileClient: FakeProfileClient(),
+        oauthClient: BungieOAuthClient(
+          clientId: 'test-client',
+          redirectUri: kDefaultWindowsRedirectUri,
+          transport: (_) async => throw StateError('unused'),
+        ),
+      );
+
+      final user = await ensureUser(
+        bug43Db,
+        bungieMembershipId: 'bungie-sets-bug43',
+        membershipType: 3,
+        displayName: 'Titan Tester',
+      );
+      await replaceInventoryBatch(
+        bug43Db,
+        user.id,
+        now: nowIso,
+        items: [
+          InventoryItemRecord(
+            instanceId: 'inst-titan-helm',
+            itemHash: 2001,
+            bucket: 'Helmet',
+            location: 'vault',
+            power: 2010,
+            statValues: const {
+              'health': 10,
+              'melee': 12,
+              'grenade': 14,
+              'super': 10,
+              'class': 10,
+              'weapons': 16,
+            },
+            syncedAt: nowIso,
+          ),
+          InventoryItemRecord(
+            instanceId: 'inst-warlock-helm',
+            itemHash: 2002,
+            bucket: 'Helmet',
+            location: 'vault',
+            power: 2010,
+            statValues: const {'weapons': 20},
+            syncedAt: nowIso,
+          ),
+          InventoryItemRecord(
+            instanceId: 'inst-titan-arms',
+            itemHash: 2003,
+            bucket: 'Gauntlets',
+            location: 'vault',
+            power: 2010,
+            statValues: const {'weapons': 20},
+            syncedAt: nowIso,
+          ),
+        ],
+      );
+    });
+
+    tearDown(() async {
+      await bug43Services.dispose();
+      if (await bug43TempDir.exists()) {
+        await bug43TempDir.delete(recursive: true);
+      }
+    });
+
+    testWidgets(
+      'Armor Sets manual slot picker populates owned armor for target slot and class',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1400, 1000));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildFlapTheme(),
+            home: SetsLibraryPage(services: bug43Services),
+          ),
+        );
+        await _pumpFrames(tester);
+
+        // Create a Titan armor set (opens Armor Board modal).
+        await _createArmorSetViaWizard(tester, 'Titan Raid');
+        expect(find.byKey(const Key('sets_board_pick_helmet')), findsOneWidget);
+
+        // Tap manual slot picker for Helmet.
+        await tester.tap(find.byKey(const Key('sets_board_pick_helmet')));
+        await _pumpFrames(tester);
+
+        expect(
+          find.byKey(const Key('sets_owned_compare_dialog')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('sets_owned_compare_empty')), findsNothing);
+        expect(
+          find.byKey(const Key('sets_owned_compare_table')),
+          findsOneWidget,
+        );
+        expect(find.text('Techsec Titan Helm'), findsOneWidget);
+        expect(find.text('Techsec Warlock Helm'), findsNothing);
+        expect(find.text('Techsec Titan Arms'), findsNothing);
+      },
+      timeout: const Timeout(Duration(seconds: 30)),
+    );
+  });
 }

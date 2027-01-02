@@ -1357,6 +1357,70 @@ class _SetsLibraryPageState extends State<SetsLibraryPage> {
     );
   }
 
+  Future<List<OwnedArmorCompareRow>> _ownedCompareRowsForSlot(
+    String slot,
+  ) async {
+    final targetWire = slot.contains(':') ? slot.split(':').first : slot;
+    if (_bridge.inventory.isEmpty) {
+      await _bridge.refresh(reloadEntities: false);
+    }
+    var inv = _bridge.inventory;
+    final uid = _controller.userId;
+    if (inv.isEmpty && uid != null) {
+      inv = await listInventoryItems(_bridge.db, uid);
+    }
+    await _ensureSetBonusFamilies();
+    if (!mounted || inv.isEmpty) return const [];
+
+    final catalog = _catalogByHash();
+    final constraints = parseOptimizerConstraints(
+      _controller.selected?.set.optimizerConstraints,
+    );
+    final classLabel = constraints?.className != null
+        ? displayGuardianClass(constraints!.className!)
+        : null;
+
+    final rawRows = <OwnedArmorCompareRow>[];
+    for (final item in inv) {
+      final equipSlot = armorSlotFromInventoryBucket(item.bucket);
+      if (equipSlot == null || equipSlot.wireName != targetWire) continue;
+      if (item.instanceId.trim().isEmpty) continue;
+      final cat = catalog[item.itemHash];
+      if (classLabel != null && classLabel.isNotEmpty) {
+        final ct = cat?.classType?.trim();
+        if (ct != null &&
+            ct.isNotEmpty &&
+            ct.toLowerCase() != classLabel.toLowerCase()) {
+          continue;
+        }
+      }
+      final isExotic = cat?.isExotic == true;
+      final name = (cat?.name.trim().isNotEmpty == true)
+          ? cat!.name.trim()
+          : '#${item.itemHash}';
+      rawRows.add(
+        OwnedArmorCompareRow(
+          instanceId: item.instanceId,
+          itemHash: item.itemHash,
+          itemName: name,
+          slot: equipSlot.wireName,
+          isExotic: isExotic,
+          power: item.power > 0 ? item.power : null,
+          setBonusKey: isExotic ? null : _setBonusKeyByItemHash[item.itemHash],
+          statValues: parseArmorStatValues(item.statValues),
+        ),
+      );
+    }
+    return annotateBonusFit(
+      rows: rawRows,
+      goalKeys: [
+        for (final g in constraints?.setBonusGoals ??
+            const <SetBonusCoverageGoal>[])
+          g.setBonusKey,
+      ],
+    );
+  }
+
   Future<void> _fillSlot(String slot) async {
     final setType = SetType.tryParse(_controller.selected?.set.type ?? '');
     final excludeExotic =
@@ -1377,7 +1441,10 @@ class _SetsLibraryPageState extends State<SetsLibraryPage> {
       ];
       // Host maps owned inventory → compare rows when bridge has instances;
       // honesty empty when signed-out / no owned copies (no fake catalog).
-      final ownedRows = <OwnedArmorCompareRow>[];
+      final ownedRows = signedOut
+          ? const <OwnedArmorCompareRow>[]
+          : await _ownedCompareRowsForSlot(slot);
+      if (!mounted) return;
       pick = await showOwnedComparePicker(
         context: context,
         targetSlot: slot,
