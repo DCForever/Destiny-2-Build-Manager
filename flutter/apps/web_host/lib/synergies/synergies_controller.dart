@@ -15,10 +15,12 @@ class SynergiesController extends ChangeNotifier {
   SynergiesController({
     required this.db,
     this.catalogItems = const [],
+    this.userIdResolver,
   });
 
   final AppDatabase db;
   List<CatalogItem> catalogItems;
+  final LibraryUserIdResolver? userIdResolver;
 
   int? _userId;
   List<SynergyWithLinks> _allSynergies = const [];
@@ -98,6 +100,8 @@ class SynergiesController extends ChangeNotifier {
   }
 
   Future<int> resolveLibraryUserId() async {
+    final resolver = userIdResolver;
+    if (resolver != null) return resolver();
     final local = await ensureUser(
       db,
       bungieMembershipId: kLocalLibraryMembershipId,

@@ -198,7 +198,14 @@ class _AppState extends State<App> {
     if (component.compose != null) return;
     final db = boot.database;
     if (db != null && _compose == null) {
-      _compose = ComposeServices(db: db);
+      _compose = ComposeServices(
+        db: db,
+        userIdResolver: () => resolveWebLibraryUserId(
+          db: db,
+          session: component.oauthSession,
+          inventorySync: _effectiveInventorySync,
+        ),
+      );
     }
   }
 

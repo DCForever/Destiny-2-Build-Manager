@@ -15,8 +15,11 @@ export 'package:destiny2_app/destiny2_app.dart'
 
 /// Web Builds — [BuildsComposeSession] for list/compose; identity + finish host extras.
 class BuildsController extends ChangeNotifier {
-  BuildsController({required this.db}) {
-    core = BuildsComposeSession(db: db);
+  BuildsController({
+    required this.db,
+    LibraryUserIdResolver? userIdResolver,
+  }) {
+    core = BuildsComposeSession(db: db, userIdResolver: userIdResolver);
     core.addListener(notifyListeners);
   }
 

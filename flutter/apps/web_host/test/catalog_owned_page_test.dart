@@ -1,7 +1,10 @@
-import 'package:destiny2_db/destiny2_db.dart';
+import 'package:destiny2_app/destiny2_app.dart';
+import 'package:destiny2_db/destiny2_db.dart' hide SetItem, Synergy, SynergyLink;
+import 'package:destiny2_domain/destiny2_domain.dart';
 import 'package:destiny2_manifest/destiny2_manifest.dart';
 import 'package:destiny2_web_host/auth/token_store.dart';
 import 'package:destiny2_web_host/catalog/owned_catalog_bridge.dart';
+import 'package:destiny2_web_host/compose/compose_services.dart';
 import 'package:destiny2_web_host/pages/catalog_page.dart';
 import 'package:destiny2_web_host/settings/inventory_sync_controller.dart';
 import 'package:jaspr/jaspr.dart';
@@ -183,6 +186,59 @@ void main() {
       expect(find.text('inst-low'), findsOneComponent);
       expect(find.textContaining('power 1810'), findsOneComponent);
       expect(find.textContaining('equip/DIM'), findsComponents);
+    });
+  });
+
+  group('AUDIT-20261231-BUG-11 unified userId across Catalog and Sets/Synergies/Builds', () {
+    test('Sets, Synergies, and Builds see items created under signed-in Catalog bridge userId', () async {
+      final bridge = await seededBridge();
+      await bridge.refresh(reloadEntities: false);
+      final bridgeUid = bridge.userId!;
+
+      // Create a Set and a Synergy the same way CatalogPage does (under bridge.userId).
+      final createdSet = await createUserSet(
+        db,
+        bridgeUid,
+        const CreateSetCommand(name: 'Catalog Created Set', type: SetType.weapon),
+      );
+      final createdSyn = await createUserSynergy(
+        db,
+        bridgeUid,
+        const CreateSynergyCommand(
+          name: 'Catalog Created Synergy',
+          type: 'dps',
+          links: [
+            SynergyLinkWrite(
+              kind: 'weapon',
+              displayName: 'Owned Kinetic',
+              itemHash: 100,
+            ),
+          ],
+        ),
+      );
+
+      final compose = ComposeServices(
+        db: db,
+        session: bridge.session,
+        inventorySync: bridge.inventorySync,
+      );
+      await compose.sets.refresh();
+      await compose.synergies.refresh();
+      await compose.builds.refresh();
+
+      expect(compose.sets.userId, bridgeUid);
+      expect(compose.synergies.userId, bridgeUid);
+      expect(compose.builds.userId, bridgeUid);
+      expect(
+        compose.sets.allSets.any((s) => s.id == createdSet.set.id),
+        isTrue,
+        reason: 'SetsController must share userId with signed-in Catalog bridge',
+      );
+      expect(
+        compose.synergies.allSynergies.any((s) => s.id == createdSyn.id),
+        isTrue,
+        reason: 'SynergiesController must share userId with signed-in Catalog bridge',
+      );
     });
   });
 }

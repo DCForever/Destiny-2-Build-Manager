@@ -40,9 +40,13 @@ class SetSlotPickResult {
 
 /// In-process Sets library for the web host.
 class SetsController extends ChangeNotifier {
-  SetsController({required this.db});
+  SetsController({
+    required this.db,
+    this.userIdResolver,
+  });
 
   final AppDatabase db;
+  final LibraryUserIdResolver? userIdResolver;
 
   int? _userId;
   List<SetRecord> _allSets = const [];
@@ -203,6 +207,8 @@ class SetsController extends ChangeNotifier {
   }
 
   Future<int> resolveLibraryUserId() async {
+    final resolver = userIdResolver;
+    if (resolver != null) return resolver();
     final local = await ensureUser(
       db,
       bungieMembershipId: kLocalLibraryMembershipId,
