@@ -219,6 +219,118 @@ void main() {
       expect(res.combinations.single.picks.single.item.instanceId, 'free');
     });
   });
+
+  group('AUDIT-20261231-BUG-39 exotic filtering and optimal exotic placement',
+      () {
+    test(
+      'returns legendary mismatch fallback when exoticsAlreadyOnBuild >= 1 and only element match is exotic',
+      () {
+        final inv = [
+          _w(
+            'exo-solar',
+            1,
+            EquipmentSlot.special,
+            'Fusion Rifle',
+            'Solar',
+            exotic: true,
+          ),
+          _w(
+            'leg-void',
+            2,
+            EquipmentSlot.special,
+            'Submachine Gun',
+            'Void',
+            exotic: false,
+          ),
+        ];
+
+        final res = optimizeWeapons(
+          WeaponOptimizeRequest(
+            emptySlots: const [EquipmentSlot.special],
+            inventory: inv,
+            subclassKey: 'solar',
+            exoticsAlreadyOnBuild: 1,
+          ),
+        );
+
+        expect(res.combinations, isNotEmpty);
+        expect(
+          res.combinations.first.picks.single.item.instanceId,
+          'leg-void',
+        );
+      },
+    );
+
+    test(
+      'finds optimal (LegA, ExoticB) when primary[0] is a weaker exotic than special[0]',
+      () {
+        final inv = [
+          // Primary: exo-weak scores 15 (element + 1 perk), leg-a scores 10 (element).
+          _w(
+            'exo-prim-weak',
+            10,
+            EquipmentSlot.primary,
+            'Auto Rifle',
+            'Solar',
+            exotic: true,
+            perks: const ['incandescent'],
+          ),
+          _w(
+            'leg-prim-good',
+            11,
+            EquipmentSlot.primary,
+            'Auto Rifle',
+            'Solar',
+            exotic: false,
+          ),
+          // Special: exo-spec-strong scores 30 (element + 4 perks), leg-b scores 10 (element).
+          _w(
+            'exo-spec-strong',
+            20,
+            EquipmentSlot.special,
+            'Fusion Rifle',
+            'Solar',
+            exotic: true,
+            perks: const [
+              'incandescent',
+              'radiant',
+              'scorch',
+              'ignition',
+            ],
+          ),
+          _w(
+            'leg-spec-ok',
+            21,
+            EquipmentSlot.special,
+            'Fusion Rifle',
+            'Solar',
+            exotic: false,
+          ),
+        ];
+
+        final res = optimizeWeapons(
+          WeaponOptimizeRequest(
+            emptySlots: const [EquipmentSlot.primary, EquipmentSlot.special],
+            inventory: inv,
+            subclassKey: 'solar',
+            exoticsAlreadyOnBuild: 0,
+            buildKeywords: const [
+              'incandescent',
+              'radiant',
+              'scorch',
+              'ignition',
+            ],
+          ),
+        );
+
+        expect(res.combinations, isNotEmpty);
+        final topIds = {
+          for (final p in res.combinations.first.picks) p.item.instanceId,
+        };
+        expect(topIds, {'leg-prim-good', 'exo-spec-strong'});
+      },
+    );
+  });
 }
 
 FillInInventoryItem _w(

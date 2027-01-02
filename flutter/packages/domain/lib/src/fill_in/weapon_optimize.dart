@@ -373,8 +373,7 @@ List<_ScoredCandidate> _rankSlotCandidates({
         slot: slot,
         exoticTypeLower: exoticTypeLower,
         usedIds: usedIds,
-        // Cap applied after ranking — still allow exotic candidates here.
-        excludeExotic: false,
+        excludeExotic: exoticsAlreadyOnBuild >= 1,
       ))
         item,
   ];
@@ -411,8 +410,10 @@ List<_ScoredCandidate> _rankSlotCandidates({
         elementMismatch: false,
       ),
   ];
-  if (scored.isEmpty) {
+  final hasMatchingLegendary = scored.any((c) => !c.item.isExotic);
+  if (scored.isEmpty || !hasMatchingLegendary) {
     for (final item in mismatch) {
+      if (scored.isNotEmpty && item.isExotic) continue;
       scored.add(
         _ScoredCandidate(
           item: item,
@@ -486,6 +487,27 @@ int _perkSynergyHits(FillInInventoryItem item, List<String> keywords) {
   return hits;
 }
 
+List<_ScoredCandidate> _boundSlotCandidates(
+  List<_ScoredCandidate> ranked,
+  int perKindCap,
+) {
+  final out = <_ScoredCandidate>[];
+  var leg = 0;
+  var exo = 0;
+  for (final c in ranked) {
+    if (c.item.isExotic) {
+      if (exo >= perKindCap) continue;
+      exo += 1;
+      out.add(c);
+    } else {
+      if (leg >= perKindCap) continue;
+      leg += 1;
+      out.add(c);
+    }
+  }
+  return out;
+}
+
 List<WeaponOptimizeCombination> _buildCombinations({
   required List<EquipmentSlot> slots,
   required Map<EquipmentSlot, List<_ScoredCandidate>> rankedPerSlot,
@@ -493,73 +515,63 @@ List<WeaponOptimizeCombination> _buildCombinations({
   required int exoticsAlreadyOnBuild,
   SynergyRankingContext? synergyContext,
 }) {
-  // Greedy top-N: take the best unused candidate per slot for each rank depth.
-  final combos = <WeaponOptimizeCombination>[];
-  final maxDepth = rankedPerSlot.values.fold<int>(
-    0,
-    (m, list) => list.length > m ? list.length : m,
-  );
-  if (maxDepth == 0) return combos;
+  if (slots.isEmpty) return const [];
+  final perKindCap = maxResults > 8 ? maxResults : 8;
+  final bounded = <EquipmentSlot, List<_ScoredCandidate>>{
+    for (final s in slots)
+      s: _boundSlotCandidates(
+        rankedPerSlot[s] ?? const <_ScoredCandidate>[],
+        perKindCap,
+      ),
+  };
+  for (final s in slots) {
+    if (bounded[s]!.isEmpty) return const [];
+  }
 
-  final depths = maxDepth < maxResults ? maxDepth : maxResults;
-  for (var depth = 0; depth < depths; depth++) {
-    final usedIds = <String>{};
-    var exoticCount = exoticsAlreadyOnBuild;
-    final picks = <WeaponOptimizePick>[];
-    var total = 0;
-    var ok = true;
-    for (final slot in slots) {
-      final ranked = rankedPerSlot[slot] ?? const <_ScoredCandidate>[];
-      _ScoredCandidate? chosen;
-      // Prefer depth-th candidate; walk forward for uniqueness / exotic cap.
-      for (var i = depth; i < ranked.length; i++) {
-        final c = ranked[i];
-        if (usedIds.contains(c.item.instanceId)) continue;
-        if (c.item.isExotic && exoticCount >= 1) continue;
-        chosen = c;
-        break;
+  final combos = <WeaponOptimizeCombination>[];
+  final seenKeys = <String>{};
+  final usedIds = <String>{};
+  final chosen = <WeaponOptimizePick>[];
+
+  void search(int index, int exoticCount, int score) {
+    if (index == slots.length) {
+      final combo = WeaponOptimizeCombination(
+        picks: List<WeaponOptimizePick>.unmodifiable(chosen),
+        score: score,
+        source: WeaponOptimizeSource.optimized,
+      );
+      final key = _comboKey(combo);
+      if (key != null && seenKeys.add(key)) {
+        combos.add(combo);
       }
-      // Fall back to any remaining non-conflicting candidate (never blank).
-      if (chosen == null) {
-        for (final c in ranked) {
-          if (usedIds.contains(c.item.instanceId)) continue;
-          if (c.item.isExotic && exoticCount >= 1) continue;
-          chosen = c;
-          break;
-        }
-      }
-      if (chosen == null) {
-        ok = false;
-        break;
-      }
-      usedIds.add(chosen.item.instanceId);
-      if (chosen.item.isExotic) exoticCount += 1;
-      total += chosen.score;
-      picks.add(
+      return;
+    }
+    final slot = slots[index];
+    for (final c in bounded[slot]!) {
+      if (usedIds.contains(c.item.instanceId)) continue;
+      if (c.item.isExotic && exoticCount >= 1) continue;
+      usedIds.add(c.item.instanceId);
+      chosen.add(
         WeaponOptimizePick(
           slot: slot,
-          item: chosen.item,
-          score: chosen.score,
+          item: c.item,
+          score: c.score,
           source: WeaponOptimizeSource.optimized,
-          elementMismatch: chosen.elementMismatch,
-          note: chosen.elementMismatch
-              ? kWeaponOptimizeElementMismatchNote
-              : null,
+          elementMismatch: c.elementMismatch,
+          note: c.elementMismatch ? kWeaponOptimizeElementMismatchNote : null,
         ),
       );
+      search(
+        index + 1,
+        exoticCount + (c.item.isExotic ? 1 : 0),
+        score + c.score,
+      );
+      chosen.removeLast();
+      usedIds.remove(c.item.instanceId);
     }
-    if (!ok || picks.isEmpty) continue;
-    final combo = WeaponOptimizeCombination(
-      picks: List<WeaponOptimizePick>.unmodifiable(picks),
-      score: total,
-      source: WeaponOptimizeSource.optimized,
-    );
-    if (_comboKey(combo) case final key?
-        when combos.any((c) => _comboKey(c) == key)) {
-      continue;
-    }
-    combos.add(combo);
   }
+
+  search(0, exoticsAlreadyOnBuild, 0);
 
   combos.sort((a, b) {
     final byScore = b.score.compareTo(a.score);
@@ -572,7 +584,7 @@ List<WeaponOptimizeCombination> _buildCombinations({
     }
     return _comboKey(a)!.compareTo(_comboKey(b)!);
   });
-  return combos;
+  return combos.length > maxResults ? combos.sublist(0, maxResults) : combos;
 }
 
 int _comboSynergyBonus(
