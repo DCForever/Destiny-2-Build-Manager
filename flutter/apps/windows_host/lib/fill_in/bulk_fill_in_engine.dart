@@ -412,6 +412,9 @@ Uint8List encodeMockBuildSnapshot(MockBuild build) {
           'value': s.value,
         },
     ],
+    if (build.buildId != null) 'buildId': build.buildId,
+    if (build.possibleReplacementFor != null)
+      'possibleReplacementFor': build.possibleReplacementFor,
     if (build.splitWhy != null) 'splitWhy': build.splitWhy,
     if (build.creator != null) 'creator': build.creator,
     if (build.dimLink != null) 'dimLink': build.dimLink,
@@ -425,6 +428,30 @@ Uint8List encodeMockBuildSnapshot(MockBuild build) {
       'armorSetProposal': build.armorSetProposal,
     if (build.setBonusUnresolvedNote != null)
       'setBonusUnresolvedNote': build.setBonusUnresolvedNote,
+    if (build.does != null) 'does': build.does,
+    if (build.note != null) 'note': build.note,
+    if (build.usesWeaponNames.isNotEmpty)
+      'usesWeaponNames': List<String>.from(build.usesWeaponNames),
+    if (build.aspectNames.isNotEmpty)
+      'aspectNames': List<String>.from(build.aspectNames),
+    if (build.fragmentNames.isNotEmpty)
+      'fragmentNames': List<String>.from(build.fragmentNames),
+    if (build.modNames.isNotEmpty)
+      'modNames': List<String>.from(build.modNames),
+    if (build.creatorClaims.isNotEmpty)
+      'creatorClaims': [
+        for (final c in build.creatorClaims)
+          <String, dynamic>{
+            'text': c.text,
+            'date': c.date,
+            'activity': c.activity,
+            'metricType': c.metricType,
+            'value': c.value,
+            'unit': c.unit,
+            'quote': c.quote,
+            'videoUrl': c.videoUrl,
+          },
+      ],
     'isOptimized': build.isOptimized,
   };
   return Uint8List.fromList(utf8.encode(jsonEncode(map)));
@@ -487,6 +514,8 @@ MockBuild decodeMockBuildSnapshot(Uint8List bytes) {
             value: raw['value'] as int? ?? 0,
           ),
     ],
+    buildId: map['buildId'] as String?,
+    possibleReplacementFor: map['possibleReplacementFor'] as String?,
     splitWhy: map['splitWhy'] as String?,
     creator: map['creator'] as String?,
     dimLink: map['dimLink'] as String?,
@@ -495,6 +524,38 @@ MockBuild decodeMockBuildSnapshot(Uint8List bytes) {
     exoticWeaponSlot: map['exoticWeaponSlot'] as String?,
     armorSetProposal: map['armorSetProposal'] as String?,
     setBonusUnresolvedNote: map['setBonusUnresolvedNote'] as String?,
+    does: map['does'] as String?,
+    note: map['note'] as String?,
+    usesWeaponNames: [
+      for (final s in (map['usesWeaponNames'] as List? ?? const []))
+        if (s is String) s,
+    ],
+    aspectNames: [
+      for (final s in (map['aspectNames'] as List? ?? const []))
+        if (s is String) s,
+    ],
+    fragmentNames: [
+      for (final s in (map['fragmentNames'] as List? ?? const []))
+        if (s is String) s,
+    ],
+    modNames: [
+      for (final s in (map['modNames'] as List? ?? const []))
+        if (s is String) s,
+    ],
+    creatorClaims: [
+      for (final raw in (map['creatorClaims'] as List? ?? const []))
+        if (raw is Map)
+          CreatorClaim(
+            text: raw['text'] as String? ?? '',
+            date: raw['date'] as String? ?? '',
+            activity: raw['activity'] as String? ?? '',
+            metricType: raw['metricType'] as String? ?? '',
+            value: raw['value'] as String? ?? '',
+            unit: raw['unit'] as String? ?? '',
+            quote: raw['quote'] as String? ?? '',
+            videoUrl: raw['videoUrl'] as String? ?? '',
+          ),
+    ],
     isOptimized: map['isOptimized'] as bool? ?? false,
   );
 }

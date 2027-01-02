@@ -44,6 +44,8 @@ MockBuild snapshotMockBuild(MockBuild build) {
     stats: [
       for (final s in build.stats) MockStatTotal(id: s.id, value: s.value),
     ],
+    buildId: build.buildId,
+    possibleReplacementFor: build.possibleReplacementFor,
     splitWhy: build.splitWhy,
     creator: build.creator,
     dimLink: build.dimLink,
@@ -53,6 +55,7 @@ MockBuild snapshotMockBuild(MockBuild build) {
     aspectNames: List<String>.from(build.aspectNames),
     fragmentNames: List<String>.from(build.fragmentNames),
     modNames: List<String>.from(build.modNames),
+    creatorClaims: List<CreatorClaim>.from(build.creatorClaims),
     exoticWeaponType: build.exoticWeaponType,
     exoticWeaponDamageType: build.exoticWeaponDamageType,
     exoticWeaponSlot: build.exoticWeaponSlot,

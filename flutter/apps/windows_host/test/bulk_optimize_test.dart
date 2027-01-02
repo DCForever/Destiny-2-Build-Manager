@@ -17,7 +17,7 @@ import 'package:destiny2_windows_host/builds_mock/builds_mock_fixture.dart';
 import 'package:destiny2_windows_host/builds_mock/builds_mock_models.dart';
 import 'package:destiny2_windows_host/builds_mock/builds_mock_page.dart';
 import 'package:destiny2_windows_host/fill_in/bulk_fill_in_engine.dart'
-    show encodeMockBuildSnapshot;
+    show decodeMockBuildSnapshot, encodeMockBuildSnapshot;
 import 'package:destiny2_windows_host/optimize/bulk_optimize_engine.dart';
 import 'package:destiny2_windows_host/optimize/builds_optimize_controller.dart';
 import 'package:flutter/material.dart';
@@ -378,5 +378,84 @@ void main() {
       );
       expect(probe.sent, 0);
     });
+
+    test(
+      'AUDIT-20261231-BUG-44 snapshot round-trip and Bulk Optimize Undo preserve all 9 MockBuild metadata fields',
+      () async {
+        final rich = _emptyishBuild(id: 'rich1', name: 'Rich Build').copyWith(
+          buildId: 'WM-042',
+          possibleReplacementFor: 'WM-010',
+          does: 'Chains ignitions and restores rift energy',
+          note: 'Uses: Zaouli\'s Bane; swap surges for boss DPS',
+          usesWeaponNames: const ["Zaouli's Bane", 'Apex Predator'],
+          aspectNames: const ['Touch of Flame', 'Hellion'],
+          fragmentNames: const ['Ember of Ashes', 'Ember of Torches'],
+          modNames: const ['Heavy Handed', 'Firepower'],
+          creatorClaims: const [
+            CreatorClaim(
+              text: '1-phase Warlord\'s Ruin solo',
+              date: '2026-12-01',
+              activity: 'Dungeon',
+              metricType: 'clear_time',
+              value: '18',
+              unit: 'minutes',
+              quote: 'Zero deaths with constant Restoration x2',
+              videoUrl: 'https://youtu.be/example',
+            ),
+          ],
+        );
+
+        final decoded = decodeMockBuildSnapshot(encodeMockBuildSnapshot(rich));
+        expect(decoded.buildId, 'WM-042');
+        expect(decoded.possibleReplacementFor, 'WM-010');
+        expect(decoded.does, 'Chains ignitions and restores rift energy');
+        expect(decoded.note, "Uses: Zaouli's Bane; swap surges for boss DPS");
+        expect(decoded.usesWeaponNames, ["Zaouli's Bane", 'Apex Predator']);
+        expect(decoded.aspectNames, ['Touch of Flame', 'Hellion']);
+        expect(decoded.fragmentNames, ['Ember of Ashes', 'Ember of Torches']);
+        expect(decoded.modNames, ['Heavy Handed', 'Firepower']);
+        expect(decoded.creatorClaims, hasLength(1));
+        expect(decoded.creatorClaims.single.text, "1-phase Warlord's Ruin solo");
+        expect(decoded.creatorClaims.single.date, '2026-12-01');
+        expect(decoded.creatorClaims.single.activity, 'Dungeon');
+        expect(decoded.creatorClaims.single.metricType, 'clear_time');
+        expect(decoded.creatorClaims.single.value, '18');
+        expect(decoded.creatorClaims.single.unit, 'minutes');
+        expect(
+          decoded.creatorClaims.single.quote,
+          'Zero deaths with constant Restoration x2',
+        );
+        expect(decoded.creatorClaims.single.videoUrl, 'https://youtu.be/example');
+
+        // Verify Undo through BulkOptimizeEngine also preserves all 9 fields.
+        final library = <String, MockBuild>{'rich1': rich};
+        final optimize = await _readyController();
+        addTearDown(optimize.dispose);
+        final engine = BulkOptimizeEngine(
+          optimizeController: optimize,
+          networkProbe: probe,
+        );
+        final dry = await engine.dryRun(builds: [rich]);
+        await engine.apply(
+          dryRun: dry,
+          onBuildUpdated: (updated) => library[updated.id] = updated,
+          resolveLiveBuild: (id) => library[id],
+        );
+        await engine.undo(
+          onBuildRestored: (restored) => library[restored.id] = restored,
+          resolveLiveBuild: (id) => library[id],
+        );
+        final restored = library['rich1']!;
+        expect(restored.buildId, 'WM-042');
+        expect(restored.possibleReplacementFor, 'WM-010');
+        expect(restored.does, 'Chains ignitions and restores rift energy');
+        expect(restored.note, "Uses: Zaouli's Bane; swap surges for boss DPS");
+        expect(restored.usesWeaponNames, ["Zaouli's Bane", 'Apex Predator']);
+        expect(restored.aspectNames, ['Touch of Flame', 'Hellion']);
+        expect(restored.fragmentNames, ['Ember of Ashes', 'Ember of Torches']);
+        expect(restored.modNames, ['Heavy Handed', 'Firepower']);
+        expect(restored.creatorClaims, hasLength(1));
+      },
+    );
   });
 }
