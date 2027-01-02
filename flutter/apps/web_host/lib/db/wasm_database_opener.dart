@@ -13,8 +13,8 @@ import 'web_database_opener.dart';
 class WasmWebDatabaseOpener implements WebDatabaseOpener {
   WasmWebDatabaseOpener({
     this.databaseName = 'destiny2_app_db',
-    this.sqlite3Uri = 'sqlite3.wasm',
-    this.driftWorkerUri = 'drift_worker.js',
+    this.sqlite3Uri = '/sqlite3.wasm',
+    this.driftWorkerUri = '/drift_worker.js',
   });
 
   final String databaseName;
@@ -46,8 +46,8 @@ class WasmWebDatabaseOpener implements WebDatabaseOpener {
 /// Delayed connection helper (optional alternate wiring).
 DatabaseConnection connectOnWeb({
   String databaseName = 'destiny2_app_db',
-  String sqlite3Uri = 'sqlite3.wasm',
-  String driftWorkerUri = 'drift_worker.js',
+  String sqlite3Uri = '/sqlite3.wasm',
+  String driftWorkerUri = '/drift_worker.js',
 }) {
   return DatabaseConnection.delayed(
     Future(() async {
