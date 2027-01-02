@@ -300,4 +300,26 @@ void main() {
       }
     });
   });
+
+  group('AUDIT-20261231-BUG-12 web-safe barrel exports', () {
+    test('destiny2_db barrel and ensure_upgrades gate native io/ffi imports', () {
+      final barrel = File('lib/destiny2_db.dart').readAsStringSync();
+      expect(
+        barrel,
+        isNot(contains("export 'src/open_app_database.dart';")),
+        reason: 'open_app_database.dart imports dart:io and must be conditionally exported',
+      );
+      expect(
+        barrel,
+        isNot(contains("export 'src/pre_migration_snapshot.dart';")),
+        reason: 'pre_migration_snapshot.dart imports dart:io/sqlite3 and must be conditionally exported',
+      );
+      final ensureSrc = File('lib/src/ensure_upgrades.dart').readAsStringSync();
+      expect(
+        ensureSrc,
+        isNot(contains('package:sqlite3/sqlite3.dart')),
+        reason: 'ensure_upgrades.dart must not unconditionally import FFI sqlite3',
+      );
+    });
+  });
 }

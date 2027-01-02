@@ -13,8 +13,10 @@ export 'src/app_database.dart';
 export 'src/ensure_upgrades.dart' hide failAfterBuildsIdentityDropForTest;
 export 'src/legacy_import/legacy_db_import.dart';
 export 'src/migration_version_table.dart';
-export 'src/open_app_database.dart';
-export 'src/pre_migration_snapshot.dart';
+export 'src/open_app_database_stub.dart'
+    if (dart.library.io) 'src/open_app_database.dart';
+export 'src/pre_migration_snapshot_stub.dart'
+    if (dart.library.io) 'src/pre_migration_snapshot.dart';
 export 'src/schema_notes.dart';
 export 'src/tables.dart';
 export 'src/repos/app_meta_repository.dart';

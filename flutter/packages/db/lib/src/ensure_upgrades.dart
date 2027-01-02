@@ -1,8 +1,10 @@
 import 'package:drift/drift.dart';
 import 'package:meta/meta.dart';
-import 'package:sqlite3/sqlite3.dart' as sqlite3;
 
 import 'migration_version_table.dart';
+
+export 'ensure_upgrades_sqlite_stub.dart'
+    if (dart.library.ffi) 'ensure_upgrades_sqlite_io.dart';
 
 /// Minimal SQL surface for idempotent ensure* upgrades (DART-014).
 ///
@@ -84,61 +86,6 @@ class DriftEnsureUpgradeExecutor implements EnsureUpgradeExecutor {
         .where((s) => s.isNotEmpty);
     for (final part in parts) {
       await _db.customStatement(part);
-    }
-  }
-}
-
-/// Direct sqlite3 executor for unit tests / import tooling without Drift createAll.
-class SqliteEnsureUpgradeExecutor implements EnsureUpgradeExecutor {
-  SqliteEnsureUpgradeExecutor(this.db);
-
-  final sqlite3.Database db;
-
-  static final _ident = RegExp(r'^[a-z_][a-z0-9_]*$');
-
-  void _assertIdent(String name) {
-    if (!_ident.hasMatch(name)) {
-      throw ArgumentError.value(name, 'name', 'expected safe SQL identifier');
-    }
-  }
-
-  @override
-  Future<bool> tableExists(String name) async {
-    _assertIdent(name);
-    final rows = db.select(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
-      [name],
-    );
-    return rows.isNotEmpty;
-  }
-
-  @override
-  Future<List<String>> columnNames(String table) async {
-    _assertIdent(table);
-    final rows = db.select('PRAGMA table_info($table)');
-    return rows.map((r) => r['name'] as String).toList();
-  }
-
-  @override
-  Future<bool?> columnIsNotNull(String table, String column) async {
-    _assertIdent(table);
-    final rows = db.select('PRAGMA table_info($table)');
-    for (final r in rows) {
-      if (r['name'] == column) {
-        return (r['notnull'] as int) == 1;
-      }
-    }
-    return null;
-  }
-
-  @override
-  Future<void> exec(String sql) async {
-    final parts = sql
-        .split(';')
-        .map((s) => s.trim())
-        .where((s) => s.isNotEmpty);
-    for (final part in parts) {
-      db.execute(part);
     }
   }
 }
@@ -586,9 +533,6 @@ CREATE INDEX idx_catalog_filter_collections_user_mode
 ''');
   }
 }
-
-/// Convenience: open a raw in-memory sqlite3 DB (tests / tools).
-sqlite3.Database openSqliteMemory() => sqlite3.sqlite3.openInMemory();
 
 /// Late columns that greenfield create-all must expose (spot-check list).
 const lateColumnsByTable = <String, List<String>>{
