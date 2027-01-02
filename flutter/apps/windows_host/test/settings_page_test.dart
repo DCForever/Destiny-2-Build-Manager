@@ -458,4 +458,108 @@ void main() {
     expect(find.textContaining('status failed'), findsOneWidget);
     await _drainFontCallbacks(tester);
   });
+
+  testWidgets(
+      'AUDIT-20261231-BUG-42 loads saved Warlock matrix path and DIM CSV cache status on open',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 2800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final matrixFile = File('${tempDir.path}/warlock-matrix.json');
+    await tester.runAsync(() async {
+      await matrixFile.writeAsString('{"exotics":{}}');
+      await WarlockMatrixPathSetting(root: services.storageRoot)
+          .save(matrixFile.path);
+    });
+
+    var armorLoadCalls = 0;
+    var weaponsLoadCalls = 0;
+    final armor = DimCsvImportController.forTest(
+      kind: DimCsvImportKind.armor,
+      cachePath: 'fill_in/dim_armor_inventory.csv',
+      loadCache: () async {
+        armorLoadCalls += 1;
+        return (count: 42, error: null);
+      },
+      importFromPath: (_) async => (count: null, error: 'unused'),
+    );
+    final weapons = DimCsvImportController.forTest(
+      kind: DimCsvImportKind.weapons,
+      cachePath: 'fill_in/dim_weapons_inventory.csv',
+      loadCache: () async {
+        weaponsLoadCalls += 1;
+        return (count: 17, error: null);
+      },
+      importFromPath: (_) async => (count: null, error: 'unused'),
+    );
+    addTearDown(armor.dispose);
+    addTearDown(weapons.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: _settingsTheme(),
+        home: SettingsPage(
+          services: services,
+          dimArmorImportController: armor,
+          dimWeaponsImportController: weapons,
+          environment: const <String, String>{},
+        ),
+      ),
+    );
+    for (var i = 0; i < 10; i++) {
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      });
+      await tester.pump();
+    }
+    await _pumpFrames(tester);
+
+    expect(armorLoadCalls, 1);
+    expect(weaponsLoadCalls, 1);
+    expect(find.textContaining('Cached: 42 items'), findsOneWidget);
+    expect(find.textContaining('Cached: 17 items'), findsOneWidget);
+    expect(find.textContaining('warlock-matrix.json'), findsOneWidget);
+    expect(find.textContaining('File found'), findsOneWidget);
+    await _drainFontCallbacks(tester);
+  });
+
+  testWidgets(
+      'AUDIT-20261231-BUG-42 wires environment into WarlockMatrixPathController',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 2800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final envMatrix = File('${tempDir.path}/env-warlock-matrix.json');
+    await tester.runAsync(() async {
+      await envMatrix.writeAsString('{"exotics":{}}');
+    });
+
+    final armor = _fakeDimArmor();
+    final weapons = _fakeDimWeapons();
+    addTearDown(armor.dispose);
+    addTearDown(weapons.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: _settingsTheme(),
+        home: SettingsPage(
+          services: services,
+          dimArmorImportController: armor,
+          dimWeaponsImportController: weapons,
+          environment: <String, String>{warlockMatrixPathEnv: envMatrix.path},
+        ),
+      ),
+    );
+    for (var i = 0; i < 10; i++) {
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      });
+      await tester.pump();
+    }
+    await _pumpFrames(tester);
+
+    expect(find.textContaining('env-warlock-matrix.json'), findsOneWidget);
+    expect(find.textContaining('File found'), findsOneWidget);
+    await _drainFontCallbacks(tester);
+  });
 }

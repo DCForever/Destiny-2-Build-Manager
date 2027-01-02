@@ -1,3 +1,6 @@
+import 'dart:async' show unawaited;
+import 'dart:io' show Platform;
+
 import 'package:destiny2_bungie/destiny2_bungie.dart';
 import 'package:destiny2_db/destiny2_db.dart';
 import 'package:destiny2_manifest/destiny2_manifest.dart';
@@ -32,6 +35,7 @@ class SettingsPage extends StatefulWidget {
     this.themeMode = ThemeMode.light,
     this.onThemeModeChanged,
     this.openFilePicker,
+    this.environment,
     this.isActive = true,
   });
 
@@ -39,6 +43,9 @@ class SettingsPage extends StatefulWidget {
 
   /// Injectable open-file picker (tests). Defaults to [defaultOpenFilePathPicker].
   final OpenFilePathPicker? openFilePicker;
+
+  /// Optional process environment override (defaults to [Platform.environment]).
+  final Map<String, String>? environment;
 
   /// Optional injectable importer controller (tests).
   final LegacyDbImportController? legacyImportController;
@@ -125,6 +132,7 @@ class _SettingsPageState extends State<SettingsPage> {
     } else {
       _matrixPath = WarlockMatrixPathController(
         storageRoot: widget.services.storageRoot,
+        environment: widget.environment ?? Platform.environment,
       );
       _ownsMatrixPath = true;
     }
@@ -149,6 +157,9 @@ class _SettingsPageState extends State<SettingsPage> {
     if (_activated) return;
     _activated = true;
     _loadStatus();
+    unawaited(_matrixPath.load());
+    unawaited(_dimArmorImport.loadCachedStatus());
+    unawaited(_dimWeaponsImport.loadCachedStatus());
   }
 
   @override
