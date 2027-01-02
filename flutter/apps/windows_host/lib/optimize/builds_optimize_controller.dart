@@ -73,6 +73,8 @@ class BuildsOptimizeController extends ChangeNotifier {
   bool _panelOpen = false;
   /// Session-only: Solipsism exotic with a non-Prismatic subclass (BUG-021).
   bool _solipsismFlagged = false;
+  int _runEpoch = 0;
+  String? _responseBuildId;
 
   MockBuild? _undoBaseline;
   int? _appliedResultIndex;
@@ -139,6 +141,7 @@ class BuildsOptimizeController extends ChangeNotifier {
   bool get showAll => _showAll;
   int get selectedIndex => _selectedIndex;
   ArmorOptimizeResponse? get response => _response;
+  String? get responseBuildId => _responseBuildId;
   List<FillInInventoryItem> get armorItems => _armorItems;
   DateTime? get csvImportedAt => _csvImportedAt;
 
@@ -383,9 +386,18 @@ class BuildsOptimizeController extends ChangeNotifier {
   }
 
   void closePanel() {
-    if (!_panelOpen && _response == null && !_solipsismFlagged) return;
+    if (!_panelOpen &&
+        !_running &&
+        _response == null &&
+        !_solipsismFlagged &&
+        _responseBuildId == null) {
+      return;
+    }
+    _runEpoch += 1;
+    _running = false;
     _panelOpen = false;
     _response = null;
+    _responseBuildId = null;
     _selectedIndex = 0;
     _showAll = false;
     _error = null;
@@ -424,9 +436,12 @@ class BuildsOptimizeController extends ChangeNotifier {
       return null;
     }
 
+    final epoch = ++_runEpoch;
+    final runBuildId = build.id;
     _running = true;
     _error = null;
     _response = null;
+    _responseBuildId = null;
     _panelOpen = mode == BuildsOptimizeMode.panel;
     // Shared Solipsism → Prismatic rule (invalid or needsReview → flag).
     _solipsismFlagged = build.solipsismPrismaticStatus.isFlagged;
@@ -588,6 +603,7 @@ class BuildsOptimizeController extends ChangeNotifier {
       );
       final runner = optimizeRunner ?? optimizeArmorInIsolate;
       var response = await runner(request);
+      if (_disposed || epoch != _runEpoch) return null;
       // Existing domain order: setBonusGoals already constrained kits; then
       // lexicographic maximize on priorities. Re-rank by absolute distance to
       // every preferred target (high and low) so overshooting Melee 20 / Health
@@ -622,6 +638,7 @@ class BuildsOptimizeController extends ChangeNotifier {
         );
       }
       _response = response;
+      _responseBuildId = runBuildId;
       _running = false;
 
       if (response.combinations.isEmpty) {
@@ -640,6 +657,7 @@ class BuildsOptimizeController extends ChangeNotifier {
       }
       return null;
     } catch (e) {
+      if (_disposed || epoch != _runEpoch) return null;
       _running = false;
       _error = e.toString();
       notifyListeners();
@@ -652,6 +670,11 @@ class BuildsOptimizeController extends ChangeNotifier {
     required MockBuild build,
     int? index,
   }) async {
+    if (_responseBuildId != null && _responseBuildId != build.id) {
+      _error = 'Optimize results belong to another build';
+      if (!_disposed) notifyListeners();
+      return null;
+    }
     final i = index ?? _selectedIndex;
     final combos = combinations;
     if (i < 0 || i >= combos.length) {
@@ -950,6 +973,7 @@ class BuildsOptimizeController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _runEpoch += 1;
     super.dispose();
   }
 }

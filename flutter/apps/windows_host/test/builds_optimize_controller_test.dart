@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:destiny2_domain/destiny2_domain.dart';
@@ -1618,6 +1619,118 @@ void main() {
       expect(c.plugRecommendations?.rule ?? 'cleared', 'cleared');
     },
   );
+
+  group('AUDIT-20261231-BUG-48', () {
+    test(
+      'closePanel invalidates in-flight Build A run so stale response never overwrites Build B',
+      () async {
+        final builds = loadBuildsMockFixture().builds;
+        final buildA = builds[0];
+        final buildB = builds.length > 1
+            ? builds[1]
+            : buildA.copyWith(id: 'build_b_audit48', name: 'Build B');
+
+        final completerA = Completer<ArmorOptimizeResponse>();
+        final completerB = Completer<ArmorOptimizeResponse>();
+        var call = 0;
+
+        final c = BuildsOptimizeController(
+          loadArmorItems: () async => syntheticArmor(),
+          optimizeRunner: (req) {
+            call += 1;
+            return call == 1 ? completerA.future : completerB.future;
+          },
+          knownSetKeys: const {'set:501'},
+        );
+        addTearDown(c.dispose);
+        await c.refreshArmorCsv();
+
+        final respA = await fakeResponse(
+          const ArmorOptimizeRequest(candidates: []),
+        );
+        const respB = ArmorOptimizeResponse(
+          combinations: [
+            ArmorCombination(
+              pieces: [
+                ArmorOptimizePiece(
+                  slot: EquipmentSlot.helmet,
+                  itemHash: 9999,
+                  instanceId: 'build-b-helm',
+                  itemName: 'Build B Helm',
+                  isExotic: false,
+                  statValues: {ArmorStatName.weapons: 99},
+                ),
+              ],
+              estimatedStats: {ArmorStatName.weapons: 99},
+              incompleteEstimate: false,
+              setBonusSummary: [],
+              reusePieceCount: 0,
+              score: 999,
+              meetsSoftThresholds: true,
+            ),
+          ],
+          truncated: false,
+          evaluatedCount: 1,
+        );
+
+        // Start Build A optimize; closePanel simulates switching to Build B.
+        final futA = c.runOptimize(
+          build: buildA,
+          mode: BuildsOptimizeMode.panel,
+        );
+        expect(c.running, isTrue);
+
+        c.closePanel();
+        expect(c.running, isFalse);
+        expect(c.panelOpen, isFalse);
+
+        // Start Build B optimize while Build A is still in flight.
+        final futB = c.runOptimize(
+          build: buildB,
+          mode: BuildsOptimizeMode.panel,
+        );
+        expect(call, 2);
+
+        // Build B finishes first, then stale Build A completes later.
+        completerB.complete(respB);
+        await futB;
+        expect(c.combinations.single.pieces.single.instanceId, 'build-b-helm');
+
+        completerA.complete(respA);
+        await futA;
+
+        // Stale Build A completion must NOT overwrite Build B's response!
+        expect(c.combinations, hasLength(1));
+        expect(c.combinations.single.pieces.single.instanceId, 'build-b-helm');
+      },
+    );
+
+    test(
+      'applySelectedResult refuses to apply Build A results onto Build B',
+      () async {
+        final builds = loadBuildsMockFixture().builds;
+        final buildA = builds[0];
+        final buildB = builds.length > 1
+            ? builds[1]
+            : buildA.copyWith(id: 'build_b_audit48', name: 'Build B');
+
+        final c = BuildsOptimizeController(
+          loadArmorItems: () async => syntheticArmor(),
+          optimizeRunner: fakeResponse,
+          knownSetKeys: const {'set:501'},
+        );
+        addTearDown(c.dispose);
+        await c.refreshArmorCsv();
+
+        await c.runOptimize(build: buildA, mode: BuildsOptimizeMode.panel);
+        expect(c.combinations, isNotEmpty);
+
+        final wrongApply = await c.applySelectedResult(build: buildB, index: 0);
+        expect(wrongApply, isNull);
+        expect(c.error, isNotNull);
+      },
+    );
+  });
 }
 
 /// Optimize store that throws on the Nth [loadForBuild] (1-based).
